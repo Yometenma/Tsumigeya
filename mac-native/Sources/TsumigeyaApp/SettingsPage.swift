@@ -224,6 +224,9 @@ struct SettingRow: View {
                     get: { store.settingBool(.nonInstalledAutodetect) },
                     set: { store.setSetting(.nonInstalledAutodetect, .bool($0)) }
                 ))
+                Text(L("关掉后批量入库只收录运行时已就绪的游戏；扫描会说明跳过了多少个。单个添加不受影响。"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
 
             case .diagnoseBeforeLaunch:
                 Toggle(L("启动前自动诊断"), isOn: Binding(
@@ -262,10 +265,8 @@ struct SettingRow: View {
 
     private var pendingNote: Note? {
         switch key {
-        case .appearance, .language, .deletionConfirmation, .diagnoseBeforeLaunch, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
+        case .nonInstalledAutodetect, .diagnoseBeforeLaunch, .appearance, .language, .deletionConfirmation, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
             return nil
-        case .nonInstalledAutodetect:
-            return Note(text: L("自动识别走的是引擎页，还没接这个开关"))
         }
     }
 }

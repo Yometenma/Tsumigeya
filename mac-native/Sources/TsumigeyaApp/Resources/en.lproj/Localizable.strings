@@ -698,3 +698,5 @@
 "写回期间游戏记录已改变，请重新读取后核对文件。" = "The game record changed during the write-back. Read again and check the file.";
 "（锁定中）" = " (locked)";
 "启动前检查发现阻断问题：%@\n打开「检查启动条件」查看详情。" = "The pre-launch check found a blocking problem: %@\nOpen \"Check launch requirements\" for details.";
+"关掉后批量入库只收录运行时已就绪的游戏；扫描会说明跳过了多少个。单个添加不受影响。" = "When off, batch adding only collects games whose runtime is ready; the scan reports how many were skipped. Single adds are unaffected.";
+"已按设置跳过 %@ 个引擎尚未安装的游戏。" = "Skipped %@ games whose engine is not installed, per your setting.";

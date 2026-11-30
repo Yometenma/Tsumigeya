@@ -92,13 +92,16 @@ struct AppSettingsTests {
     @Test("常用设置可操作，未实现的选项不伪装成可用")
     func availableSettingsMatchWorkingFeatures() {
         let available = Set(SettingsGroups.Key.allCases.filter { SettingRow(key: $0).isAvailable })
-        // 界面语言已实现（跟随系统 / zh-CN / en / ja）；
-        // 启动前自动诊断已接进 AppStore.launch 的 ⓪ 步，必须算可用。
+        // 已接上消费者的设置项都必须算可用。
         let implemented: Set<SettingsGroups.Key> = [
-            .appearance, .language, .deletionConfirmation, .diagnoseBeforeLaunch,
+            .appearance, .language, .deletionConfirmation,
+            .diagnoseBeforeLaunch,      // AppStore.launch 的 ⓪ 步
+            .nonInstalledAutodetect,    // AppStore.scanGames 的候选过滤
         ]
         #expect(available == implemented.union(SettingsGroups.group(.metadata)?.keys ?? []))
-        // 反向：还没做的必须仍在「尚未提供」里，不能被算成可用
-        #expect(!available.contains(.nonInstalledAutodetect))
+        // 反向：`SettingsGroups` 里每个键要么已实现、要么在「尚未提供」里，
+        // 不能出现「两边都没有」的漏项（那会静默消失）。
+        let unavailable = Set(SettingsGroups.Key.allCases).subtracting(available)
+        #expect(unavailable.isEmpty, "还有未归类到任何一边的键：\(unavailable)")
     }
 }

@@ -790,9 +790,23 @@ final class AppStore: ObservableObject {
         let worker = Task.detached(priority: .userInitiated) {
             try LibraryIntake.scan(root: folder, cancelled: { Task.isCancelled })
         }
-        return try await withTaskCancellationHandler {
+        var result = try await withTaskCancellationHandler {
             try await worker.value
         } onCancel: { worker.cancel() }
+
+        // 「自动识别未装引擎的游戏」关掉时，不把引擎还没装好的目录列进候选。
+        //
+        // ⚠️ 识别本身与「有没有装」无关（`EngineRegistry.detect` 只认目录特征）。
+        //    这个开关管的是**批量入库愿不愿意收这些游戏**：
+        //    关掉 = 只收现在就能启动的，避免一次塞进一堆跑不起来的条目。
+        //    被滤掉的数量要告诉用户，不能让人以为扫描漏了。
+        if !settingBool(.nonInstalledAutodetect) {
+            refreshInstalledEngines()
+            let before = result.candidates.count
+            result.candidates = result.candidates.filter { isEngineInstalled($0.engine) }
+            result.skippedUninstalled = before - result.candidates.count
+        }
+        return result
     }
 
     func intakeConflict(_ candidate: LibraryIntake.Candidate) -> String? {

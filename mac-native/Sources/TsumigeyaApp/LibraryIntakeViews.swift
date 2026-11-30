@@ -129,7 +129,11 @@ struct BatchImportView: View {
                 let result = try await store.scanGames(folder: root.path)
                 guard !Task.isCancelled, scanToken == token else { return }
                 candidates = result.candidates; warnings = result.warnings
+                let skipped = result.skippedUninstalled > 0
+                    ? String(format: L("已按设置跳过 %@ 个引擎尚未安装的游戏。"), "\(result.skippedUninstalled)")
+                    : ""
                 summary = String(format: L("已检查 %@ 个目录，找到 %@ 个候选。"), "\(result.visited)", "\(candidates.count)") +
+                    skipped +
                     (result.limited ? L("已达到扫描范围或数量上限，结果可能不完整，可选择更小的目录继续。") : L("请核对引擎并逐项勾选。"))
             } catch {
                 guard !Task.isCancelled, scanToken == token else { return }

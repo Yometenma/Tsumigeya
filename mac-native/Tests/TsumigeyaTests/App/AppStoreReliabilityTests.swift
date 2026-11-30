@@ -13,6 +13,48 @@ struct AppStoreReliabilityTests {
         return url
     }
 
+    /// ⚠️ **「自动识别未装引擎的游戏」必须真的影响批量扫描**。
+    ///
+    /// 守的是：这个开关曾经完全没有消费者，界面能改、结果不变。
+    /// 现在关掉时 `scanGames` 会滤掉引擎未就绪的候选，并把跳过数量报给界面。
+    ///
+    /// 夹具：一个 `kirikiri` 目录（数据目录里没有它的运行时）+
+    /// 一个 `wine` 目录（Wine 由系统运行时兜底判定，这里只关心 kirikiri 被滤掉）。
+    @Test("关掉未装引擎识别时批量扫描跳过这些候选并计数")
+    func scanSkipsUninstalledWhenDisabled() async throws {
+        let dir = try directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 造两个可识别的游戏目录
+        let root = dir.appendingPathComponent("games")
+        for name in ["A", "B"] {
+            let game = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: game, withIntermediateDirectories: true)
+            try Data().write(to: game.appendingPathComponent("data.xp3"))
+        }
+
+        let store = AppStore()
+        let dataRoot = dir.appendingPathComponent("data")
+        // 数据目录必须真的存在：`setSetting` 会立刻写 global-settings.json。
+        try FileManager.default.createDirectory(at: dataRoot, withIntermediateDirectories: true)
+        await store.load(dataDirectory: dataRoot.path)
+        // 数据目录里没有安装任何运行时 → kirikiri 视为「未装」
+        store.refreshInstalledEngines()
+        try #require(!store.isEngineInstalled("kirikiri"))
+
+        // ① 开着（默认）：两个都应入选，且跳过数为 0
+        let kept = try await store.scanGames(folder: root.path)
+        #expect(kept.candidates.count == 2)
+        #expect(kept.skippedUninstalled == 0)
+
+        // ② 关掉：全部跳过，数量对得上
+        store.setSetting(.nonInstalledAutodetect, .bool(false))
+        #expect(store.operationError == nil, "设置写入失败：\(String(describing: store.operationError))")
+        let skipped = try await store.scanGames(folder: root.path)
+        #expect(skipped.candidates.isEmpty)
+        #expect(skipped.skippedUninstalled == 2)
+    }
+
     @Test("快照检查拒绝纯色和单点噪声，能识别中央稀疏内容")
     func blankSnapshotControls() throws {
         let bitmap = try #require(NSBitmapImageRep(
