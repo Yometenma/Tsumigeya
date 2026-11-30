@@ -21,7 +21,6 @@ public enum SettingsGroups {
         case language
         case deletionConfirmation
         case nonInstalledAutodetect
-        case checkModuleUpdatesOnStartup
         case diagnoseBeforeLaunch
         case metadataPreferredLanguage, metadataFallbackLanguage, metadataEndpoint, metadataModel, metadataMode
         case metadataLANEndpoint, metadataTimeout, metadataInputLimit, metadataJSONOutput, metadataDisableThinking, metadataSearchProvider, metadataSearchEndpoint, metadataSearchLANEndpoint, metadataSearchLimit, metadataSearchMethod, metadataSearchQueryKey, metadataSearchResultsPath, metadataSearchTitlePath, metadataSearchURLPath, metadataSearchSummaryPath, metadataSearchParameters
@@ -33,18 +32,10 @@ public enum SettingsGroups {
     ///    否则 `missingSettings()` 那条测试会红（刻意如此：
     ///    漏掉的表现是「用户找不到开关」，而不是编译错）。
     ///
-    /// ⚠️ **不含**只读信息（`dataPath` / `appVersion` / `platform`）：
-    ///    它们不是「开关」，搬不进「设置项」的语义，由 `infoKeys` 单独列。
+    /// ⚠️ **不含**只读信息（数据目录 / 版本 / 平台）：
+    ///    它们不是「开关」，搬不进「设置项」的语义。
+    ///    那几行由 App 侧的 `InfoRows` 直接从 `AppStore` 与 `Bundle` 取值渲染。
     public static var settingsKeys: [Key] { Key.allCases }
-
-    /// 只读信息项（不是开关，单独一组展示）。
-    public enum InfoKey: String, CaseIterable, Sendable {
-        case dataPath
-        case appVersion
-        case platform
-    }
-
-    public static var infoKeys: [InfoKey] { InfoKey.allCases }
 
     /// 分组 id。
     public enum GroupId: String, CaseIterable, Sendable {
@@ -113,8 +104,7 @@ public enum SettingsGroups {
         Group(id: .metadata,
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
         Group(id: .launch,
-              keys: [.nonInstalledAutodetect, .diagnoseBeforeLaunch,
-                     .checkModuleUpdatesOnStartup]),
+              keys: [.nonInstalledAutodetect, .diagnoseBeforeLaunch]),
         // ⚠️ `data` 组**没有设置项** —— 它只放只读信息（数据目录/版本）。
         //    `keys` 为空是刻意的，但页面上**仍要显示**它
         //    （否则用户找不到数据目录在哪），所以设置页对空 `keys` 走 `InfoRows()`。
@@ -162,7 +152,6 @@ public enum SettingsDefaults {
     public static let booleans: [SettingsGroups.Key: Bool] = [
         .deletionConfirmation: true,
         .nonInstalledAutodetect: true,
-        .checkModuleUpdatesOnStartup: true,
     ]
 
     /// 读一个布尔设置。

@@ -34,9 +34,9 @@
 //   · **不比较 build metadata**（`1.0.0+build.5` 的 `+` 之后一律忽略）。
 //     semver 规定它不参与排序；上游也没处理，忽略不会变坏。
 //   · **不做版本号合法性校验**。传进来 `"garbage"` 不抛错，会被当成「一个没有数字段的
-//     版本」比大小。理由：本地 manifest 的 version 可能是用户从旧版升级上来的任意字符串，
-//     比大小是**尽力而为** —— 抛错会让整个更新检查因为「某个旧引擎的 version 字段脏了」
-//     而失败，那比「比错」更糟。（脏值的提示由调用方按 `N/A` 兜底，见 `hasUpdate`。）
+//     版本」比大小。理由：manifest 的 version 可能是用户从旧版升级上来的任意字符串，
+//     比大小是**尽力而为** —— 抛错会让整个版本排序因为「某个引擎的 version 字段脏了」
+//     而失败，那比「比错」更糟。（`NwjsVersion` 对脏目录名按 `N/A` 兜底。）
 //
 // ===== 一处**有意**与「把 `-` 留在段里」的字面实现不同，但结果相同 =====
 //
@@ -203,25 +203,6 @@ public enum Semver {
         }
     }
 
-    /// 「有更新吗」—— `remote` 是否比 `current` 新。
-    ///
-    /// ⚠️ **两个 `N/A` 兜底必须保留**（上游 `hasUpdate` 的前两行）：
-    ///   · 本地没装 / 没版本 → 谈不上「有更新」
-    ///   · 期望版本未知 → 不能报「有更新」（否则引擎页会挂一个永远消不掉的红点）
-    ///
-    /// 传 `nil` / 空串 / `"N/A"` 都返回 `false`，而不是把空串当 0 去比 ——
-    /// 后者会让「本地版本丢了」被误判成「有更新」。
-    ///
-    /// - Parameters:
-    ///   - current: 本地已装的版本（`nil` = 没装）
-    ///   - remote: 期望版本（`nil` = 不知道期望什么）
-    public static func hasUpdate(current: String?, remote: String?) -> Bool {
-        let local = normalize(current)
-        let target = normalize(remote)
-        if local.isEmpty || local == "N/A" { return false }
-        if target.isEmpty || target == "N/A" { return false }
-        return compare(target, local) > 0
-    }
 }
 
 // MARK: - 顶层便捷函数
@@ -229,11 +210,8 @@ public enum Semver {
 /// 比较两个版本号（`compareVersions(a, b)`）。
 ///
 /// `- Returns:` `a > b` 返回 1，`a < b` 返回 -1，相等返回 0。
+///
+/// ⚠️ 这是**唯一的排序入口**：`NwjsVersion` 与 `NwjsVersionAdvisor` 都走它。
 public func compareVersions(_ a: String, _ b: String) -> Int {
     Semver.compare(a, b)
-}
-
-/// 「有更新吗」的顶层便捷版（`hasUpdate(current:remote:)`）。
-public func hasUpdate(current: String?, remote: String?) -> Bool {
-    Semver.hasUpdate(current: current, remote: remote)
 }

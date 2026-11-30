@@ -700,8 +700,11 @@ struct EngineArgRow: View {
 
     /// 布尔参数的**当前值**。
     ///
-    /// ⚠️ 直接读 `value`（binding），**不查 schema**（见上面那个 bug 的注释）。
-    /// 只有 `value` 为 nil（用户从没设过）时才用 schema 的 default。
+    /// ⚠️ 直接读 `value`（binding）再回落 schema 的 default —— **判据与
+    ///    `EngineArgs.booleanValue(for:in:schema:)` 完全一致**，只是不经过
+    ///    「按 key 从字典取」那一步（这里只有当前参数的 Binding，没有整个字典；
+    ///    伪造一个字典会因键名对不上而永远取不到值，见 `arrayTextBinding` 的注释）。
+    ///    改动任何一边都要同步另一边。
     private var booleanCurrentValue: Bool {
         if let v = value?.boolValue { return v }
         if let d = def.defaultValue?.boolValue { return d }

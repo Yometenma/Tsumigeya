@@ -233,12 +233,6 @@ struct SettingRow: View {
                 Text(L("诊断是纯本地文件扫描，毫秒级。关掉它启动会略快一点。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-
-            case .checkModuleUpdatesOnStartup:
-                Toggle(L("启动时检查引擎更新"), isOn: Binding(
-                    get: { store.settingBool(.checkModuleUpdatesOnStartup) },
-                    set: { store.setSetting(.checkModuleUpdatesOnStartup, .bool($0)) }
-                ))
             }
         }
         }
@@ -274,8 +268,6 @@ struct SettingRow: View {
             return Note(text: L("自动识别走的是引擎页，还没接这个开关"))
         case .diagnoseBeforeLaunch:
             return Note(text: L("启动诊断还没做"))
-        case .checkModuleUpdatesOnStartup:
-            return Note(text: L("启动更新检查还没做"))
         }
     }
 }

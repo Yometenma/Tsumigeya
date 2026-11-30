@@ -125,8 +125,7 @@ public enum EngineStatus {
     ///
     /// ⚠️ 判据是**引擎定义里的显式标记**，不是「名字里带什么」：
     ///    `launchable == false` → D88 的只识别引擎
-    ///    `detectOnlyReasonKey` → 那条理由的 key
-    ///    `experimental` → D90 的上游限制
+    ///    上游限制 → D90（吉里吉里 krkrsdl2 自己声明不支持跑商业游戏）
     private static func warningFor(_ definition: EngineDefinition) -> Warning? {
         // 吉里吉里（D90）：上游 krkrsdl2 官方页明写「不支持跑未修改的商业游戏」
         //

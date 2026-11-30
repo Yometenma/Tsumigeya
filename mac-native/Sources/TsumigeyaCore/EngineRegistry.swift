@@ -8,24 +8,20 @@ public struct EngineDefinition: Sendable, Equatable {
     public let autodetect: DetectRule?
     /// 是否可启动。`false` = 只认不跑（D88）。
     public let launchable: Bool
-    /// 只识别引擎的「为什么不能跑」说明键（用于 UI 文案）。
-    public let detectOnlyReasonKey: String?
     /// 依赖表（**顺序有意义**：安装时用户看到进度条先动主二进制）。
     ///
-    /// ⚠️ P1 时这里是空的（那时搬了也验证不了）。**P3 补上**：
-    /// 这些 URL 是纯数据，与 `src/main/engines/registry.ts` 一一对应。
+    /// ⚠️ 这些 URL 是纯数据，是唯一的依赖来源。
     public let dependencies: [(name: String, spec: DependencySpec)]
 
     public init(
         folder: String, name: String, autodetect: DetectRule?,
-        launchable: Bool = true, detectOnlyReasonKey: String? = nil,
+        launchable: Bool = true,
         dependencies: [(name: String, spec: DependencySpec)] = []
     ) {
         self.folder = folder
         self.name = name
         self.autodetect = autodetect
         self.launchable = launchable
-        self.detectOnlyReasonKey = detectOnlyReasonKey
         self.dependencies = dependencies
     }
 

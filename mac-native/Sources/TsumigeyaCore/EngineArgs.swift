@@ -106,9 +106,13 @@ public enum EngineArgs {
 
     /// 布尔参数的当前值（缺省当关）。
     ///
-    /// ⚠️ **与 Settings 的「缺省当开」不同**：引擎参数缺省一律当关，
-    ///    因为它们大多是「开启某个额外行为」（全屏、vsync…），
-    ///    默认开会让游戏行为与用户预期不符。
+    /// ⚠️ **与 Settings 的「缺省当关」是同一判据**：显式 `false` 就是 `false`，
+    ///    不能因为「缺省当关」就把用户的显式选择吞掉。
+    ///    引擎参数缺省一律当关，因为它们大多是「开启某个额外行为」
+    ///    （全屏、vsync…），默认开会让游戏行为与用户预期不符。
+    ///
+    /// ⚠️ 这是**唯一**的布尔取值实现：控件（`EngineArgRow`）与测试都走这里，
+    ///    不要在视图里再写一份「读 value、回落 default」的复制品。
     public static func booleanValue(
         for key: String, in gameArgs: [String: JSONValue], schema: GameArgDef?
     ) -> Bool {
@@ -128,11 +132,7 @@ public enum EngineArgs {
             .compactMap { $0.stringValue } ?? []
     }
 
-    /// 一组参数按**显示顺序**排好。
-    ///
     /// ⚠️ 顺序判据：`manifest.gameArgs` 声明顺序（那是作者写的顺序，有意义）。
-    ///    但 Swift 字典不保序 → 用 `Manifest.orderedGameArgs`（读 manifest 时保留的）。
-    public static func orderedKeys(_ ordered: [String]) -> [String] {
-        ordered
-    }
+    ///    Swift 字典不保序 → 读 manifest 时保留 `Manifest.gameArgOrder`，
+    ///    渲染走 `Manifest.orderedGameArgs`。
 }

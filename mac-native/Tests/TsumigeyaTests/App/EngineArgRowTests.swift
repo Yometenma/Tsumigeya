@@ -49,6 +49,33 @@ struct EngineArgRowTests {
         #expect(versionRow.control == .multiVersion(versions))
     }
 
+    /// ⚠️ **控件与 Core 必须是同一套判据**。
+    ///
+    /// 守的是：布尔取值曾有两份实现（Core 一份、`EngineArgRow` 一份），
+    /// 两边各改一边时「界面显示的开关」和「实际写进 gameArgs 的值」会分叉。
+    /// 现两侧都按「显式值优先、否则回落 schema 的 default、再否则 false」，
+    /// 这条测试把三条分支逐一钉住。
+    @Test("控件布尔值与 Core 判据一致")
+    func rowBooleanMatchesCoreSemantics() {
+        let cases: [(draft: JSONValue?, fallback: JSONValue?)] = [
+            (.bool(true), .bool(false)),
+            (.bool(false), .bool(true)),
+            (nil, .bool(true)),
+            (nil, .bool(false)),
+            (nil, nil),
+        ]
+        for item in cases {
+            let def = GameArgDef(type: "boolean", defaultValue: item.fallback)
+            let row = EngineArgRow(
+                name: "vsync", def: def, engine: "mkxpz",
+                value: .constant(item.draft), availableVersions: [])
+            let coreArgs: [String: JSONValue] = item.draft.map { ["vsync": $0] } ?? [:]
+            #expect(row.booleanBinding.wrappedValue
+                    == EngineArgs.booleanValue(for: "vsync", in: coreArgs, schema: def),
+                    "草稿=\(String(describing: item.draft)) default=\(String(describing: item.fallback)) 时控件与 Core 不一致")
+        }
+    }
+
     /// ⚠️ **数组参数必须可编辑，且按行解析**。
     ///
     /// 守的是：`RTP`（mkxp-z 额外归档目录）与 `arguments`（Wine 启动参数）

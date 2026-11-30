@@ -72,12 +72,15 @@ struct SettingsGroupSemanticsTests {
     }
 
     /// ⚠️ 两个「影响这次启动」的开关同组。
+    ///
+    /// ⚠️ 曾经的 `checkModuleUpdatesOnStartup`（启动时检查引擎更新）已摘除：
+    ///    整条更新检查链从未实现，它唯一依赖的 `hasUpdate` 在生产代码里零调用。
+    ///    不把无效开关显示为可用。
     @Test("启动相关开关同组")
     func launchKeysTogether() {
         let keys = SettingsGroups.group(.launch)?.keys ?? []
-        #expect(keys.contains(.nonInstalledAutodetect))
-        #expect(keys.contains(.diagnoseBeforeLaunch))
-        #expect(keys.contains(.checkModuleUpdatesOnStartup))
+        #expect(keys == [.nonInstalledAutodetect, .diagnoseBeforeLaunch])
+        #expect(SettingsGroups.Key(rawValue: "checkModuleUpdatesOnStartup") == nil)
     }
 
     /// ⚠️ **`data` 组没有设置项**（只放只读信息）。

@@ -199,48 +199,6 @@ struct SemverDirtyInputTests {
     }
 }
 
-// MARK: - hasUpdate
-
-@Suite("hasUpdate")
-struct HasUpdateTests {
-
-    @Test("期望版本更新 → true；相同或更旧 → false")
-    func basicUpdate() {
-        #expect(hasUpdate(current: "1.4.3", remote: "1.4.4"))
-        #expect(!hasUpdate(current: "1.4.4", remote: "1.4.4"))
-        #expect(!hasUpdate(current: "1.4.5", remote: "1.4.4"))
-    }
-
-    /// ⚠️ 本地没装 / 没版本 → 谈不上「有更新」。
-    @Test("本地版本缺失一律 false")
-    func missingCurrent() {
-        #expect(!hasUpdate(current: nil, remote: "1.4.4"))
-        #expect(!hasUpdate(current: "", remote: "1.4.4"))
-        #expect(!hasUpdate(current: "N/A", remote: "1.4.4"))
-    }
-
-    /// ⚠️ **期望版本未知不能报「有更新」**，
-    /// 否则引擎页会挂一个永远消不掉的红点（上游那两行 if 删了就是这个症状）。
-    @Test("期望版本缺失一律 false")
-    func missingRemote() {
-        #expect(!hasUpdate(current: "1.0.0", remote: nil))
-        #expect(!hasUpdate(current: "1.0.0", remote: ""))
-        #expect(!hasUpdate(current: "1.0.0", remote: "N/A"))
-    }
-
-    /// nwjs 依赖名的真实形态（本地人手填 `v0.106.0`，期望 `0.106.1`）。
-    @Test("带 v 与不带 v 混合比较仍正确")
-    func mixedPrefix() {
-        #expect(!hasUpdate(current: "1.4.4", remote: "v1.4.4"))
-        #expect(hasUpdate(current: "v0.106.0", remote: "0.106.1"))
-    }
-
-    @Test("两边都是脏值时按比较结果来，不抛错")
-    func dirtyBoth() {
-        #expect(!hasUpdate(current: "", remote: ""))
-    }
-}
-
 // MARK: - nwjs 版本目录排序（行为不能变）
 
 @Suite("nwjs 版本目录排序")

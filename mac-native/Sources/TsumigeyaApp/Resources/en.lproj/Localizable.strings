@@ -230,9 +230,7 @@
 "其他游戏 · AI／手动" = "Other game · AI/Manual";
 "其他字段" = "Other fields";
 "启动参数未在真实游戏上验证" = "Launch arguments not verified on a real game";
-"启动更新检查还没做" = "Launch update check not implemented yet";
 "启动前自动诊断" = "Auto-diagnose before launch";
-"启动时检查引擎更新" = "Check engine updates at launch";
 "启动条件看起来正常" = "Launch requirements look normal";
 "启动诊断" = "Launch Diagnostics";
 "启动诊断还没做" = "Launch diagnostics not implemented yet";
