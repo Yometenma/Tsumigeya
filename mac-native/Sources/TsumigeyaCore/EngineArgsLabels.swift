@@ -46,12 +46,12 @@ public enum EngineArgsLabels {
 
     /// 翻译表。
     ///
-    /// ⚠️ **与 Electron 版 `zh-CN.json` 的 `args.*` 逐条对齐**。
-    ///    加新参数时两边都要加 —— 但**只在这边加**会让 Swift 版有中文、
-    ///    Electron 版显示英文（D95 弃用 Electron 后这个问题自然消失）。
+    /// ⚠️ **只翻 manifest 里会出现、或已装 manifest 里已经存在的参数**：
+    ///    已装 manifest 是用户磁盘上的数据，由当时的版本写入，可能带着
+    ///    今天已不再生成的键（如 easyrpg 的 `encoding`）。这些也要有中文，
+    ///    否则用户看到的是一行英文标签。
     ///
-    /// ⚠️ 这里**只翻已经在 manifest 里的参数**。
-    ///    `integerScalingActive` / `fixedAspectRatio` 是 D61 砍掉的（参数表单精简），
+    /// ⚠️ `integerScalingActive` / `fixedAspectRatio` 是 D61 砍掉的（参数表单精简），
     ///    但翻译留着 —— 用户在旧数据里可能还有这些值，展示时不该显示英文。
     static let table: [String: [String: String]] = [
         "wine": ["executable": "Windows 启动文件", "arguments": "启动参数（每行一项）", "locale": "Windows 语言环境"],
