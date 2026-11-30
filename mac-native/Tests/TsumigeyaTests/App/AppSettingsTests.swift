@@ -97,6 +97,7 @@ struct AppSettingsTests {
             .appearance, .language, .deletionConfirmation,
             .diagnoseBeforeLaunch,      // AppStore.launch 的 ⓪ 步
             .nonInstalledAutodetect,    // AppStore.scanGames 的候选过滤
+            .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt,  // LanguageVariant
         ]
         #expect(available == implemented.union(SettingsGroups.group(.metadata)?.keys ?? []))
         // 反向：`SettingsGroups` 里每个键要么已实现、要么在「尚未提供」里，

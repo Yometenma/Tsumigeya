@@ -69,6 +69,9 @@ struct GameDetailView: View {
                 nwjsSwitchHint
                     .padding(.horizontal, 24)
 
+                languageVariantHint
+                    .padding(.horizontal, 24)
+
                 Divider()
                 bodyContent(for: tab)
                     .frame(maxWidth: 860, alignment: .leading)
@@ -296,6 +299,46 @@ struct GameDetailView: View {
                 Spacer(minLength: 8)
                 Button(L("检查启动条件")) { showsDiagnostics = true }
                     .buttonStyle(.bordered)
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    /// 多语言版本提示。
+    ///
+    /// 只在三件事同时成立时出现：设置里开了提示、目录名认得出语言、
+    /// 且这一版不是首选也不是次选。**不提示**认不出的目录 —— 那占绝大多数，
+    /// 提示它们只是噪音。
+    @ViewBuilder
+    private var languageVariantHint: some View {
+        let folder = DetectPath.gameDirForFiles(game.gamePath)
+        if store.settingBool(.languageSwitchPrompt),
+           LanguageVariant.preferenceMismatch(
+                gameFolder: folder,
+                preferred: store.settingString(.preferredLanguage),
+                fallback: store.settingString(.fallbackLanguage)) == true {
+            let others = LanguageVariant.siblings(of: folder)
+            VStack(alignment: .leading, spacing: 6) {
+                Label(
+                    String(format: L("这一版不是你的偏好语言（%@）。"),
+                           LanguageVariant.languageName(
+                            of: (folder as NSString).lastPathComponent)),
+                    systemImage: "character.bubble")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !others.isEmpty {
+                    Text(String(format: L("同一作品的其它语言版本：%@"),
+                                others.map { ($0.folder as NSString).lastPathComponent }
+                                    .joined(separator: "、")))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(L("可在「设置 → 语言」调整首选与次选语言，或关闭这个提示。"))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
             .padding(.bottom, 8)
         }

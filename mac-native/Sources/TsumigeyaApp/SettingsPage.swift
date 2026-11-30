@@ -213,6 +213,33 @@ struct SettingRow: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
+            case .preferredLanguage:
+                Picker(L("首选语言版本"), selection: stringBinding(key)) {
+                    Text(L("不启用")).tag("none")
+                    Text(L("中文")).tag("zh")
+                    Text(L("日文")).tag("ja")
+                    Text(L("英文")).tag("en")
+                    Text(L("韩文")).tag("ko")
+                }
+                Text(L("按目录名后缀（如 _CHN／_EN）识别同一作品的其它语言版本；认不出的目录不提示。"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+            case .fallbackLanguage:
+                Picker(L("次选语言版本"), selection: stringBinding(key)) {
+                    Text(L("不启用")).tag("none")
+                    Text(L("中文")).tag("zh")
+                    Text(L("日文")).tag("ja")
+                    Text(L("英文")).tag("en")
+                    Text(L("韩文")).tag("ko")
+                }
+
+            case .languageSwitchPrompt:
+                Toggle(L("启动非偏好语言版时提示"), isOn: boolBinding(key))
+                Text(L("在游戏详情页提示这一版不是首选或次选语言，并列出同作品的其它版本。"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
             case .deletionConfirmation:
                 Toggle(L("删除游戏前弹确认"), isOn: Binding(
                     get: { store.settingBool(.deletionConfirmation) },
@@ -265,7 +292,7 @@ struct SettingRow: View {
 
     private var pendingNote: Note? {
         switch key {
-        case .nonInstalledAutodetect, .diagnoseBeforeLaunch, .appearance, .language, .deletionConfirmation, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
+        case .nonInstalledAutodetect, .diagnoseBeforeLaunch, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt, .appearance, .language, .deletionConfirmation, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
             return nil
         }
     }

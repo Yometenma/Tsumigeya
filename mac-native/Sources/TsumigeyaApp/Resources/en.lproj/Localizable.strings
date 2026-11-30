@@ -700,3 +700,8 @@
 "启动前检查发现阻断问题：%@\n打开「检查启动条件」查看详情。" = "The pre-launch check found a blocking problem: %@\nOpen \"Check launch requirements\" for details.";
 "关掉后批量入库只收录运行时已就绪的游戏；扫描会说明跳过了多少个。单个添加不受影响。" = "When off, batch adding only collects games whose runtime is ready; the scan reports how many were skipped. Single adds are unaffected.";
 "已按设置跳过 %@ 个引擎尚未安装的游戏。" = "Skipped %@ games whose engine is not installed, per your setting.";
+"按目录名后缀（如 _CHN／_EN）识别同一作品的其它语言版本；认不出的目录不提示。" = "Other language versions of the same work are recognized by folder suffix (for example _CHN / _EN). Folders that cannot be recognized are not reported.";
+"在游戏详情页提示这一版不是首选或次选语言，并列出同作品的其它版本。" = "Shows a note on the game detail page when this version is neither your preferred nor your fallback language, and lists the work's other versions.";
+"这一版不是你的偏好语言（%@）。" = "This version is not in your preferred language (%@).";
+"同一作品的其它语言版本：%@" = "Other language versions of this work: %@";
+"可在「设置 → 语言」调整首选与次选语言，或关闭这个提示。" = "Adjust the preferred and fallback languages in Settings → Language, or turn this note off.";

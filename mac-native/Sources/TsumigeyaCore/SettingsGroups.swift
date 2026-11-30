@@ -22,6 +22,9 @@ public enum SettingsGroups {
         case deletionConfirmation
         case nonInstalledAutodetect
         case diagnoseBeforeLaunch
+        case preferredLanguage
+        case fallbackLanguage
+        case languageSwitchPrompt
         case metadataPreferredLanguage, metadataFallbackLanguage, metadataEndpoint, metadataModel, metadataMode
         case metadataLANEndpoint, metadataTimeout, metadataInputLimit, metadataJSONOutput, metadataDisableThinking, metadataSearchProvider, metadataSearchEndpoint, metadataSearchLANEndpoint, metadataSearchLimit, metadataSearchMethod, metadataSearchQueryKey, metadataSearchResultsPath, metadataSearchTitlePath, metadataSearchURLPath, metadataSearchSummaryPath, metadataSearchParameters
     }
@@ -100,7 +103,7 @@ public enum SettingsGroups {
         Group(id: .library,
               keys: [.deletionConfirmation]),
         Group(id: .language,
-              keys: [.language]),
+              keys: [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt]),
         Group(id: .metadata,
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
         Group(id: .launch,
@@ -172,6 +175,10 @@ public enum SettingsDefaults {
         .appearance: "system",
         // 界面语言：system = 跟随系统（默认）；其余为 zh-CN / en / ja
         .language: "system",
+        // 多语言版本偏好：首选中文、次选日文（用户是中文用户、玩日系游戏）。
+        // 消费方是 `LanguageVariant` + 详情页提示，不是界面语言。
+        .preferredLanguage: "zh",
+        .fallbackLanguage: "ja",
         .metadataPreferredLanguage: "zh_CN", .metadataFallbackLanguage: "ja_JP",
         .metadataMode: "chat", .metadataTimeout: "180", .metadataInputLimit: "16000",
         .metadataSearchProvider: "native", .metadataSearchLimit: "5", .metadataSearchMethod: "GET",

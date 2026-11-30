@@ -58,17 +58,16 @@ struct SettingsGroupsIntegrityTests {
 @Suite("分组归类")
 struct SettingsGroupSemanticsTests {
 
-    /// 语言组只放当前可用的界面语言。
+    /// 语言组：界面语言 + 多语言版本偏好三项。
     ///
-    /// ⚠️ 多语言版本偏好（首选／次选语言、非偏好语言版提示）三个键已摘除：
-    ///    它们各自有默认值却没有任何消费者，检测逻辑从未实现。
+    /// ⚠️ 这三项（首选／次选语言、非偏好语言版提示）曾被当作「有默认值、
+    ///    无消费者」摘除过一次。现在它们有真实消费者：
+    ///    `LanguageVariant` 按目录名后缀识别版本，详情页按设置出提示。
+    ///    这条测试守住「它们必须留在 language 组里」——拆开会让用户在两处找。
     @Test("语言组")
     func languageGroup() {
         let keys = SettingsGroups.group(.language)?.keys ?? []
-        #expect(keys == [.language])
-        #expect(SettingsGroups.Key(rawValue: "preferredLanguage") == nil)
-        #expect(SettingsGroups.Key(rawValue: "fallbackLanguage") == nil)
-        #expect(SettingsGroups.Key(rawValue: "languageSwitchPrompt") == nil)
+        #expect(keys == [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt])
     }
 
     /// ⚠️ 两个「影响这次启动」的开关同组。
