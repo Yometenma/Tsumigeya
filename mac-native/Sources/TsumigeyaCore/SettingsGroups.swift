@@ -90,16 +90,10 @@ public enum SettingsGroups {
         public let id: GroupId
         /// 这一组里有哪些设置项（**顺序 = 页面里的显示顺序**）。
         public let keys: [Key]
-        /// 默认是否展开。
-        ///
-        /// ⚠️ 为什么不是全部展开：用户的抱怨是「一条条平铺」——
-        ///    12 条全展开就等于没分组。所以只把最常改的展开，其余收起。
-        public let defaultOpen: Bool
 
-        public init(id: GroupId, keys: [Key], defaultOpen: Bool) {
+        public init(id: GroupId, keys: [Key]) {
             self.id = id
             self.keys = keys
-            self.defaultOpen = defaultOpen
         }
     }
 
@@ -112,24 +106,20 @@ public enum SettingsGroups {
     /// ⚠️ 同理 `diagnoseBeforeLaunch` 与 `nonInstalledAutodetect` 都在 `launch` 组：
     ///    它们都影响「这次启动会不会被拦 / 能不能认出来」。
     public static let groups: [Group] = [
-        Group(id: .appearance, keys: [.appearance], defaultOpen: true),
+        Group(id: .appearance, keys: [.appearance]),
         Group(id: .library,
-              keys: [.deletionConfirmation],
-              defaultOpen: true),
+              keys: [.deletionConfirmation]),
         Group(id: .language,
-              keys: [.language],
-              defaultOpen: false),
+              keys: [.language]),
         Group(id: .metadata,
-              keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters],
-              defaultOpen: true),
+              keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
         Group(id: .launch,
               keys: [.nonInstalledAutodetect, .diagnoseBeforeLaunch,
-                     .checkModuleUpdatesOnStartup],
-              defaultOpen: false),
+                     .checkModuleUpdatesOnStartup]),
         // ⚠️ `data` 组**没有设置项** —— 它只放只读信息（数据目录/版本）。
-        //    这解释了为什么它总是「空」：`isEmptyGroup` 会返回 true，
-        //    但页面上**仍要显示**它（否则用户找不到数据目录在哪）。
-        Group(id: .data, keys: [], defaultOpen: true),
+        //    `keys` 为空是刻意的，但页面上**仍要显示**它
+        //    （否则用户找不到数据目录在哪），所以设置页对空 `keys` 走 `InfoRows()`。
+        Group(id: .data, keys: []),
     ]
 
     /// 被分组**漏掉**的设置项（应当恒为空）。

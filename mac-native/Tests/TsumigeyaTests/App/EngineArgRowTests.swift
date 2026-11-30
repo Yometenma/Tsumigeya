@@ -48,4 +48,39 @@ struct EngineArgRowTests {
             value: .constant(nil), availableVersions: versions)
         #expect(versionRow.control == .multiVersion(versions))
     }
+
+    /// ⚠️ **数组参数必须可编辑，且按行解析**。
+    ///
+    /// 守的是：`RTP`（mkxp-z 额外归档目录）与 `arguments`（Wine 启动参数）
+    /// 都会被启动流程真的读走。它们曾是只读行，用户永远改不了。
+    ///
+    /// 每行一项而不是逗号分隔：路径里可能有空格与逗号。
+    @Test("数组参数按行编辑，空行与首尾空白被丢弃")
+    func arrayBindingRoundTrips() {
+        let draft = Draft()
+        let row = EngineArgRow(
+            name: "RTP", def: GameArgDef(type: "array", defaultValue: .array([])),
+            engine: "mkxpz",
+            value: Binding(get: { draft.value }, set: { draft.value = $0 }),
+            availableVersions: [])
+        #expect(row.control == .array)
+
+        let binding = row.arrayTextBinding
+        // 默认空数组 → 空白文本
+        #expect(binding.wrappedValue == "")
+
+        binding.wrappedValue = "  /a/b  \n\n/c d/e\n   \n"
+        #expect(draft.value == .array([.string("/a/b"), .string("/c d/e")]))
+        // 写回后再读，形状保持（已裁剪）
+        #expect(binding.wrappedValue == "/a/b\n/c d/e")
+
+        // 全空 → 回到 nil（表示「不额外添加」，而不是空数组占位）
+        binding.wrappedValue = "   \n\n"
+        #expect(draft.value == nil)
+        #expect(binding.wrappedValue == "")
+
+        // 外部写入也要反映到现有绑定上
+        draft.value = .array([.string("/x")])
+        #expect(binding.wrappedValue == "/x")
+    }
 }

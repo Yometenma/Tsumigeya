@@ -116,7 +116,11 @@ public enum EngineArgs {
         return false
     }
 
-    /// 字符串列表参数的当前值。
+    /// 字符串列表参数的当前值（**需要一个完整字典**）。
+    ///
+    /// ⚠️ 拿到的是**整个 `gameArgs`**，不是单个值 —— 传 `["x": value]` 这种
+    ///    伪造字典会因键名对不上而永远返回空。控件手里只有当前参数的
+    ///    Binding 时，直接读 `value.arrayValue`（见 `EngineArgRow.arrayTextBinding`）。
     public static func arrayValue(
         for key: String, in gameArgs: [String: JSONValue], schema: GameArgDef?
     ) -> [String] {

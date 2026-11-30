@@ -97,7 +97,7 @@ enum UISnapshot {
             dir: directory, appearance: appearance)
         store.searchText = ""
 
-        // 渲染**有封面**的那个游戏（P7）：优先挑有 DLsite 元数据的。
+        // 渲染**有封面**的那个游戏：优先挑有 DLsite 元数据的。
         let detailGame = store.games.first { game in
             store.meta(for: game.id)?.work.coverUrl != nil
         } ?? store.games.first

@@ -210,7 +210,7 @@ struct GameEditView: View {
 
     // MARK: - DLsite 元数据编辑
 
-    /// 元数据编辑区块（P7）。
+    /// 元数据编辑区块。
     ///
     /// ⚠️ **只在有元数据时显示区块内容**（没抓过就没有可改的东西）。
     ///    但仍显示标题行 —— 让用户知道「这里能改元数据」，
@@ -548,6 +548,34 @@ struct EngineArgRow: View {
         )
     }
 
+    /// 数组参数的文本绑定（**一行一项**）。
+    ///
+    /// ⚠️ 一行一项而不是逗号分隔：`arguments` 里可能有空格
+    ///    （`C:\Program Files\...`），逗号分隔会逼用户自己加引号。
+    ///    空行与首尾空白丢弃；全空写回 `nil`（= 「不额外添加」，
+    ///    而不是一个空数组占位）。
+    ///
+    /// ⚠️ 直接读 `value.arrayValue`：**不要**走
+    ///    `EngineArgs.arrayValue(for:in:)` —— 那个函数要一个完整字典，
+    ///    而这里只有当前参数的 Binding。曾经为了复用去包
+    ///    `["x": value]`，键名对不上，读回永远是空。
+    ///
+    /// ⚠️ 控件与测试共用这一处，避免解析规则分叉。
+    var arrayTextBinding: Binding<String> {
+        Binding(
+            get: {
+                (value?.arrayValue ?? []).compactMap(\.stringValue).joined(separator: "\n")
+            },
+            set: { text in
+                let items = text
+                    .components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                value = items.isEmpty ? nil : .array(items.map { .string($0) })
+            }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             switch control {
@@ -643,14 +671,17 @@ struct EngineArgRow: View {
                 }
 
             case .array:
-                HStack(spacing: 10) {
+                // ⚠️ **必须可编辑**：`RTP`（mkxp-z 的额外归档目录）与
+                //    `arguments`（Wine 的启动参数）都会被启动流程真的读走
+                //    （`MkxpzConfig.resolveRtp` / `WineRuntime.plan`）。
+                //    只画成一行只读文本，等于这两个参数永远改不了。
+                VStack(alignment: .leading, spacing: 3) {
                     labelText
-                    Text(EngineArgs.arrayValue(for: name, in: ["x": value ?? .null], schema: nil)
-                        .joined(separator: ", "))
+                    TextField("", text: arrayTextBinding, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...6)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text(L("（在 P7 的配置文件里编辑）"))
+                    Text(L("一行一项；留空表示不额外添加。"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }

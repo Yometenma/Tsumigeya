@@ -4,7 +4,7 @@
 "  [未验证]" = "  [Unverified]";
 "（对象）" = "(Object)";
 "（空）" = "(Empty)";
-"（在 P7 的配置文件里编辑）" = "(Edit in the P7 config file)";
+"一行一项；留空表示不额外添加。" = "One entry per line; leave blank to add nothing.";
 "（作品类型）" = "(Work Type)";
 ")」（只读）" = ")\" (read-only)";
 "**游戏不会被删除**，只是它们不再属于这个分类。作品类型分类删除后不会在刷新资料时自动重建；新建同名类型分类可重新启用。" = "**Games are not deleted** — they just no longer belong to this category. A deleted work-type category is not rebuilt automatically when game info is refreshed; create a category with the same name to enable it again.";

@@ -184,7 +184,7 @@ final class LibraryMetadataStore: ObservableObject {
         return true
     }
 
-    // MARK: - DLsite 搜索（P7）
+    // MARK: - DLsite 搜索
 
     /// 搜索进行中（gameId → 是否在搜）。
     @Published private(set) var searchingGameIDs: Set<String> = []
