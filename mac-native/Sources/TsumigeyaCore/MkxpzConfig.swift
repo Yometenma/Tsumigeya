@@ -17,8 +17,7 @@ import Foundation
 /// 用 `[String: JSONValue]` 而不是强类型 struct，因为：
 ///   · `gameArgs` 里有一堆可选参数（fullscreen / vsync / windowTitle / ...），
 ///     形状由 manifest 决定，不是固定结构（D61 精简后仍有 10 个）
-///   · 我们用「原样透传 + 只算三项（gameFolder / RTP / rgssVersion）」的策略，
-///     与 Electron 版一致
+///   · 我们用「原样透传 + 只算三项（gameFolder / RTP / rgssVersion）」的策略
 public typealias MkxpConfig = [String: JSONValue]
 
 public enum MkxpzConfig {
@@ -105,7 +104,7 @@ public enum MkxpzConfig {
 
     /// 决定用哪个 RTP 目录、哪个 RGSS 版本。
     ///
-    /// 三级优先级（与 Electron 版一致）：
+    /// 三级优先级：
     ///   ① `gameArgs.rgssVersion` 显式给了有效值（1/2/3）→ 直接用它
     ///   ② 否则读 `Game.ini` 的 `RTP=` → 归一化成真实目录名 → 反查版本
     ///   ③ 都没有 → 不填（让 mkxp-z 自己判断）

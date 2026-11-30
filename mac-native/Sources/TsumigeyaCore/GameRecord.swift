@@ -7,12 +7,10 @@
 // `games.json` 的磁盘形态是 `{ "<id>": { gameTitle, gamePath, gameEngine, ... } }`
 // —— **id 是 map 的键，不在记录内部**。这个形状必须原样保留，因为：
 //   · 用户的旧数据就是长这样，改了就读不出来
-//   · 旧 Electron 版写下的数据也在这种形状里（它已弃用，D95；这里守的是数据兼容，不是让两边互操作）
 //
-// ⚠️ **未知字段必须保留**：旧 Electron 版统一用 `[key: string]: unknown` 兜住。
-//    Swift 这边 decoder 默认忽略未知字段 = **会丢数据**。
+// ⚠️ **未知字段必须保留**：老数据里有本版本不认识的键（旧版本写下的），
+//    Swift 的 decoder 默认忽略未知字段 = **会丢数据**。
 //    所以这里用手写的 `decode` 把原始字典也存下来，写回时合并回去。
-//    （旧 Electron 版里这一条是关于 Settings 的，GameRecord 也一样要守）
 import Foundation
 
 /// 一条游戏记录。
@@ -78,7 +76,7 @@ public struct GameMap: Sendable, Equatable {
     /// 按 id 数值排序后的列表（库页显示顺序）。
     ///
     /// ⚠️ 按**数值**排序而不是字符串：id 是 `"1"` `"2"` `"10"` 这种，
-    /// 字符串排序会把 10 排在 2 前面 —— Electron 版 id 是数字递增的，这里必须一致。
+    /// 字符串排序会把 10 排在 2 前面 —— id 是数字递增的，这里必须一致。
     public var ordered: [GameRecord] {
         games.values.sorted { a, b in
             let na = Int(a.id) ?? Int.max

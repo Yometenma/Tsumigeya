@@ -12,7 +12,7 @@
 // 而保存是**整体覆写**。所以写游戏元数据时**必须把非数字键原样带回** ——
 // 漏了就等于「改一次 DLsite 信息，用户的分类全没了」。
 //
-// 这是 S7 实施时踩到的真 bug（Electron 版有回归测试）。
+// 这是 S7 实施时踩到的真 bug（有回归测试守着）。
 import Foundation
 
 /// 一部游戏的 DLsite 元数据（存在 `library-meta.json[gameId].dlsite`）。

@@ -145,7 +145,7 @@ final class GameLibraryState: ObservableObject {
 
     /// 库页要显示的游戏（过滤后）。
     ///
-    /// ⚠️ 判据**不要**写在 View 里（Electron 版踩过：画错不报错，只能靠单测钉）。
+    /// ⚠️ 判据**不要**写在 View 里（踩过：画错不报错，只能靠单测钉）。
     var filteredGames: [GameRecord] {
         var result = LibraryFilter.apply(
             games: games,

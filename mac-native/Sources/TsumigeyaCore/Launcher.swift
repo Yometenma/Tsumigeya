@@ -5,23 +5,20 @@
 // ===== D55：进程必须能脱离启动器存活 =====
 //
 // 「关掉 Tsumigeya 游戏还在跑」是这个产品的定位（启动器是启动器，不是容器）。
-//
-// Electron 版要靠 `detached + stdio:'ignore' + unref()` 三件套，
-// 缺一个游戏就会被一起杀掉。
+// 脱离终端要靠「子进程独立 + stdio 不接管道」，缺一个游戏就会被一起杀掉。
 //
 // ⚠️ **Swift 的 Process 天然满足这一条** —— 实测（Mac 真机）：
 //    Swift 进程 `exit(0)` 之后，它 spawn 的 `sleep 30` 仍存活，
 //    `ps` 的 TTY 列显示 `??`（已脱离终端，由 launchd 收养）。
 //    所以这里**不需要**「detach」这个概念。
 //
-// 但三件套的**意图要保留**：stdio 全部接 `FileHandle.nullDevice`。
-// 理由：
+// 但 stdio 必须接 `FileHandle.nullDevice`。理由：
 //   ① 不接 → 游戏往 stdout/stderr 写东西，而启动器已经退出了，
 //      写到一个死掉的管道会收到 SIGPIPE → **游戏崩**
 //   ② 接 nullDevice 等于把输出丢进 /dev/null，最安全
 //
-// ⚠️ 还有一条实测教训：`Process.run()` 对「文件不存在」是**同步抛错**（不像 Node 是异步 error 事件）。
-//    Swift 这里反而更好办——错误就在 try 里，不用像 Electron 那样「必须挂 error 监听否则崩主进程」。
+// ⚠️ 还有一条实测教训：`Process.run()` 对「文件不存在」是**同步抛错**，
+//    错误就在 try 里，不需要额外挂错误监听。
 import Foundation
 
 /// 一次 spawn 的结果。

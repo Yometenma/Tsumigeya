@@ -13,8 +13,8 @@
 // 直接拼路径 → `deps/version/0.106.1/nwjs-sdk-0.106.1-...` → **路径不存在**
 // → 用户点启动**没反应**（不报错、不提示，因为路径拼出来了但文件不在）。
 //
-// 这是 Electron 版专门写了一个 `reconcileVersionArgs` 的原因。
-// 搬过来 —— **不搬的理由一个都没有**（它是纯逻辑，与语言无关）。
+// 所以版本名必须归一成带 `v` 的那一种，否则拼出来的路径不存在。
+// 这段是纯逻辑，与语言无关，单独成一个 `reconcileVersionArgs` 处理。
 import Foundation
 
 public enum NwjsVersion {
@@ -61,7 +61,6 @@ public enum NwjsVersion {
         // ⚠️ **用 semver 比较，不是字符串排序**：
         //    字符串排序会把 `v0.90.0` 排在 `v0.106.1` **后面**（"9" > "1"），
         //    于是「最新版本」判错 → 启动用的是旧运行时。
-        //    （Electron 版的占位实现也有这个毛病，P3 换成正式 Semver 才修好。）
         guard !dirs.isEmpty else { return nil }
         return dirs.max { compareVersions($0, $1) < 0 }
     }

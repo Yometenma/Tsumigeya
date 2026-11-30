@@ -239,7 +239,7 @@ struct GameRecordTests {
 
     /// 未知字段必须保留（D10 + 上游兼容）。
     /// ⚠️ 守的是：Swift 的 Codable 默认忽略未知字段 = **静默丢数据**。
-    /// 磁盘上有、本版本不认识的键，写回时必须带回去 —— 否则 Electron 版写的字段会被抹掉。
+    /// 磁盘上有、本版本不认识的键，写回时必须带回去 —— 否则旧版本写下的字段会被抹掉。
     @Test("未知字段读进来又写回去")
     func preservesUnknownFields() throws {
         let json = """

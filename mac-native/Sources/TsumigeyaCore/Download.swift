@@ -7,11 +7,10 @@
 //
 // ① **架构名解析**（`Arch`）：本机是 arm64 还是 x64，以及 `x64` → `x86_64` 这条映射。
 //
-//    ⚠️ 键名不一致的根源：`currentArch()`（`os.arch()` 的等价物）返回 `x64` / `arm64`，
-//    而 manifest 的分支键是 `x86_64` / `arm64`（registry.ts 里 nwjs 就写成
-//    `{ x86_64: {link}, arm64: {link} }`）。Electron 版的处理在 `resolveArch()`：
-//        const raw = options.arch ?? os.arch()
-//        return raw === 'x64' ? 'x86_64' : raw
+//    ⚠️ 键名不一致的根源：`currentArch()` 返回 `x64` / `arm64`，
+//    而 manifest 的分支键是 `x86_64` / `arm64`（registry 里 nwjs 就写成
+//    `{ x86_64: {link}, arm64: {link} }`）。这里的处理在 `manifestKey(for:)`：
+//        raw == "x64" ? "x86_64" : raw
 //    也就是**只做这一条映射，其余原样查表** —— 不做大小写/别名容错、不猜另一个键。
 //
 // ② **下载**（`Downloader` + `DownloadTransport`）：状态码检查 / 写文件 / 进度 / 取消。
@@ -29,7 +28,7 @@
 // 早期实现在这里自己写了一份 `BuildPicker`，**已删** —— 两份判据迟早分叉
 // （D56 的老教训：路径/键名的拼法只能有一个来源）。
 // 找不到构建时 `pickBuild` 返回 `nil`，由 `EngineInstaller` 抛
-// `error.dependencyMissing`（Electron 版的 `error.buildMissing` 同义）。
+// `error.dependencyMissing`。
 //
 // ⚠️ 那条「所有 link 相同就随便取一个」的兜底**保留在 Installer 里**是**有意**的
 // （不是这份实现引入的偏差）：实测 registry 里确实存在「键上分了架构、但链接其实同一个」
@@ -86,7 +85,7 @@ public enum Arch: String, Sendable, CaseIterable {
         }
     }
 
-    /// Electron 版 `resolveArch()` 的等价物：**只做一条映射**，其余原样返回。
+    /// `manifestKey(for:)` 的等价物：**只做一条映射**，其余原样返回。
     ///
     /// 为什么保留这个「原样返回」而不做枚举校验：manifest 是外部数据，
     /// 传进来一个 `ia32` 之类时，正确行为是「按这个名字去查表，查不到就报缺构建」，
@@ -101,8 +100,8 @@ public enum Arch: String, Sendable, CaseIterable {
     /// `#if arch(arm64)` 仍然成立，但这时要装的是 **x86_64** 的依赖 —— 否则
     /// 「在 Rosetta 里跑 x64 的 nwjs」这条路就走不通（用户手动用 Rosetta 打开时
     /// 会表现为「引擎装了却启动不了」）。
-    /// 判据是 `sysctl.proc_translated`（Rosetta 官方就是用这个标志），与 Electron 版
-    /// `os.arch()` 在 Rosetta 下返回 `x64` 的行为一致。
+    /// 判据是 `sysctl.proc_translated`（Rosetta 官方就是用这个标志），Rosetta 下
+    /// 返回 `x64` —— 与 `os.arch()` 的实际取值一致。
     public static func current() -> Arch {
         var translated: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -182,8 +181,7 @@ public struct DownloadProgress: Sendable, Equatable {
     /// 总字节数。`nil` = 服务器没给 `content-length`（chunked / 压缩流）。
     ///
     /// ⚠️ UI 必须能处理 `nil`：把 `nil` 当 0 会让进度条显示 0%，
-    /// 用户以为下载没动，其实在动。（Electron 版这里是 `Number(...) || 0`，
-    /// 也就是它把「未知」和「0 字节」糊成一个数 —— 我们保留 `nil` 的区分。）
+    /// 用户以为下载没动，其实在动。**不把「未知」和「0 字节」糊成一个数。**
     public var totalBytes: Int64?
 
     public init(receivedBytes: Int64, totalBytes: Int64?) {
@@ -241,8 +239,7 @@ public protocol DownloadTransport: Sendable {
 /// 由 `Downloader` 决定这是不是失败。这样「404 报错」这条测试覆盖的是真判据，
 /// 不是假实现里随手写的一句 throw。
 ///
-/// ⚠️ 系统代理：`URLSession` 默认就会读系统代理设置（Electron 版要手动
-/// `session.setProxy({mode:'system'})` 才生效，D9 那条坑在 Swift 里不存在）。
+/// ⚠️ 系统代理：`URLSession` 默认就会读系统代理设置，不需要显式装配。
 public final class URLSessionTransport: DownloadTransport, @unchecked Sendable {
 
     private let configuration: URLSessionConfiguration

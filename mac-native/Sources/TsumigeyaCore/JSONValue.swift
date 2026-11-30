@@ -128,9 +128,7 @@ extension JSONValue {
 
     /// 布尔缺省（**只认显式的 false**）。
     ///
-    /// ⚠️ 这是 Electron 版踩出来的取向：`saved.x === false ? false : true`
-    /// （`DEFAULT_SETTINGS` 不是全部默认值的来源）。语义是：
-    /// 「只有用户明确关掉才算关，没有值 / 读不出来都当开」。
+    /// 语义是「只有用户明确关掉才算关，没有值 / 读不出来都当开」。
     /// 用在「只有明确关掉才算关」的读取点。
     public var boolOrDefaultTrue: Bool {
         if case .bool(let b) = self { return b }

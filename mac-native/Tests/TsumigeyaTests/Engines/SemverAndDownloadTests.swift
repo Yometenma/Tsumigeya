@@ -9,7 +9,7 @@ import Testing
 @Suite("版本号 normalize")
 struct SemverNormalizeTests {
 
-    /// 对应 Electron 版 `S1 normalizeVersion：剥前导 v` 前两条。
+    /// 对应 `normalizeVersion` 的「剥前导 v」前两条。
     @Test("v / V 前缀都剥，大小写不影响")
     func stripsPrefix() {
         #expect(Semver.normalize("v0.106.1") == "0.106.1")
@@ -286,7 +286,7 @@ struct ArchTests {
     func manifestKeyMapping() {
         #expect(Arch.x64.manifestKey == "x86_64")
         #expect(Arch.arm64.manifestKey == "arm64")
-        // Electron 版 resolveArch() 是「只做一条映射，其余原样」
+        // 只做一条映射，其余原样
         #expect(Arch.manifestKey(for: "x64") == "x86_64")
         #expect(Arch.manifestKey(for: "arm64") == "arm64")
     }

@@ -74,7 +74,7 @@ public struct DependencyBuild: Sendable {
 
 // MARK: - 进度
 
-/// 安装进度事件（与 Electron 版的 `onStep` / `onDownloadProgress` 对齐）。
+/// 安装进度事件。
 public enum InstallProgress: Sendable {
     /// 阶段切换。`key` 对应 i18n key（`progress.prepare` / `progress.extracting` / `progress.done` / `progress.download`）。
     case step(key: String, label: String, phase: String)
@@ -212,7 +212,7 @@ public enum EngineInstaller {
     ///
     /// - Returns: 装好的依赖名列表
     ///
-    /// ⚠️ **进度回调抛错不能打断安装**：它与 Electron 版的 `safeCall` 是同一条规矩。
+    /// ⚠️ **进度回调抛错不能打断安装**：
     ///    进度只是 UI 反馈，不该成为失败原因。
     public static func install(
         root: String,

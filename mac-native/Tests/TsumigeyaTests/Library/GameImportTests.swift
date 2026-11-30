@@ -180,7 +180,7 @@ struct GameLibraryTests {
     }
 
     /// ⚠️ 更新时**保留旧记录的未知字段**（D10 双向兼容）。
-    /// 守的是：用户从 Electron 版带过来的字段不能被 Swift 版抹掉。
+    /// 守的是：用户旧数据里的字段不能被写回时抹掉。
     @Test("更新保留未知字段")
     func updatePreservesUnknown() throws {
         var map = GameMap()

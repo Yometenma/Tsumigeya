@@ -1,4 +1,4 @@
-// 识别自检：对真实游戏目录跑识别，结果要与 Electron 版一致。
+// 识别自检：对真实游戏目录跑识别，结果要与 games.json 里记录的一致。
 //
 // 这是 P1 的**唯一硬判据**：42 条单测证明算法语义对，但只有这台机器上的
 // 真实游戏能证明「它真的认得出来」。
@@ -25,14 +25,14 @@ func runDetectCheck() -> Int {
     print("共 \(ordered.count) 个游戏\n")
 
     for game in ordered {
-        // 【期望值】来自 games.json 里存的 gameEngine —— 那是 Electron 版当初识别出来的结果
+        // 【期望值】来自 games.json 里存的 gameEngine —— 那是入库时识别并记下的结果
         let expected = game.gameEngine
 
         // 【实际值】Swift 版按同一套规则重新识别
         guard let detected = EngineRegistry.detect(exe: game.gamePath) else {
             print("❌ id=\(game.id) \(game.gameTitle)")
             print("   路径: \(game.gamePath)")
-            print("   Swift 识别: nil（认不出）    Electron 记录: \(expected)")
+            print("   重新识别: nil（认不出）    记录值: \(expected)")
             mismatches += 1
             continue
         }
@@ -41,8 +41,8 @@ func runDetectCheck() -> Int {
         let mark = match ? "✅" : "❌"
         print("\(mark) id=\(game.id)  \(game.gameTitle)")
         print("     路径      : \(game.gamePath)")
-        print("     Swift 识别: \(detected.folder) (\(detected.name))")
-        print("     Electron  : \(expected)")
+        print("     重新识别  : \(detected.folder) (\(detected.name))")
+        print("     记录值    : \(expected)")
 
         if !match {
             // 不只看「不同」，还说清「为什么」——这是排查的关键
@@ -54,7 +54,7 @@ func runDetectCheck() -> Int {
 
     print("=== 结果 ===")
     if mismatches == 0 {
-        print("✅ \(ordered.count)/\(ordered.count) 全部与 Electron 版一致")
+        print("✅ \(ordered.count)/\(ordered.count) 全部与记录值一致")
     } else {
         print("❌ \(mismatches)/\(ordered.count) 个不一致")
     }

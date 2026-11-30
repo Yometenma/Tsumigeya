@@ -241,10 +241,10 @@ struct AssertSafeEntryRejectTests {
         expectUnsafe("\u{001f}")
     }
 
-    /// ⚠️ **记录真实行为**：判据只覆盖 Electron 版列的 `U+0000-U+001F` 与 `U+007F`，
+    /// ⚠️ **记录真实行为**：判据只覆盖 `U+0000-U+001F` 与 `U+007F`，
     /// **不覆盖** `U+0080-U+009F`（C1 控制区）和 `U+2028`（行分隔符）。
     ///
-    /// 为什么不用 `CharacterSet.controlCharacters`：那个集合**比 Electorn 版宽**
+    /// 为什么不用 `CharacterSet.controlCharacters`：那个集合**比这 6 条宽**
     /// （含 C1 区与 U+2028 等），会拒掉一些合法路径 → 与契约判据不一致。
     /// 「照抄那 6 条」的意思是**不擅自加严也不放宽**，所以这里如实记录边界。
     @Test("C1 控制区不在判据范围内（真实行为）")
@@ -371,8 +371,8 @@ struct TarEnvTests {
         #expect(env["LANG"] == "en_US.UTF-8")
     }
 
-    /// ⚠️ **与 Electron 版的故意偏离**：`LC_ALL` 的优先级**高于** `LANG`，
-    /// Electron 版写的是 `process.env.LC_ALL || 'en_US.UTF-8'`（尊重外部值）→
+    /// ⚠️ **locale 必须无条件覆盖**：`LC_ALL` 的优先级**高于** `LANG`，
+    /// 尊重外部值（`LC_ALL ?? "en_US.UTF-8"`）时，
     /// 外部只要有一个 `LC_ALL=C`，塞 UTF-8 的 `LANG` 也救不回来（实测八进制转义）。
     /// 所以 Swift 版**无条件覆盖**。这条测试就是钉这个偏离。
     @Test("宿主有 LC_ALL=C 也必须被覆盖")
@@ -699,7 +699,7 @@ struct UnsafeArchiveTests {
     ///   · 代价 —— 名字里真有换行的**合法**条目也会被拒（本层接受这个代价：
     ///     游戏包里带换行文件名是极端罕见，而放宽判据等于给路径穿越开门）。
     ///
-    /// ⚠️ 与 Electron 版的实际差别：`listingEntries` 是**按字节切行**的（能吃 CRLF），
+    /// ⚠️ 与「按 `\n` 切行」的实际差别：`listingEntries` 是**按字节切行**的（能吃 CRLF），
     ///    所以文件名里那种 `\n` **会**落地成一个真正的换行字符；如果这个名字里还有反斜杠
     ///    （换行名经 tar 转义必然带反斜杠），就会被判 unsafe。
     @Test("名字里的字面换行会被 tar 转义成反斜杠+n，于是整条被拒（真实行为）")

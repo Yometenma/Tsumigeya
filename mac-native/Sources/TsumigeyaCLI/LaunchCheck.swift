@@ -308,7 +308,7 @@ func runningProcesses(forGame game: GameRecord, engine: String, dataDir: String)
 
 // MARK: - 辅助
 
-/// 当前架构字符串（`arm64` / `x64`）—— 与 Electron 版 `os.arch()` 的取值对齐。
+/// 当前架构字符串（`arm64` / `x64`）—— 与 `os.arch()` 的取值对齐。
 ///
 /// ⚠️ 判据**已经不在这里**：Rosetta 的运行时判断实现在 `Download.swift` 的
 /// `Arch.current()`（那边还要做 `x64` → `x86_64` 的清单键映射，两处各写一份必然分叉）。

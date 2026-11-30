@@ -55,10 +55,9 @@ public enum SettingsGroups {
         case data
         case metadata
 
-        /// 分组标题（**中文写在这里**）。
+        /// 分组标题。
         ///
-        /// ⚠️ Electron 版是 `settings.group.<id>` 从 locales 取（它有 i18n 层）。
-        ///    Swift 版 P5 只做中文单语言，所以直接写。
+        /// ⚠️ 这几条是**源语言中文**，直接写在代码里。
         ///    将来加 i18n 时，这几条要搬进 locales —— 别留两份。
         /// 分组标题。中文是源语言，取不到译文时原样返回。
         public var title: String {
@@ -154,14 +153,10 @@ public enum SettingsGroups {
 
 /// 设置值的存储形态。
 ///
-/// 用 `[String: JSONValue]` 而不是强类型 struct：设置里有未知键要保留
-/// （Electron 版用 `[key: string]: unknown` 兜住，D10 的取向）。
+/// 用 `[String: JSONValue]` 而不是强类型 struct：设置里有未知键要保留（D10 的取向）。
 public enum SettingsDefaults {
 
     /// 布尔项的默认值。
-    ///
-    /// ⚠️ **主进程/UI 两侧必须一致**。Electron 版有测试逐项对齐
-    ///    （`BOOL_DEFAULTS` 是主进程镜像）。
     ///
     /// ⚠️ 读不到值、或存的不是布尔 → 用这里的默认值；缺省当关。
     public static let booleans: [SettingsGroups.Key: Bool] = [

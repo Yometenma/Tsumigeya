@@ -8,7 +8,7 @@
 // 这个类型管「它还在不在」与「把它停掉」—— 两个不同职责：
 //   · 启动是**一次性动作**，失败就没戏
 //   · 存活/停止是**长期状态**，要能被反复查询
-// 混在一起会让 Launcher 持有全局状态，那正是 Electron 版 `process-registry` 分开的理由。
+// 混在一起会让 Launcher 持有全局状态，所以拆成两个类型。
 import Foundation
 
 public struct RunningProcesses: Sendable {
@@ -22,7 +22,7 @@ public struct RunningProcesses: Sendable {
     /// `kill(pid, 0)` 不发信号，只做存在性 + 权限检查，是 POSIX 标准做法。
     ///
     /// ⚠️ **但它有误判**：进程退出后 PID 可能被系统复用给一个不相干的新进程，
-    ///    那时 `kill(pid, 0)` 仍返回 0。要更准就得比对启动时间（Electron 版也一样没做），
+    ///    那时 `kill(pid, 0)` 仍返回 0。要更准就得比对启动时间（这里没做），
     ///    而那种误判的后果只是「显示运行中但点停止没反应」，可接受。
     public func isAlive(pid: Int32) -> Bool {
         guard pid > 0 else { return false }
@@ -34,7 +34,7 @@ public struct RunningProcesses: Sendable {
     /// 先 SIGTERM（温和，让游戏有机会存档/清理），
     /// 等一段时间还没退就 SIGKILL（卡死的也能救）。
     ///
-    /// ⚠️ **等多久**：Electron 版用 5 秒。这个数字的依据是
+    /// ⚠️ **等多久**：5 秒。这个数字的依据是
     /// 「正常游戏收到 TERM 后 <1 秒就退，5 秒足够覆盖慢的存档写盘」，
     /// 而再长会让用户觉得「点了停止没反应」。
     ///

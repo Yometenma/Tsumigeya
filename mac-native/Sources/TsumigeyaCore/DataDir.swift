@@ -2,7 +2,7 @@
 //
 // 契约：D4（环境变量优先）/ D58
 //
-// ===== 这里踩过的坑（Electron 版全踩过，原样保留）=====
+// ===== 这里踩过的坑 =====
 //
 // ① **优先级顺序不能变**：环境变量 > mac 默认 > 回退
 //    环境变量优先是为了「开发隔离」：`TSUMIGEYA_DATA_DIR=... npm run dev`
@@ -11,19 +11,18 @@
 //    ⚠️ 不迁移旧的 `Xenolauncher` 目录 —— 迁移要在代码里永久留下旧目录字符串，
 //    且只能搬索引、搬不动存档本体（D58 的完整理由）。
 //
-// ③ **不能靠 `APP_NAME` 自动推**：Electron 版踩过顶层 `app.setName()` 直接 segfault，
-//    所以那里改成「显式决定」。Swift 没有这个坑，但「显式」这个取向保留 ——
-//    路径不从 Bundle 名推，就是免得改个 productName 数据目录跟着漂。
+// ③ **不能靠 `APP_NAME` 自动推**：靠 `app.setName()` 之类的运行时名字推路径，
+//    改个 productName 数据目录就跟着漂。所以这里「显式决定」——
+//    路径不从 Bundle 名推。
 //
-// ④ **目录不可用时要有降级**：Electron 版踩过 Windows `%APPDATA%` 整体 EPERM。
-//    mac 上少见，但 `~/Library/Application Support` 在某些沙箱/权限状态下也会拒写。
+// ④ **目录不可用时要有降级**：`~/Library/Application Support` 在某些沙箱/权限状态下会拒写。
 //    这里的策略：**先建再验**，建不出来就退到 `~/Library/Caches/Tsumigeya`，
 //    并把「降级了」这件事**告诉调用方**（不是静默改）。
 import Foundation
 
 /// 数据目录解析结果。
 ///
-/// `warning` 非空 = 发生了降级，UI 应该告诉用户（对应 Electron 版的 `dataDirWarning`）。
+/// `warning` 非空 = 发生了降级，UI 应该告诉用户。
 /// **静默降级是错的**：用户会以为数据在 A，其实在 B，出问题时找不到。
 public struct DataDirResolution: Sendable {
     public let path: String

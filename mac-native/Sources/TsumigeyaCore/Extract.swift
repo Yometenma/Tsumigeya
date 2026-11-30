@@ -2,7 +2,7 @@
 //
 // 契约：解压前先列全部条目并逐条校验，再解压（ExtractTests 守着）
 //
-// ===== 流程（与 Electron 版一字不差，顺序有理由）=====
+// ===== 流程（顺序有理由）=====
 //
 //   ① `tar -tf <archive>` 列出**全部**条目 → 逐条 `assertSafeEntry` 校验
 //   ② 全部过关 → 建 destination（含中间层）→ `tar -xf <archive> --no-same-owner -C <dest>`
@@ -61,30 +61,30 @@
 //     `café.txt: Can't create 'café.txt': Illegal byte sequence`（退出码非 0）
 //   · → 所以那种包会走到 `.extractFailed`，而不是静默建出一堆乱码文件
 // 这是个**可接受**的结果：报错并告诉用户，比悄悄弄乱文件名好。
-// （要根治得先 re-encode 包内名字，那超出本层职责，也超出 Electron 版的判据。）
+// （要根治得先 re-encode 包内名字，那超出本层职责。）
 //
-// ===== ⚠️ 与 Electron 版的**故意偏离**：locale 必须无条件强制，不能尊重外部值 =====
+// ===== ⚠️ locale 必须无条件强制，不能尊重外部值 =====
 //
-// Electron 版写的是 `LC_ALL: process.env.LC_ALL || 'en_US.UTF-8'`（尊重外部已设的值）。
+// 常见写法是 `LC_ALL: process.env.LC_ALL || 'en_US.UTF-8'`（尊重外部已设的值）。
 // 本机实测这条**有漏**：`LC_ALL` 的优先级**高于** `LANG`，外部只要有一个 `LC_ALL=C`
 // （或 `LC_CTYPE=C`），我们给 `LANG` 塞 UTF-8 也救不回来：
 //
 //      LANG=en_US.UTF-8                  → 原文        ✅
 //      LC_ALL=en_US.UTF-8                → 原文        ✅
 //      LC_CTYPE=en_US.UTF-8              → 原文        ✅
-//      LANG=en_US.UTF-8 + LC_ALL=C       → **八进制**  ❌  ← Electron 版过不了这条
+//      LANG=en_US.UTF-8 + LC_ALL=C       → **八进制**  ❌
 //      LANG=en_US.UTF-8 + LC_CTYPE=C     → **八进制**  ❌
 //      LANG=C                            → 八进制
 //      （空串 LANG/LC_ALL）              → 八进制
 //
-// 所以 Swift 版**三个变量一律覆盖**，不看外部值：我们要的是「tar 的输出可预测」，
+// 所以**三个变量一律覆盖**，不看外部值：我们要的是「tar 的输出可预测」，
 // 而「尊重用户 locale」在这条链上没有价值（我们只解析路径、不显示给用户看 locale 相关的东西）。
 // 这条依据来自实测，不是猜的 —— 表在 `P3ExtractTests.tarEnvOverridesHostLocale`。
 import Foundation
 
 // MARK: - 错误类型
 
-/// 解压层的失败原因（对应 Electron 版的 i18n key 语义）。
+/// 解压层的失败原因。
 ///
 /// ⚠️ 三者必须分开，不能糊成一句「解压失败」：
 ///   · `unsafeArchive` —— 包是恶意/损坏的，**拒了**（该告诉用户这个包不能解）
@@ -126,7 +126,7 @@ public enum Extract {
     /// 不查 PATH（PATH 上可能有 brew 装的 GNU tar，行为不一样）。
     public static let tarPath = "/usr/bin/tar"
 
-    /// 强制给 tar 用的 UTF-8 locale（见文件头「与 Electron 版的故意偏离」）。
+    /// 强制给 tar 用的 UTF-8 locale（见文件头「locale 必须无条件强制」）。
     public static let utf8Locale = "en_US.UTF-8"
 
     /// 本机有没有可用的 tar（测试里决定 skip / 做守卫）。
@@ -140,7 +140,7 @@ public enum Extract {
     ///
     /// 纯函数、不碰磁盘，所以可以无成本地对几千条条目逐条调用，也便于单测直接钉判据。
     ///
-    /// 判据（严格照抄 Electron 版，一条都不能少，顺序也保持一致）：
+    /// 判据（6 条，一条都不能少，顺序也保持一致）：
     ///   1. 空 → 拒
     ///   2. 含控制字符（`U+0000`-`U+001F`、`U+007F`）→ 拒
     ///   3. 含反斜杠 `\` → 拒（防 Windows 风格路径穿越 / 也挡住 tar 的八进制转义输出）
@@ -179,7 +179,7 @@ public enum Extract {
         // 2. 控制字符（U+0000-U+001F 与 U+007F）
         //
         // ⚠️ 不用 `CharacterSet.controlCharacters`：那个集合比这里**宽**
-        //    （还含 U+0080-U+009F 与 U+2028 等），会拒掉一些合法路径 → 与 Electron 版判据不一致。
+        //    （还含 U+0080-U+009F 与 U+2028 等），会拒掉一些合法路径 → 判据会不一致。
         //    要的是「照抄那 6 条」，不是「顺手更严格」。
         for byte in bytes where byte < 0x20 || byte == 0x7F {
             throw ExtractError.unsafeArchive(entry: entry)
@@ -204,8 +204,8 @@ public enum Extract {
 
         // 6. `..` 段
         //
-        // 「空段不参与」对应 Electron 版的 `.split('/').filter(Boolean)`：
-        // `a//b` 里的空段、`/` 开头留下的空段都不算段，所以只看**非空**段。
+        // 「空段不参与」：`a//b` 里的空段、`/` 开头留下的空段都不算段，
+        // 所以只看**非空**段（等价于 `.split('/').filter(Boolean)`）。
         // 只看完整的 `..` 段 —— `file..name.txt` / `a..b` 是合法文件名，不能误伤。
         for segment in bytes.split(separator: 0x2F, omittingEmptySubsequences: true) {
             if segment.count == 2, segment[segment.startIndex] == 0x2E,
@@ -230,7 +230,7 @@ public enum Extract {
     ///   测试传自己的字典，用来构造「LANG 为空 / LC_ALL=C」这类病态输入。
     /// - Returns: 覆盖后的新字典（不修改 `base`）。
     ///
-    /// 三个变量都设、且都**不看外部值**的理由见文件头「与 Electron 版的故意偏离」。
+    /// 三个变量都设、且都**不看外部值**的理由见文件头「locale 必须无条件强制」。
     /// `LC_CTYPE` 也设：实测它单独就能决定 bsdtar 是否转义，而 `LC_ALL` 又会盖掉它，
     /// 只设两个留一个缺口实在不值得 —— 三条的代价是三次字典赋值。
     public static func tarEnv(base: [String: String] = ProcessInfo.processInfo.environment)
@@ -361,7 +361,7 @@ public enum Extract {
             ?? ""
     }
 
-    /// 把 `tar -tf` 的输出切成条目列表（空行丢掉，对应 Electron 的 `.filter(Boolean)`）。
+    /// 把 `tar -tf` 的输出切成条目列表（空行丢掉）。
     ///
     /// ⚠️ **不用 `components(separatedBy: .newlines)`，也不用 `split(separator: "\n")`**：
     ///    后者对 CRLF 只切出 1 行（`\r\n` 是**一个** Character，`"\n"` 匹配不到），
@@ -407,7 +407,7 @@ public enum Extract {
     /// ASCII 字母（盘符判据用）。
     ///
     /// 手写而不是 `Character.isLetter`：后者对非 ASCII 字母也返回 true，
-    /// 会把 `中:` 这种条目当成盘符（虽然无害，但判据要与 Electron 的 `[A-Za-z]` 严格一致）。
+    /// 会把 `中:` 这种条目当成盘符（虽然无害，但判据要与 `[A-Za-z]` 严格一致）。
     private static func isASCIIAlpha(_ byte: UInt8) -> Bool {
         (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
     }

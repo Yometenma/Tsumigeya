@@ -160,9 +160,9 @@ final class AppStore: ObservableObject {
 
     /// 启动一个游戏。
     ///
-    /// ⚠️ 流程必须与 Electron 版一致（P2 已经验过的那些判据）：
+    /// ⚠️ 流程三步，顺序不能变（每一步都有实测依据）：
     ///   ① 读 manifest 补缺省值 + 展开 `<dataDir>` 占位符
-    ///      **漏这一步 = mkxp-z 崩在 kernel32**（P2 踩过的真 bug）
+    ///      **漏这一步 = mkxp-z 崩在 kernel32**（踩过的真 bug）
     ///   ② 修正 nwjs 版本号（不带 v → 带 v）
     ///   ③ 构造启动计划 → spawn
     func launch(game: GameRecord) {
@@ -493,8 +493,7 @@ final class AppStore: ObservableObject {
 
     /// 当前设置（原样保存的 JSON，含未知键）。
     ///
-    /// ⚠️ **必须是原始字典而不是强类型 struct**：
-    ///    Electron 版用 `[key: string]: unknown` 兜住未知键（D10 的取向），
+    /// ⚠️ **必须是原始字典而不是强类型 struct**（D10 的取向）：
     ///    强类型 struct 会**静默丢掉**它不认识的键（用户从旧版带来的设置会消失）。
     @Published private(set) var settings: [String: JSONValue] = [:]
 

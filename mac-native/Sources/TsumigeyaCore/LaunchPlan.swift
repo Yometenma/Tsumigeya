@@ -17,9 +17,8 @@
 // 上游四个 launcher 各自写了一份 quote，那正是在补这个坑。
 //
 // ===== D55：进程必须能脱离启动器存活 =====
-// Electron 版要用 `detached + stdio:'ignore' + unref()` 三件套。
 // **Swift 的 Process 天然满足**（实测：父进程 exit(0) 后子进程仍存活，TTY 变成 ??），
-// 但三件套的**意图**要保留：stdio 全部接 nullDevice。
+// 但要保留这个意图：stdio 全部接 nullDevice。
 import Foundation
 
 /// 一次启动的上下文。
@@ -84,7 +83,7 @@ public struct LaunchPlan: Sendable {
 /// ⚠️ 必须实现 `Error`：Swift 的 `Result<Success, Failure>` 要求
 ///    `Failure: Error`（`throws`/`throw` 语义的残留）。它**不**是 throw，
 ///    我们仍然用 `Result` 返回值来表达「预期内的失败」，
-///    只有真正的意外才 throw（与 Electron 版 D36 的取向一致：
+///    只有真正的意外才 throw（D36 的取向：
 ///    `launch` 有诊断失败时返回结构化结果，**不抛**）。
 public enum LaunchFailure: Error, Sendable, Equatable {
     case engineBinaryMissing(binary: String)
