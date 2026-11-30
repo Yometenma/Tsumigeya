@@ -101,6 +101,72 @@ struct EngineArgsLabelsTests {
             }
         }
     }
+
+    /// ⚠️ **翻译表可以覆盖旧 manifest，不能反过来要求它对齐当前 schema**。
+    ///
+    /// 守的是：已装引擎的 manifest 是**用户磁盘上的数据**，由当时的版本写入，
+    /// 里面的参数（easyrpg 的 `encoding`、renpy 的 `savedir` 等）今天可能已不在
+    /// 新生成的 schema 里。翻译表要保证这些历史参数**显示中文而不是英文**，
+    /// 所以「表里的键不在 schema 里」是**正常且必要**的，不该被判红。
+    ///
+    /// 反方向的缺口由下面那条「全屏开关的引擎有 schema 支撑」守。
+    @Test("旧 manifest 的遗留参数仍有翻译")
+    func legacyArgsRemainTranslated() {
+        // 这几个是已装 manifest 里真实存在、当前 schema 已不再生成的参数
+        let legacy: [(engine: String, key: String)] = [
+            ("easyrpg", "encoding"), ("easyrpg", "scaling"), ("easyrpg", "vsync"),
+            ("renpy", "savedir"), ("renpy", "command"),
+        ]
+        for item in legacy {
+            #expect(EngineArgsLabels.table[item.engine]?[item.key] != nil,
+                    "\(item.engine).\(item.key) 是已装 manifest 的真实参数，必须有中文")
+        }
+    }
+
+    /// ⚠️ **重装引擎不能丢掉用户已填的参数**。
+    ///
+    /// 守的是兼容：已装 manifest 是用户磁盘上的数据，由当时的版本写入。
+    /// 新版本用 `buildManifest` 重写它 —— 少一个键，用户填过的值就没了控件，
+    /// 等于静默丢设置。这条只在装了引擎的机器上有判据（没装则跳过）。
+    @Test("新 schema 不丢已装 manifest 的参数")
+    func schemaKeepsInstalledArgs() {
+        let dir = DataDir.resolve().path
+        for engine in EngineRegistry.launchable {
+            guard let installed = ManifestStore.load(dataDir: dir, engine: engine.folder) else {
+                continue   // 没装 → 没有已填的值可丢
+            }
+            let generated: Set<String> = EngineDependencies.buildManifest(for: engine)["gameArgs"]?.objectValue.map { Set($0.keys) } ?? []
+            let lost = Set(installed.gameArgs.keys).subtracting(generated)
+            #expect(lost.isEmpty,
+                    "引擎 \(engine.folder) 重装后会丢参数：\(lost.sorted())")
+        }
+    }
+
+    /// 启动计划真的会读的全屏开关，必须有 schema 支撑。    @Test("全屏开关的引擎有 schema 支撑")
+    func fullscreenSchemaBacked() {
+        // 启动计划读 fullscreen 的引擎，必须有对应控件
+        for folder in ["nwjs", "tyrano", "easyrpg", "nscripter"] {
+            let schema = EngineDependencies.argumentSchema(for: folder)
+            #expect(schema["fullscreen"] != nil, "\(folder) 的启动计划读 fullscreen，但没有 schema")
+        }
+        // 已装 manifest 里真实存在的参数，schema 必须继续生成（否则重装后失去控件）
+        let legacyBacked: [(engine: String, keys: [String])] = [
+            ("nwjs", ["version"]),
+            ("renpy", ["savedir", "command"]),
+            ("easyrpg", ["encoding", "language", "rtpPath", "soundfontPath", "vsync", "showFps", "scaling"]),
+        ]
+        for item in legacyBacked {
+            let schema = EngineDependencies.argumentSchema(for: item.engine)
+            for key in item.keys {
+                #expect(schema[key] != nil, "\(item.engine).\(key) 是已装 manifest 的真实参数，schema 不能丢")
+            }
+        }
+        // 只有「参数就是游戏目录」的三个引擎不该塞默认项
+        for folder in ["kirikiri", "siglus", "godot"] {
+            #expect(EngineDependencies.argumentSchema(for: folder).isEmpty,
+                    "\(folder) 的启动参数只有游戏目录，不该有可填项")
+        }
+    }
 }
 
 @Suite("引擎参数内置选项")

@@ -266,14 +266,140 @@ public enum EngineDependencies {
 
     /// 每个引擎写进 manifest 的参数 schema。
     ///
-    /// ⚠️ 只有**需要用户干预**的引擎才给 schema：
-    ///    wine 指 Windows 启动文件与语言环境，ONS 指脚本编码（编码判错就是乱码）。
-    ///    其余引擎的参数表单是空的（D61 精简），别为了「看起来完整」塞默认项。
+    /// ⚠️ 判据是「**这个参数会被启动流程读，或用户已经填过**」：
+    ///    · wine → Windows 启动文件与语言环境
+    ///    · nscripter → 脚本编码（判错就是乱码）与全屏
+    ///    · easyrpg / renpy / nwjs / tyrano → 见各自的常量
+    ///    kirikiri / siglus / godot 的启动参数只有游戏目录，没有可填的项，
+    ///    给它们塞默认项会让用户改完发现没用（D61）。
+    ///
+    /// ⚠️ **已装 manifest 里的参数不能因为新版本不生成就消失**：
+    ///    那是用户磁盘上的数据，`prepare` 只补缺不覆盖，但重装会用这份 schema
+    ///    重写 manifest —— 少一个键，用户填过的值就没有控件可看了。
     static func argumentSchema(for folder: String) -> [String: JSONValue] {
         switch WineRuntime.canonicalEngine(folder) {
         case "wine": return WineRuntime.argumentSchema
         case "nscripter": return ONSRuntime.argumentSchema
+        case "easyrpg": return easyrpgSchema
+        case "renpy": return renpySchema
+        case "mkxpz": return mkxpzSchema
+        case "nwjs", "tyrano": return nwjsSchema
         default: return [:]
         }
     }
+
+    /// mkxp-z 的参数 schema。
+    ///
+    /// ⚠️ 这 10 项**全部**会被启动流程读：`MkxpzConfig.resolveRtp` 读 `rgssVersion` /
+    ///    `RTP`，`MkxpzConfig.build` 把其余原样透传进 `mkxp.json`。
+    ///
+    /// ⚠️ 而 `argumentSchema(for:)` **从来没有生成过它们** —— 已装 manifest 里的这些键
+    ///    是旧版本写进去的，重装 mkxpz 会**静默丢掉用户填的全部参数**。
+    ///    这里按已装 manifest 的真实形状补齐；`preloadScript` 的默认值带
+    ///    `<dataDir>` 占位符，由 `GameArgs.prepare` 在启动时展开（顺序不能反）。
+    static let mkxpzSchema: [String: JSONValue] = [
+        "rgssVersion": .object([
+            "type": .string("dropdown"),
+            "label": .string("RGSS Version"),
+            "default": .string("0"),
+            "options": .array([
+                .object(["label": .string("Auto (0)"), "value": .string("0")]),
+                .object(["label": .string("RGSS1 (XP)"), "value": .string("1")]),
+                .object(["label": .string("RGSS2 (VX)"), "value": .string("2")]),
+                .object(["label": .string("RGSS3 (VX Ace)"), "value": .string("3")]),
+            ]),
+        ]),
+        "fullscreen": .object([
+            "type": .string("boolean"),
+            "label": .string("Start in Fullscreen"),
+            "default": .bool(false),
+        ]),
+        "vsync": .object(["type": .string("boolean"), "label": .string("VSync"), "default": .bool(false)]),
+        "RTP": .object(["type": .string("array"), "label": .string("RTP / Archives to Add"), "default": .array([])]),
+        "windowTitle": .object(["type": .string("string"), "label": .string("Window Title Override"), "default": .string("")]),
+        "fontSub": .object(["type": .string("array"), "label": .string("Font Substitutions (Old>New)"), "default": .array([])]),
+        "defScreenW": .object(["type": .string("int"), "label": .string("Window Width (0=auto)"), "default": .int(0)]),
+        "defScreenH": .object(["type": .string("int"), "label": .string("Window Height (0=auto)"), "default": .int(0)]),
+        "preloadScript": .object([
+            "type": .string("array"),
+            "label": .string("Preload Ruby Scripts"),
+            "default": .array([.string("<dataDir>/modules/mkxpz/deps/kawariki/kawariki/preload.rb")]),
+        ]),
+        "midiSoundFont": .object([
+            "type": .string("string"),
+            "label": .string("MIDI SoundFont (SF2)"),
+            "default": .string("<dataDir>/modules/mkxpz/deps/soundfont/gmgsx-plus.sf2"),
+        ]),
+    ]
+
+    /// NW.js / Tyrano 的参数 schema。
+    ///
+    /// ⚠️ `version` 必须是 `multi-version`：已装 manifest 里它是这个类型，
+    ///    选项来自磁盘上真实存在的版本目录（`AppStore.availableVersions`）。
+    ///    写成普通 text 会让「换 NW.js 版本」那条路径失去下拉。
+    ///
+    /// ⚠️ `fullscreen` 是**本次补上的**：启动计划一直在读
+    ///    `gameArgs["fullscreen"]`（`nwjsPlan`），旧 manifest 里却没有这个键，
+    ///    用户根本没有打开全屏的入口。
+    static let nwjsSchema: [String: JSONValue] = [
+        "version": .object([
+            "type": .string("multi-version"),
+            "label": .string("NW.js Version"),
+            "default": .string(""),
+            "version-script": .string("nwjs.js"),
+        ]),
+        "fullscreen": .object([
+            "type": .string("boolean"),
+            "label": .string("Start in Fullscreen"),
+            "default": .bool(false),
+        ]),
+    ]
+
+    /// EasyRPG 的参数 schema。
+    ///
+    /// ⚠️ 这些是**已装 manifest 里真实存在**的参数（旧版本写进去的），
+    ///    所以 schema 必须继续生成它们，否则重装后用户填过的值没有控件可改。
+    ///    启动计划目前只读 `fullscreen`；其余参数照样传给 EasyRPG，
+    ///    但 `soundfontPath` 由安装期探测决定，`rtpPath` 等仅作透传。
+    static let easyrpgSchema: [String: JSONValue] = [
+        "encoding": .object(["type": .string("string"), "label": .string("Encoding"), "default": .string("")]),
+        "language": .object(["type": .string("string"), "label": .string("Language"), "default": .string("")]),
+        "rtpPath": .object(["type": .string("string"), "label": .string("Rtp Path"), "default": .string("")]),
+        "soundfontPath": .object(["type": .string("string"), "label": .string("Soundfont Path"), "default": .string("")]),
+        "vsync": .object(["type": .string("boolean"), "label": .string("Vsync"), "default": .bool(true)]),
+        "showFps": .object(["type": .string("boolean"), "label": .string("Show Fps"), "default": .bool(false)]),
+        "fullscreen": .object([
+            "type": .string("boolean"),
+            "label": .string("Start in Fullscreen"),
+            "default": .bool(false),
+        ]),
+        "scaling": .object([
+            "type": .string("dropdown"),
+            "label": .string("Scaling"),
+            "default": .string(""),
+            "options": .array([
+                .object(["label": .string("Engine default"), "value": .string("")]),
+                .object(["label": .string("Nearest (fast)"), "value": .string("nearest")]),
+                .object(["label": .string("Integer (pixel-perfect)"), "value": .string("integer")]),
+                .object(["label": .string("Bilinear (smooth)"), "value": .string("bilinear")]),
+            ]),
+        ]),
+    ]
+
+    /// Ren'Py 的参数 schema。
+    ///
+    /// ⚠️ 同样是已装 manifest 里的真实参数，`renpyPlan` 目前只传游戏目录，
+    ///    但删掉它们会让用户填过的存档目录与启动命令失去控件。
+    static let renpySchema: [String: JSONValue] = [
+        "savedir": .object([
+            "type": .string("string"),
+            "label": .string("Save Directory"),
+            "default": .string("<dataDir>/renpysaves/"),
+        ]),
+        "command": .object([
+            "type": .string("string"),
+            "label": .string("Other Commands"),
+            "default": .string(""),
+        ]),
+    ]
 }

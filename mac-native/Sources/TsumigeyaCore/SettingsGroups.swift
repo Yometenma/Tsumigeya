@@ -22,11 +22,7 @@ public enum SettingsGroups {
         case deletionConfirmation
         case nonInstalledAutodetect
         case checkModuleUpdatesOnStartup
-        case preferredLanguage
-        case fallbackLanguage
-        case languageSwitchPrompt
         case diagnoseBeforeLaunch
-        case saveSyncMode
         case metadataPreferredLanguage, metadataFallbackLanguage, metadataEndpoint, metadataModel, metadataMode
         case metadataLANEndpoint, metadataTimeout, metadataInputLimit, metadataJSONOutput, metadataDisableThinking, metadataSearchProvider, metadataSearchEndpoint, metadataSearchLANEndpoint, metadataSearchLimit, metadataSearchMethod, metadataSearchQueryKey, metadataSearchResultsPath, metadataSearchTitlePath, metadataSearchURLPath, metadataSearchSummaryPath, metadataSearchParameters
     }
@@ -113,19 +109,15 @@ public enum SettingsGroups {
     ///
     /// 用户说「一条条平铺」不好，意味着他想要**按「我想改什么」来归类**：
     ///
-    /// ⚠️ `preferredLanguage` / `fallbackLanguage` / `languageSwitchPrompt` 三个都在
-    ///    `language` 组：它们是同一件事（多语言版本偏好）的三个参数，
-    ///    拆开会让用户在两处找。
-    ///
     /// ⚠️ 同理 `diagnoseBeforeLaunch` 与 `nonInstalledAutodetect` 都在 `launch` 组：
     ///    它们都影响「这次启动会不会被拦 / 能不能认出来」。
     public static let groups: [Group] = [
         Group(id: .appearance, keys: [.appearance], defaultOpen: true),
         Group(id: .library,
-              keys: [.deletionConfirmation, .saveSyncMode],
+              keys: [.deletionConfirmation],
               defaultOpen: true),
         Group(id: .language,
-              keys: [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt],
+              keys: [.language],
               defaultOpen: false),
         Group(id: .metadata,
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters],
@@ -181,37 +173,22 @@ public enum SettingsDefaults {
     /// ⚠️ **主进程/UI 两侧必须一致**。Electron 版有测试逐项对齐
     ///    （`BOOL_DEFAULTS` 是主进程镜像）。
     ///
-    /// ⚠️ 而且**不是所有布尔项都在这里**：
-    ///    `languageSwitchPrompt` / `diagnoseBeforeLaunch` 用的是
-    ///    「`saved.x == false ? false : true`」—— 即「**缺省当开**」，
-    ///    因为它们**不在**这个常量里。搞混会让「用户没设过」变成「用户关了」。
+    /// ⚠️ 读不到值、或存的不是布尔 → 用这里的默认值；缺省当关。
     public static let booleans: [SettingsGroups.Key: Bool] = [
         .deletionConfirmation: true,
         .nonInstalledAutodetect: true,
         .checkModuleUpdatesOnStartup: true,
     ]
 
-    /// 「缺省当开」的开关（**它们不在 `booleans` 里**）。
-    ///
-    /// 判据：只有用户**明确设成 false** 才算关。读不出来 / 没有值 → 当开。
-    ///
-    /// ⚠️ 为什么单独一类：这几个开关的语义是「**默认帮你做一件事**」，
-    ///    静默关掉会让用户以为「功能坏了」（而不是「我关过」）。
-    public static let defaultOn: [SettingsGroups.Key] = [
-        .languageSwitchPrompt,
-        .diagnoseBeforeLaunch,
-    ]
-
     /// 读一个布尔设置。
     ///
-    /// 判据：显式 false 才算关；其他情况按 `defaultOn` 或 `booleans` 的默认值。
+    /// 判据：显式布尔就听用户的，其余回落 `booleans`（缺省当关）。
     public static func boolean(
         _ key: SettingsGroups.Key, from settings: [String: JSONValue]
     ) -> Bool {
         if let value = settings[key.rawValue] {
             if case .bool(let b) = value { return b }
         }
-        if defaultOn.contains(key) { return true }
         return booleans[key] ?? false
     }
 
@@ -221,11 +198,6 @@ public enum SettingsDefaults {
         .appearance: "system",
         // 界面语言：system = 跟随系统（默认）；其余为 zh-CN / en / ja
         .language: "system",
-        // 多语言版本偏好：首选中文、次选日文（用户是中文用户、玩日系游戏）
-        .preferredLanguage: "zh",
-        .fallbackLanguage: "ja",
-        // 存档同步：none（不接任何云，D83）
-        .saveSyncMode: "none",
         .metadataPreferredLanguage: "zh_CN", .metadataFallbackLanguage: "ja_JP",
         .metadataMode: "chat", .metadataTimeout: "180", .metadataInputLimit: "16000",
         .metadataSearchProvider: "native", .metadataSearchLimit: "5", .metadataSearchMethod: "GET",

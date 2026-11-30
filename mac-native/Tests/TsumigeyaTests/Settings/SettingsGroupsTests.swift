@@ -58,15 +58,17 @@ struct SettingsGroupsIntegrityTests {
 @Suite("分组归类")
 struct SettingsGroupSemanticsTests {
 
-    /// ⚠️ 三个语言偏好**必须在同一组**。
-    /// 守的是：拆开会让用户在两处找同一件事的三个参数。
-    @Test("语言偏好的三个参数同组")
-    func languagePrefsTogether() {
+    /// 语言组只放当前可用的界面语言。
+    ///
+    /// ⚠️ 多语言版本偏好（首选／次选语言、非偏好语言版提示）三个键已摘除：
+    ///    它们各自有默认值却没有任何消费者，检测逻辑从未实现。
+    @Test("语言组")
+    func languageGroup() {
         let keys = SettingsGroups.group(.language)?.keys ?? []
-        #expect(keys.contains(.preferredLanguage))
-        #expect(keys.contains(.fallbackLanguage))
-        #expect(keys.contains(.languageSwitchPrompt))
-        #expect(keys.contains(.language))
+        #expect(keys == [.language])
+        #expect(SettingsGroups.Key(rawValue: "preferredLanguage") == nil)
+        #expect(SettingsGroups.Key(rawValue: "fallbackLanguage") == nil)
+        #expect(SettingsGroups.Key(rawValue: "languageSwitchPrompt") == nil)
     }
 
     /// ⚠️ 两个「影响这次启动」的开关同组。
@@ -97,12 +99,15 @@ struct SettingsGroupSemanticsTests {
         #expect(SettingsGroups.Key(rawValue: "listView") == nil)
     }
 
-    /// 游戏库组里有删确认 / 存档同步。
+    /// 游戏库组只放当前可用的删确认。
+    ///
+    /// ⚠️ 存档走游戏详情「存档」页的手动导入导出，本就不需要设置项；
+    ///    曾经的 `saveSyncMode` 只存了一个从不被读取的 `none`，已摘除。
     @Test("游戏库组")
     func libraryGroup() {
         let keys = SettingsGroups.group(.library)?.keys ?? []
-        #expect(keys.contains(.deletionConfirmation))
-        #expect(keys.contains(.saveSyncMode))
+        #expect(keys == [.deletionConfirmation])
+        #expect(SettingsGroups.Key(rawValue: "saveSyncMode") == nil)
     }
 }
 
@@ -111,31 +116,34 @@ struct SettingsGroupSemanticsTests {
 @Suite("设置默认值")
 struct SettingsDefaultsTests {
 
-    /// ⚠️ **「缺省当开」的那两个开关不在 `booleans` 里**。
+    /// ⚠️ **所有布尔项只有一个默认值来源：`booleans` 表**。
     ///
-    /// 守的是：搞混会让「用户没设过」变成「用户关了」——
-    /// 表现是「功能莫名其妙不工作了」，而用户会以为是自己弄的。
-    @Test("缺省当开的开关不在 booleans 里")
-    func defaultOnNotInBooleans() {
-        for key in SettingsDefaults.defaultOn {
-            #expect(SettingsDefaults.booleans[key] == nil,
-                    "\(key.rawValue) 不该同时在 booleans 里")
+    /// 守的是：曾经有过第二套「缺省当开」的机制（`defaultOn`），
+    /// 两套并存时「用户没设过」随时可能被读成「用户开了」或「用户关了」。
+    /// 那套机制的唯一消费者是已摘除的多语言偏好开关，现在不再存在。
+    @Test("没有第二套布尔默认值机制")
+    func singleBooleanDefaultSource() {
+        // 未在表里的键一律当关，不会被某个隐藏清单抬成开
+        for key in SettingsGroups.Key.allCases where SettingsDefaults.booleans[key] == nil {
+            let empty: [String: JSONValue] = [:]
+            #expect(SettingsDefaults.boolean(key, from: empty) == false,
+                    "\(key.rawValue) 不在 booleans 里，缺省应当当关")
         }
     }
 
-    /// 缺省当开的：读不出来 → true；显式 false → false。
-    @Test("缺省当开")
-    func defaultOnSemantics() {
+    /// 缺省当关：读不出来 / 存的不是布尔 → false；显式 true/false 听用户的。
+    @Test("布尔项读不出值时当关")
+    func booleanDefaultsToOff() {
         let empty: [String: JSONValue] = [:]
-        #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: empty) == true)
-        #expect(SettingsDefaults.boolean(.languageSwitchPrompt, from: empty) == true)
+        #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: empty) == false)
 
-        let off: [String: JSONValue] = ["languageSwitchPrompt": .bool(false)]
-        #expect(SettingsDefaults.boolean(.languageSwitchPrompt, from: off) == false)
+        // ⚠️ **读不出类型时也当关**（不能因为值坏了就打开功能）
+        let garbage: [String: JSONValue] = ["diagnoseBeforeLaunch": .string("x")]
+        #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: garbage) == false)
 
-        // ⚠️ **读不出类型时也当开**（不能当关）
-        let garbage: [String: JSONValue] = ["languageSwitchPrompt": .string("x")]
-        #expect(SettingsDefaults.boolean(.languageSwitchPrompt, from: garbage) == true)
+        // 用户显式打开过就听他的
+        let on: [String: JSONValue] = ["diagnoseBeforeLaunch": .bool(true)]
+        #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: on) == true)
     }
 
     /// 普通布尔项：缺省按 `booleans` 表。
@@ -157,10 +165,6 @@ struct SettingsDefaultsTests {
         #expect(SettingsDefaults.string(.appearance, from: empty) == "system")
         // 界面语言默认跟随系统（用户可改成 zh-CN / en / ja）
         #expect(SettingsDefaults.string(.language, from: empty) == "system")
-        #expect(SettingsDefaults.string(.preferredLanguage, from: empty) == "zh")
-        #expect(SettingsDefaults.string(.fallbackLanguage, from: empty) == "ja")
-        // ⚠️ 存档同步默认 none（**不接任何云**，D83）
-        #expect(SettingsDefaults.string(.saveSyncMode, from: empty) == "none")
     }
 
     /// 空字符串**不能**当有效值（会回落到默认）。

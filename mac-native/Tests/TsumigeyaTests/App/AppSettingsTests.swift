@@ -93,6 +93,6 @@ struct AppSettingsTests {
     func availableSettingsMatchWorkingFeatures() {
         let available = Set(SettingsGroups.Key.allCases.filter { SettingRow(key: $0).isAvailable })
         // 界面语言已经实现（跟随系统 / 简体中文 / English / 日本語），必须出现在可用项里。
-        #expect(available == Set([SettingsGroups.Key.appearance, .language, .deletionConfirmation, .saveSyncMode]).union(SettingsGroups.group(.metadata)?.keys ?? []))
+        #expect(available == Set([SettingsGroups.Key.appearance, .language, .deletionConfirmation]).union(SettingsGroups.group(.metadata)?.keys ?? []))
     }
 }
