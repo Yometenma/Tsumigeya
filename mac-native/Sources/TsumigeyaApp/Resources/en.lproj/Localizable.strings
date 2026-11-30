@@ -233,7 +233,7 @@
 "启动前自动诊断" = "Auto-diagnose before launch";
 "启动条件看起来正常" = "Launch requirements look normal";
 "启动诊断" = "Launch Diagnostics";
-"启动诊断还没做" = "Launch diagnostics not implemented yet";
+
 "启用游戏内作弊面板" = "Enable in-game cheat panel";
 "启用游戏文字翻译" = "Enable in-game text translation";
 "启用游戏状态编辑" = "Enable game state editing";
@@ -494,7 +494,7 @@
 "这个引擎还没装，读不到参数定义。去「引擎」页装好后再回来。" = "This engine is not installed, so its parameter definitions cannot be read. Install it on the \"Engines\" page and come back.";
 "这个引擎没有可调参数。" = "This engine has no adjustable parameters.";
 "这个引擎组件还没准备好" = "This engine component is not ready yet";
-"诊断是纯本地文件扫描，毫秒级。关掉它启动会略快一点。" = "Diagnostics is a local file scan only and takes milliseconds. Turning it off makes launch slightly faster.";
+"诊断是纯本地文件扫描，毫秒级。只在发现阻断问题（运行时缺失、目录不可读等）时拦下启动并说明原因。" = "Diagnostics is a local file scan only and takes milliseconds. It only blocks launch, with an explanation, when it finds a blocking problem (missing runtime, unreadable folder, etc.).";
 "整理此页面并预览" = "Organize This Page and Preview";
 "整理资料的模型" = "Model for Organizing Info";
 "正在处理" = "Processing";
@@ -697,3 +697,4 @@
 "游戏正在运行，请先关掉游戏再写回。运行中的引擎会把内存里的脚本重新写盘。" = "The game is running. Quit it before writing back: a running engine rewrites the script from memory.";
 "写回期间游戏记录已改变，请重新读取后核对文件。" = "The game record changed during the write-back. Read again and check the file.";
 "（锁定中）" = " (locked)";
+"启动前检查发现阻断问题：%@\n打开「检查启动条件」查看详情。" = "The pre-launch check found a blocking problem: %@\nOpen \"Check launch requirements\" for details.";

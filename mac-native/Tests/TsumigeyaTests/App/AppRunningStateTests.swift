@@ -58,6 +58,30 @@ private final class RunningGameFixture {
         pid = nil
     }
 
+    /// 一个「运行时缺失」的游戏：诊断会判成阻断，启动必须被拦。
+    @MainActor
+    private final class MissingRuntimeFixture {
+        let directory: URL
+        let store = AppStore()
+        let game: GameRecord
+
+        init() throws {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("tsmg-norun-" + UUID().uuidString)
+            game = GameRecord(
+                id: "fixture", gameTitle: "缺运行时",
+                gamePath: directory.appendingPathComponent("game.exe").path,
+                gameEngine: "kirikiri")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try Data().write(to: URL(fileURLWithPath: game.gamePath))
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                throw error
+            }
+        }
+    }
+
     func cleanup() {
         store.stopRunningPoll()
         if let pid, RunningProcesses().isAlive(pid: pid) { kill(pid, SIGKILL) }
@@ -68,9 +92,38 @@ private final class RunningGameFixture {
 @Suite("应用运行状态")
 @MainActor
 struct AppRunningStateTests {
+    @Test("设置关掉启动前诊断时，诊断不拦启动")
+    func disabledDiagnosisDoesNotBlock() async throws {
+        let fixture = try MissingRuntimeFixture()
+        defer { fixture.cleanup() }
+        await fixture.store.load(dataDirectory: fixture.directory.path)
+        fixture.store.setSetting(.diagnoseBeforeLaunch, .bool(false))
+
+        fixture.store.launch(game: fixture.game)
+        // 关掉诊断后仍然走到启动计划，由它自己报「运行时不存在」——
+        // 报错来源必须是 Planner，不能是诊断。
+        let failure = try #require(fixture.store.lastLaunchFailure[fixture.game.id])
+        #expect(failure.contains("运行时不存在"), "实际：\(failure)")
+    }
+
+    @Test("开启启动前诊断时，阻断问题会拦下启动并说明原因")
+    func enabledDiagnosisBlocksLaunch() async throws {
+        let fixture = try MissingRuntimeFixture()
+        defer { fixture.cleanup() }
+        await fixture.store.load(dataDirectory: fixture.directory.path)
+        fixture.store.setSetting(.diagnoseBeforeLaunch, .bool(true))
+
+        // 前置：这个游戏确实被诊断判成有阻断问题
+        try #require(fixture.store.diagnoseLaunch(game: fixture.game).hasBlockingIssues)
+
+        fixture.store.launch(game: fixture.game)
+        #expect(fixture.store.runningGames[fixture.game.id] == nil)
+        let failure = try #require(fixture.store.lastLaunchFailure[fixture.game.id])
+        #expect(failure.contains("启动前检查发现阻断问题"), "实际：\(failure)")
+    }
+
     @Test("正常启动后，游戏自行退出无需手工刷新即可从运行表消失")
-    func launchStartsAutomaticRefresh() async throws {
-        let fixture = try RunningGameFixture()
+    func launchStartsAutomaticRefresh() async throws {        let fixture = try RunningGameFixture()
         defer { fixture.cleanup() }
         try await fixture.launch()
         try await fixture.exitGame()
@@ -125,4 +178,36 @@ struct AppRunningStateTests {
         #expect(FileManager.default.fileExists(atPath: module.path))
     }
 
+}
+
+/// 一个「运行时缺失」的游戏：诊断会判成阻断，用来验证启动前诊断的接线。
+///
+/// 只建目录与占位文件，**不装任何运行时** —— 所以 `LaunchDiagnostics`
+/// 必然给出 `engineBinaryMissing` 这条阻断项。
+@MainActor
+private final class MissingRuntimeFixture {
+    let directory: URL
+    let store = AppStore()
+    let game: GameRecord
+
+    init() throws {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tsmg-norun-" + UUID().uuidString)
+        game = GameRecord(
+            id: "fixture", gameTitle: "缺运行时",
+            gamePath: directory.appendingPathComponent("game.exe").path,
+            gameEngine: "kirikiri")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data().write(to: URL(fileURLWithPath: game.gamePath))
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    func cleanup() {
+        store.stopRunningPoll()
+        try? FileManager.default.removeItem(at: directory)
+    }
 }

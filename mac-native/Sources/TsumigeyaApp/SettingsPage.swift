@@ -230,7 +230,7 @@ struct SettingRow: View {
                     get: { store.settingBool(.diagnoseBeforeLaunch) },
                     set: { store.setSetting(.diagnoseBeforeLaunch, .bool($0)) }
                 ))
-                Text(L("诊断是纯本地文件扫描，毫秒级。关掉它启动会略快一点。"))
+                Text(L("诊断是纯本地文件扫描，毫秒级。只在发现阻断问题（运行时缺失、目录不可读等）时拦下启动并说明原因。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -262,12 +262,10 @@ struct SettingRow: View {
 
     private var pendingNote: Note? {
         switch key {
-        case .appearance, .language, .deletionConfirmation, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
+        case .appearance, .language, .deletionConfirmation, .diagnoseBeforeLaunch, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
             return nil
         case .nonInstalledAutodetect:
             return Note(text: L("自动识别走的是引擎页，还没接这个开关"))
-        case .diagnoseBeforeLaunch:
-            return Note(text: L("启动诊断还没做"))
         }
     }
 }

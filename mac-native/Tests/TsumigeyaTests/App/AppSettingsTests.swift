@@ -92,7 +92,13 @@ struct AppSettingsTests {
     @Test("常用设置可操作，未实现的选项不伪装成可用")
     func availableSettingsMatchWorkingFeatures() {
         let available = Set(SettingsGroups.Key.allCases.filter { SettingRow(key: $0).isAvailable })
-        // 界面语言已经实现（跟随系统 / 简体中文 / English / 日本語），必须出现在可用项里。
-        #expect(available == Set([SettingsGroups.Key.appearance, .language, .deletionConfirmation]).union(SettingsGroups.group(.metadata)?.keys ?? []))
+        // 界面语言已实现（跟随系统 / zh-CN / en / ja）；
+        // 启动前自动诊断已接进 AppStore.launch 的 ⓪ 步，必须算可用。
+        let implemented: Set<SettingsGroups.Key> = [
+            .appearance, .language, .deletionConfirmation, .diagnoseBeforeLaunch,
+        ]
+        #expect(available == implemented.union(SettingsGroups.group(.metadata)?.keys ?? []))
+        // 反向：还没做的必须仍在「尚未提供」里，不能被算成可用
+        #expect(!available.contains(.nonInstalledAutodetect))
     }
 }

@@ -174,6 +174,26 @@ final class AppStore: ObservableObject {
             return
         }
 
+        // ⓪ 启动前诊断（可在设置里关掉）。
+        //
+        // ⚠️ 只在**存在阻断问题**时才拦：诊断是纯本地文件扫描，
+        //    而 `LaunchPlanner` 下面还会再报一次失败 —— 不能拿诊断替代它，
+        //    诊断要提供的是「为什么」，不是「能不能」。
+        //    拦下的理由必须写给用户看，不能静默不启动。
+        if settingBool(.diagnoseBeforeLaunch) {
+            let diagnosis = diagnoseLaunch(game: game)
+            if diagnosis.hasBlockingIssues {
+                let blocking = diagnosis.items
+                    .filter { $0.level == .blocking }
+                    .map(\.title)
+                    .joined(separator: "；")
+                lastLaunchFailure[game.id] = String(
+                    format: L("启动前检查发现阻断问题：%@\n打开「检查启动条件」查看详情。"),
+                    blocking)
+                return
+            }
+        }
+
         // ① 补缺省值 + 展开占位符（**顺序不能反**，见 GameArgs 的注释）
         var args = GameArgs.prepare(
             userArgs: game.gameArgs, dataDir: dataDir, engine: game.gameEngine)
