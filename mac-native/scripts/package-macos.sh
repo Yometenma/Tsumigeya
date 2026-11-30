@@ -7,7 +7,14 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="Tsumigeya"
 BUNDLE_ID="com.tsumigeya.launcher"
-VERSION="${TSUMIGEYA_VERSION:-3.1.0}"
+# ⚠️ 版本号必须显式给：这个默认值曾经写死 3.1.0，而发版跑到了 3.1.8 ——
+#    忘了传就会静默产出一个标着旧版本的 DMG，装上去连应用内显示的版本号都是旧的。
+if [ -z "${TSUMIGEYA_VERSION:-}" ]; then
+  echo "❌ 未设置 TSUMIGEYA_VERSION。发版必须显式给版本号，" >&2
+  echo "   例如：TSUMIGEYA_VERSION=3.1.9 bash scripts/package-macos.sh" >&2
+  exit 1
+fi
+VERSION="$TSUMIGEYA_VERSION"
 BUILD_NUM="$(date +%Y%m%d%H%M)"
 OUT_DIR="dist"
 APP_DIR="$OUT_DIR/$APP_NAME.app"

@@ -48,7 +48,7 @@ Backing up app data and real game saves before updating is still recommended. Mi
 
 ### Can it run any Windows game?
 
-It cannot guarantee any Windows game. Tsumigeya launches Windows `.exe` files it has confirmed through Wine, but drivers, anti-cheat, DRM, unusual graphics interfaces and extra dependencies can all make a program incompatible. Old records for Unity, RPG Developer Bakin and WOLF RPG Editor are read through Wine and are no longer listed separately as detection only (「仅识别」).
+It cannot guarantee any Windows game. Tsumigeya launches Windows `.exe` files it has confirmed through Wine, but drivers, anti-cheat, DRM, unusual graphics interfaces and extra dependencies can all make a program incompatible. Old records for Unity, RPG Developer Bakin and WOLF RPG Editor are read through Wine and are no longer listed separately as detection only.
 
 Detecting the engine does not mean compatibility is guaranteed. Plugins, script extensions, encryption methods and dependencies can all affect the result. For the exact scope, see [Compatibility](../../README.md#compatibility).
 

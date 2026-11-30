@@ -294,7 +294,11 @@ struct InfoRows: View {
         }
     }
 
-    /// 安装包使用 Info.plist；SwiftPM 开发入口没有版本信息，回退值与打包脚本同步。
+    /// 安装包使用 Info.plist；SwiftPM 开发入口没有版本信息，回退成开发标记。
+    ///
+    /// ⚠️ 回退值**不能写一个具体版本号**：它曾经写死 `3.1.0`，
+    ///    而发版早就跑到 3.1.8 —— 开发构建里显示的版本和真实发版对不上，
+    ///    排障时会指错方向。开发入口显示 `dev` 反而诚实。
     ///
     /// 这里不是界面文案，别走 `L()`：版本号不该按界面语言变，混进译文表只会让
     /// 每次发版都要在三张表里改同一个数字。
@@ -303,7 +307,7 @@ struct InfoRows: View {
            !v.isEmpty {
             return v
         }
-        return "3.1.0"
+        return "dev"
     }
 
     private var platformString: String {
