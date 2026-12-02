@@ -1,7 +1,5 @@
-// 作品信息草稿编辑区块：把 DLsite 元数据的字段绑到内存草稿上。
-//
-// 拆分自 `GameEditView.swift`（纯搬运，行为不变）：手改标记（D26）必须跟着字段
-// 一起走，与保存逻辑分开后这一块才能单独核对。
+// 作品信息草稿编辑区块：把 DLsite 元数据的字段绑到内存草稿上。手改标记必须跟着字段一起走，
+// 与保存逻辑分开后这一块才能单独核对。
 import SwiftUI
 import TsumigeyaCore
 
@@ -13,9 +11,7 @@ struct GameEditMetadataSection: View {
     let baselineMeta: GameDlsiteMeta?
     @Binding var isOpen: Bool
 
-    /// ⚠️ **只在有元数据时显示区块内容**（没抓过就没有可改的东西）。
-    ///    但仍显示标题行 —— 让用户知道「这里能改元数据」，
-    ///    并给一个「去详情页抓取」的提示。
+    /// 只在有元数据时显示区块内容，但仍显示标题行：让用户知道这里能改元数据，并给出「去详情页抓取」的提示。
     var body: some View {
         Section {
             if isOpen {
@@ -38,11 +34,8 @@ struct GameEditMetadataSection: View {
 
     /// 元数据编辑字段。
     ///
-    /// ⚠️⚠️ **用户改过的字段必须记进 `editedFields`**（D26）：
-    ///    否则下次「刷新」时会被 DLsite 的值覆盖 —— 用户手改的值属于用户。
-    ///
-    /// ⚠️ **`rj` 不在可编辑列表里**（D25）：改 RJ 等于换一部作品，
-    ///    那应该重新搜索/重新添加，而不是在编辑页手打。
+    /// 用户改过的字段必须记进 `editedFields`，否则下次刷新会被 DLsite 的值覆盖。
+    /// `rj` 不在可编辑列表里：改 RJ 等于换一部作品，应该重新搜索或重新添加。
     @ViewBuilder
     private func metaEditFields(_ meta: GameDlsiteMeta) -> some View {
         // 标题
@@ -98,7 +91,7 @@ struct GameEditMetadataSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
 
-        // RJ（只读 —— 不可编辑，D25）
+        // RJ 只读：改 RJ 等于换一部作品。
         HStack(spacing: 10) {
             Text("RJ")
                 .font(.callout).foregroundStyle(.secondary)

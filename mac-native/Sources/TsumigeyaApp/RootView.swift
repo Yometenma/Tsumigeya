@@ -152,9 +152,7 @@ struct RootView: View {
                 LazyVStack(alignment: .leading, spacing: 5) {
                     ForEach(store.groups) { group in
                         DisclosureGroup(isExpanded: groupExpansion(for: group.id)) {
-                            // ⚠️ 内层也必须是 `LazyVStack`：一个大分类展开时，
-                            //    `VStack` 会一次性实例化整组 `SidebarGameRow`（连同封面视图），
-                            //    外层 `LazyVStack` 只懒到「分组」这一层，管不到组内。
+                            // 内层也必须是 `LazyVStack`：外层只懒到「分组」，`VStack` 会一次性实例化整组行（连同封面视图）。
                             LazyVStack(spacing: 2) {
                                 ForEach(group.games, id: \.id) { game in
                                     sidebarRow(for: game)
@@ -306,12 +304,8 @@ struct RootView: View {
 }
 
 struct SidebarGameRow: View, Equatable {
-    /// 行里只放**渲染所需的最小不可变字段**：不订阅 `AppStore`。
-    ///
-    /// ⚠️ 之前这里持有 `@EnvironmentObject store` 并直接读 `game`：
-    ///    任何一次 store 变更（后台抓取进度、封面缓存、运行状态…）都会把
-    ///    整个侧边栏每一行都标脏 —— 懒加载省下的实例化又被重绘吃掉。
-    ///    现在等值判据就是这几个字段，别的变化穿透不进来。
+    /// 行里只放渲染所需的最小不可变字段，不订阅 `AppStore`。订阅会让任何一次 store 变更
+    /// （抓取进度、封面缓存、运行状态…）把侧边栏每一行都标脏，懒加载省下的实例化又被重绘吃掉。
     let artwork: ArtworkSource
     let title: String
     let engineLabel: String
@@ -321,19 +315,15 @@ struct SidebarGameRow: View, Equatable {
     let action: () -> Void
 
     /// 闭包不参与比较：`action` 每次重绘都是新值，比较它等于永不命中缓存。
-    ///
-    /// ⚠️ 必须写 `nonisolated`：`Equatable` 的 `==` 是非隔离要求，
-    ///    而 `View` 里的闭包让这个类型默认落到了 main actor 上（Swift 6 会报错）。
+    /// `nonisolated` 是必需的：`Equatable` 的 `==` 是非隔离要求，而 `View` 里的闭包让类型落到了 main actor。
     nonisolated static func == (lhs: SidebarGameRow, rhs: SidebarGameRow) -> Bool {
         lhs.artwork == rhs.artwork && lhs.title == rhs.title
             && lhs.engineLabel == rhs.engineLabel && lhs.isSelected == rhs.isSelected
             && lhs.isRunning == rhs.isRunning && lhs.helpText == rhs.helpText
     }
 
-    /// 把一条游戏记录压成行所需的**最小不可变字段**（唯一一处派生点）。
-    ///
-    /// ⚠️ 派生字段（封面地址、作品名、引擎名）在这里算一次并作为值传下去，
-    ///    行本身不订阅 `AppStore`；配合 `Equatable`，无关状态变化不触发重绘。
+    /// 把一条游戏记录压成行所需的最小不可变字段（唯一一处派生点）：封面地址、作品名、引擎名在这里算一次
+    /// 作为值传下去，配合 `Equatable`，无关状态变化不触发重绘。
     @MainActor
     static func make(store: AppStore, game: GameRecord, isSelected: Bool, action: @escaping () -> Void) -> SidebarGameRow {
         let title = store.displayTitle(for: game)
@@ -386,11 +376,8 @@ struct SidebarGameRow: View, Equatable {
 }
 // MARK: - 搜索框
 
-/// 自绘搜索框。
-///
-/// ⚠️ 不用 `.searchable(placement:)`：那是**给工具栏/侧边栏**挂搜索的标准 API，
-///    在自定义顶栏里用会因为「没有原生容器」而位置错乱（实测过）。
-///    自绘一个小的更好控制，而且样式与 mac 一致（圆角 + 放大镜 + 清除按钮）。
+/// 自绘搜索框。`.searchable(placement:)` 是给工具栏 / 侧边栏挂搜索的 API，在自定义顶栏里会因
+/// 「没有原生容器」而位置错乱。
 struct SearchField: View {
     @Binding var text: String
     @FocusState private var isFocused: Bool
@@ -527,9 +514,7 @@ private struct AppPresentations: ViewModifier {
             get: { store.pendingDelete != nil },
             set: { if !$0 { store.cancelPendingDelete() } }
         ), presenting: store.pendingDelete) { game in
-            // ⚠️ **必须说清「不会删游戏文件」** ——
-            //    用户最怕的是「点一下把游戏删没了」。
-            //    实际只删库里的记录，游戏目录原样不动。
+            // 必须说清「不会删游戏文件」：实际只删库里的记录，游戏目录原样不动。
             Button(L("移除"), role: .destructive) {
                 store.confirmPendingDelete()
             }

@@ -1,11 +1,8 @@
 import SwiftUI
 import TsumigeyaCore
 
-/// 一张作品图要画什么：地址、缓存域、无障碍文案。
-///
-/// ⚠️ 单独抽出来的原因是 `Equatable`：侧边栏每行都要比较它来决定要不要重绘，
-///    而 `GameArtwork` 自己读 `AppStore` 时「这一行画什么」无法被比较
-///    （观测到的 `AppStore` 状态一变，所有行都算「变了」）。
+/// 一张作品图要画什么：地址、缓存域、无障碍文案。单独抽出来是为了 `Equatable`：侧边栏每行都要比较它
+/// 决定是否重绘，而直接读 `AppStore` 时「这一行画什么」无法比较。
 struct ArtworkSource: Equatable {
     var url: URL?
     var external = false

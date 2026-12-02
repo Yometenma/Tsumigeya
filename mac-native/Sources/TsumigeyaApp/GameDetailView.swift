@@ -29,12 +29,8 @@ struct GameDetailView: View {
     @State private var tab: DetailTab
     @State private var lookup = GameDetailLookup()
 
-    /// 目录存在性与语言版本事实（`.task` 里算一次，`body` 只读）。
-    ///
-    /// ⚠️ `body` 会随它读到的 `AppStore` 状态变化而重算
-    ///    （运行状态轮询、搜索框输入、资料刷新…）。把
-    ///    `contentsOfDirectory` / `fileExists` 留在 `body` 里，等于每次重绘都在
-    ///    主线程扫一遍游戏目录。所以扫描结果存这里，`body` 不碰文件系统。
+    /// 目录存在性与语言版本事实（`.task` 里算一次，`body` 只读）。`body` 会随观测到的 `AppStore` 状态重算，
+    /// 把 `contentsOfDirectory` / `fileExists` 留在里面等于每次重绘都在主线程扫一遍游戏目录。
     @State private var folderFacts: GameFolderFacts?
 
     /// 触发重新扫描的键：换游戏、目录被重新定位、改语言偏好都要重算。
@@ -170,10 +166,7 @@ struct GameDetailView: View {
         }
     }
 
-    /// 没有元数据时的提示（走决策链）。
-    ///
-    /// ⚠️ **决策链是用户明确要求的**：
-    ///    「自动识别如果有直接能找到 rj 号就用 rj 号，不能就按名字来」
+    /// 没有元数据时的提示（走决策链：能找到 RJ 就用 RJ，否则按名字）。
     private var noMetaHint: String {
         guard let step = lookup.step else {
             return L("可通过「查找作品」关联作品信息。")
@@ -327,12 +320,8 @@ struct GameDetailView: View {
 
     /// 多语言版本提示。
     ///
-    /// 只在三件事同时成立时出现：设置里开了提示、目录名认得出语言、
-    /// 且这一版不是首选也不是次选。**不提示**认不出的目录 —— 那占绝大多数，
-    /// 提示它们只是噪音。
-    ///
-    /// ⚠️ 判据（`GameFolderProbe` / `LanguageVariant`）已在 `.task` 里算好并存进
-    ///    `folderFacts`；这里**只读结果**，绝不在绘制期间碰文件系统。
+    /// 只在设置里开了提示、目录名认得出语言、且这一版不是首选也不是次选时出现。不提示认不出的目录 ——
+    /// 那占绝大多数，只是噪音。判据在 `.task` 里算好存进 `folderFacts`，这里只读结果。
     @ViewBuilder
     private var languageVariantHint: some View {
         if store.settingBool(.languageSwitchPrompt),
@@ -367,9 +356,8 @@ struct GameDetailView: View {
 
     /// 「这个版本没起来，换一个试试」。
     ///
-    /// ⚠️ 只在**有强信号**时出现（启动后 10 秒内进程就没了），判据见
-    ///    `NwjsVersionAdvisor`。不自动重启：切版本会换 nw.js 的 profile，
-    ///    得让用户自己决定（点按钮才算确认）。
+    /// 只在有强信号时出现（启动后 10 秒内进程就没了），判据见 `NwjsVersionAdvisor`。不自动重启：
+    /// 切版本会换 nw.js 的 profile，得让用户自己点按钮确认。
     @ViewBuilder
     private var nwjsSwitchHint: some View {
         if let suggestion = store.nwjsSwitchSuggestions[game.id] {
@@ -434,11 +422,8 @@ struct GameDetailView: View {
                 Text(L("引擎参数"))
                     .font(.headline)
 
-                // ⚠️ **参数名与值不能横跨整个窗口**（用户截图反馈：
-                //    `fullscreen` 在左、值「关」在最右边，视线要横跨一整屏）。
-                //
-                //    改成**表格式两列**：名固定宽度、值紧跟其后左对齐。
-                //    这与 mac 系统的「表单」惯例一致（设置面板都是左标签右值）。
+                // 参数名与值不能横跨整个窗口：原先 `fullscreen` 在左、值在最右，视线要横跨一整屏。
+                // 改成表格式两列，名固定宽度、值紧跟其后左对齐，与 mac 表单惯例一致。
                 VStack(spacing: 0) {
                     ForEach(Array(args.keys.sorted().enumerated()), id: \.element) { idx, key in
                         if idx > 0 {

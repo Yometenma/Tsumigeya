@@ -72,9 +72,7 @@ extension AppStore {
 
     /// 待确认删除的游戏（`nil` = 没有待确认的）。
     ///
-    /// ⚠️ **删除必须二次确认**（除非用户在设置里关掉了 `deletionConfirmation`）。
-    ///    删游戏清的是四处旁挂数据，误点的代价是「游玩历史和分类归属全丢」，
-    ///    而用户当时不会想到是自己点错。
+    /// 删除必须二次确认，除非设置里关掉了 `deletionConfirmation`：删游戏清四处旁挂数据，误点代价是游玩历史与分类归属全丢。
     /// 请求删除（先弹确认）。
     func confirmDelete(game: GameRecord) {
         // 设置里关掉了确认 → 直接删（那是用户明确要的）
@@ -98,8 +96,7 @@ extension AppStore {
 
     /// 在访达中显示游戏目录。
     ///
-    /// ⚠️ 用游戏的**目录**而不是 gamePath（后者是 `…/Game.exe` 这种文件）——
-    ///    用户想看到的是文件夹。
+    /// 用游戏的目录而不是 `gamePath`（后者是 `…/Game.exe` 这种文件），用户想看到的是文件夹。
     func revealInFinder(game: GameRecord) {
         let dir = DetectPath.gameDirForFiles(game.gamePath)
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir)
@@ -109,9 +106,8 @@ extension AppStore {
 
     /// 请求进入编辑（由 `GamePane` 消费）。
     ///
-    /// ⚠️ 用「请求」而不是直接设 state：`GamePane` 的 `isEditing` 是它自己的
-    ///    `@State`，store 拿不到。所以 store 记一个「要编辑这个 id」，
-    ///    View 那边读它并清掉。
+    /// 用「请求」而不是直接设 state：`GamePane` 的 `isEditing` 是它自己的 `@State`，
+    /// store 记一个「要编辑这个 id」，View 读它并清掉。
     func requestEdit(gameId: String) {
         editRequest = gameId
     }
@@ -134,10 +130,8 @@ extension AppStore {
 
         // 「自动识别未装引擎的游戏」关掉时，不把引擎还没装好的目录列进候选。
         //
-        // ⚠️ 识别本身与「有没有装」无关（`EngineRegistry.detect` 只认目录特征）。
-        //    这个开关管的是**批量入库愿不愿意收这些游戏**：
-        //    关掉 = 只收现在就能启动的，避免一次塞进一堆跑不起来的条目。
-        //    被滤掉的数量要告诉用户，不能让人以为扫描漏了。
+        // 识别本身与「有没有装」无关（`EngineRegistry.detect` 只认目录特征）。这个开关管的是批量入库愿不愿意
+        // 收这些游戏：关掉 = 只收现在就能启动的。被滤掉的数量要告诉用户，不能让人以为扫描漏了。
         if !settingBool(.nonInstalledAutodetect) {
             refreshInstalledEngines()
             let before = result.candidates.count
@@ -206,8 +200,7 @@ extension AppStore {
         guard let pair = pendingDeleteCategory else { return }
         pendingDeleteCategory = nil
         deleteCategory(id: pair.id)
-        // ⚠️ 如果删的正好是当前筛选的那个，要回到「全部」
-        //    （否则列表会空 —— 用户会以为游戏丢了）
+        // 删的正好是当前筛选项时要回到「全部」，否则列表会空。
         if categories[pair.id] == nil && activeCategory == pair.id { activeCategory = nil }
     }
 

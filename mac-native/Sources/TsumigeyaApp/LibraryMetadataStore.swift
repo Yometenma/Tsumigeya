@@ -86,14 +86,8 @@ final class LibraryMetadataStore {
         RJNumber.detectFromPath(gamePath: game.gamePath)
     }
 
-    /// 抓取 DLsite 元数据（**联网**）。
-    ///
-    /// - Parameters:
-    ///   - gameId: 游戏 id
-    ///   - rj: RJ 号
-    ///   - refresh: 强制重抓（忽略缓存）
-    ///
-    /// ⚠️ **异步**：网络请求不能阻塞主线程。
+    /// 抓取 DLsite 元数据（联网）。`refresh` 为真时忽略缓存强制重抓。
+    /// 异步：网络请求不能阻塞主线程。
     func fetchMeta(gameId: String, rj: String, refresh: Bool = false, category: String? = nil, preview: Bool = false) {
         guard let expected = game(id: gameId) else { return }
         guard !fetchingMeta.contains(gameId) else { return }
@@ -129,7 +123,7 @@ final class LibraryMetadataStore {
                     previewGames[gameId] = expected
                     return
                 }
-                // ⚠️ **合并时保护用户改过的字段**（D26）
+                // 合并时保护用户改过的字段。
                 let existing = meta(for: gameId)
                 let fields = existing?.work.identity == work.identity ? (existing?.editedFields ?? []) : []
                 let edited = Set(fields)
@@ -141,13 +135,13 @@ final class LibraryMetadataStore {
                 guard updateMeta(gameId: gameId, meta: meta) else { return }
                 metaNotice[gameId] = L("作品信息已更新；手动修改的字段已保留。")
             case .failure(let error):
-                // ⚠️ 结构化错误 → 直接显示它的 message（每种错误说不同的话）
+                // 结构化错误直接显示它的 message，每种错误说不同的话。
                 metaError[gameId] = error.message
             }
         }
     }
 
-    /// 用户手动编辑一个元数据字段（**标记为已编辑，刷新时不覆盖**，D26）。
+    /// 用户手动编辑一个元数据字段：标记为已编辑，刷新时不覆盖。
     func editMetaField(gameId: String, field: String, value: String?) {
         guard var meta = meta(for: gameId) else { return }
 
@@ -161,7 +155,7 @@ final class LibraryMetadataStore {
         }
         meta.work = work
 
-        // ⚠️ **必须记进 editedFields**，否则下次刷新会被 DLsite 的值覆盖
+        // 必须记进 editedFields，否则下次刷新会被 DLsite 的值覆盖。
         if !meta.editedFields.contains(field) {
             meta.editedFields.append(field)
         }
@@ -200,9 +194,7 @@ final class LibraryMetadataStore {
     /// 上次搜索用的关键词（用于界面显示「搜了什么」）。
     private(set) var lastKeyword: [String: String] = [:]
 
-    /// 按名字搜索（用户要求：「不能（找到 RJ）就按名字来」）。
-    ///
-    /// ⚠️ **只返回候选，绝不自动选**（D24 —— 实测搜 Karryn 返回正片 + 3 个 DLC）。
+    /// 按名字搜索。只返回候选，绝不自动选：实测搜一个作品名会遇到正片 + 多个 DLC。
     func searchMeta(gameId: String, keyword: String, category: String? = nil) {
         guard let expected = game(id: gameId), !searchingGameIDs.contains(gameId) else { return }
         searchingGameIDs.insert(gameId)

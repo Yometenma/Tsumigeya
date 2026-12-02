@@ -1,23 +1,7 @@
 // UI 快照工具：把界面渲染成 PNG，供无人值守的构建机验收布局。
-//
-// ===== 为什么必须真开窗口（不要换回 ImageRenderer）=====
-//
-// `ImageRenderer` 直接渲染 `RootView` 得到**空白**：`NavigationSplitView` /
-// `ScrollView` / `List` 需要真实的窗口上下文（NSWindow、NSView 层级、布局系统），
-// 而它只做离屏 SwiftUI 布局。
-//
-// 换成渲染「扁平化」的视图，输出一个**巨大的黄色禁止图标** —— 这是
-// `ImageRenderer` 遇到渲染不了的容器时的占位。⚠️ **失败时不返回 nil**，
-// 所以「拿不到图」这条判据在这里是判不出来的。
-//
-// 现在的做法：真开一个 NSWindow，把视图塞进去，等它布局完，再用
-// `bitmapImageRepForCachingDisplay` 取像素 —— 窗口真的存在、布局真的跑过了。
-//
-// ===== 这不能取代人眼 =====
-//
-// 它只能证明「视图树建起来了、布局有内容、没有严重错位」。
-// **观感**（渐变是否好看、按钮够不够醒目、字体大小）仍取决于人。
-// 本文件的职责是把布局错误挡在构建阶段，不是替代人工验收。
+// 必须真开一个 NSWindow 再取像素：`ImageRenderer` 渲染不了 `NavigationSplitView` / `ScrollView` / `List`
+// 这类需要窗口上下文的容器，只做离屏 SwiftUI 布局，失败时返回占位图而不是 nil，所以「拿不到图」判不出来。
+// 它只能证明视图树建起来了、布局有内容、没有严重错位；观感仍取决于人，不替代人工验收。
 import SwiftUI
 import AppKit
 import TsumigeyaCore
@@ -47,8 +31,7 @@ enum UISnapshot {
         }
         print("")
 
-        // ⚠️ 强制外观：渲染出来的图要能反映**用户实际的暗色模式**
-        //    （他的截图是暗色）。不设的话跟随系统，SSH 会话下可能是亮色。
+        // 强制外观：渲染出来的图要反映用户实际的暗色模式，不设则跟随系统，SSH 会话下可能是亮色。
         let appearance = NSAppearance(named: darkMode ? .darkAqua : .aqua)
 
         var failures = 0
@@ -65,11 +48,8 @@ enum UISnapshot {
             name: "02-library-no-selection",
             dir: directory, appearance: appearance)
 
-        // ⚠️ **引擎页必须单独渲染**（实测：
-        //    那时它是空白侧边栏。加了这张图，下次改布局能直接看到）
-        //
-        // ⚠️ 渲染前**必须刷新引擎状态表**：`engineEntries` 是懒加载的，
-        //    store 刚建时它是空的 → List 空 → 页面纯色（实测踩到）。
+        // 引擎页必须单独渲染（此前它是空白侧边栏）。渲染前必须刷新引擎状态表：`engineEntries` 是懒加载的，
+        // store 刚建时为空 → List 空 → 页面纯色。
         store.refreshEngineEntries()
         print("引擎条目数: \(store.engineEntries.count)")
         for e in store.engineEntries {
@@ -97,7 +77,7 @@ enum UISnapshot {
             dir: directory, appearance: appearance)
         store.searchText = ""
 
-        // 渲染**有封面**的那个游戏：优先挑有 DLsite 元数据的。
+        // 渲染有封面的那个游戏：优先挑有 DLsite 元数据的。
         let detailGame = store.games.first { game in
             store.meta(for: game.id)?.work.coverUrl != nil
         } ?? store.games.first
@@ -109,7 +89,7 @@ enum UISnapshot {
                 dir: directory, appearance: appearance)
         }
 
-        // ⚠️ 设置页也要渲染 —— 它是「分组漏项」这类 bug 的可视化检查入口
+        // 设置页也要渲染：它是「分组漏项」这类问题的可视化检查入口。
         store.loadSettings()
         print("设置项数: \(store.settings.count)  分组数: \(SettingsGroups.groups.count)")
         for g in SettingsGroups.groups {
@@ -121,12 +101,8 @@ enum UISnapshot {
             name: "05-settings",
             dir: directory, appearance: appearance)
 
-        // ⚠️ 编辑页 —— 参数表单最容易「某项静默消失」
-        //
-        // ⚠️ **必须挑一个有最多参数的游戏来渲染**（nwjs 只有 1 项，看不出表单效果）。
-        //    挑 `gameArgs` 项最多的那个（通常是 mkxpz 或 easyrpg）。
-        // ⚠️ **优先挑「既有元数据、参数又多」的游戏** ——
-        //    这样编辑页快照能同时验到元数据编辑字段与引擎参数。
+        // 编辑页：参数表单最容易「某项静默消失」。挑 `gameArgs` 项最多的游戏来渲染（nwjs 只有 1 项，看不出效果），
+        // 并优先挑「既有元数据、参数又多」的，这样能同时验到元数据编辑字段与引擎参数。
         let richestGame = store.games.max { a, b in
             let aMeta = store.meta(for: a.id) != nil ? 1 : 0
             let bMeta = store.meta(for: b.id) != nil ? 1 : 0
@@ -148,7 +124,7 @@ enum UISnapshot {
                           + "type=\(def.type ?? "-")  ctrl=\(ctrl)")
                 }
             }
-            // ⚠️ 同时检查 nwjs 的版本列表（那是编辑页最容易空白的地方）
+            // 同时检查 nwjs 的版本列表（编辑页最容易空白的地方）。
             let nwjsVersions = NwjsVersion.availableVersions(dataDir: store.dataDir)
             print("nwjs 可选版本: \(nwjsVersions)")
 
@@ -277,10 +253,7 @@ enum UISnapshot {
 
     // MARK: - 真窗口截图
 
-    /// 把 SwiftUI 视图塞进一个**真实的 NSWindow**，等布局完成，再取像素。
-    ///
-    /// 为什么必须这样：`ImageRenderer` 渲染不了 `NavigationSplitView` / `ScrollView`
-    /// （见文件头）。只有真窗口才有完整的布局上下文。
+    /// 把 SwiftUI 视图塞进真实的 NSWindow，等布局完成再取像素：只有真窗口才有完整的布局上下文。
     @MainActor
     private static func captureWindow<V: View>(
         _ view: V, size: CGSize, name: String, dir: String,
@@ -328,9 +301,8 @@ enum UISnapshot {
             return 1
         }
 
-        // ⚠️ **自检：不能只看「写成功了」**。ImageRenderer 的教训（文件头 v2）
-        //    是「失败也返回一张图」。这里虽然走的是 NSView 路径，
-        //    仍要检查图里**有没有非背景色的像素** —— 纯色图说明布局没跑。
+        // 自检不能只看「写成功了」：`ImageRenderer` 的教训是失败也返回一张图。这里要检查图里有没有
+        // 非背景色的像素，纯色图说明布局没跑。
         let isBlank = checkBlank(rep)
         if isBlank {
             print("❌ \(name): 渲染结果是纯色（布局没跑起来）")
@@ -353,17 +325,9 @@ enum UISnapshot {
         }
     }
 
-    /// 检查位图是否是「纯色」（= 布局没跑）。
-    ///
-    /// 判据：采样若干点，如果**所有采样点颜色都一样** → 判空白。
-    ///
-    /// ⚠️ **阈值不能太松**。早期实现用 `dr+dg+db > 0.06`，
-    ///    结果设置页渲染出一张**全白**的图却**判过了** ——
-    ///    因为纯白背景上的抗锯齿文字边缘产生了极小的色差（不到 0.06），
-    ///    采样网格恰好扫到那些边缘，于是被判成「有内容」。
-    ///
-    ///    现在的判据更严：`0.02`（约 5 个灰阶值），并且**要求至少 3 个明显不同的点**
-    ///    （单个边缘像素不够，要有实质内容）。
+    /// 检查位图是否「纯色」（= 布局没跑）：采样若干点，全部同色即判空白。
+    /// 阈值不能松：`0.06` 时设置页那张全白图会被抗锯齿文字边缘的微小色差判成「有内容」。
+    /// 现在是 `0.02`（约 5 个灰阶），并要求至少 3 个明显不同的点。
     static func checkBlank(_ rep: NSBitmapImageRep) -> Bool {
         let w = rep.pixelsWide, h = rep.pixelsHigh
         guard w > 4, h > 4 else { return true }

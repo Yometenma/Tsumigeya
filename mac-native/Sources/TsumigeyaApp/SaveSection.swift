@@ -60,8 +60,7 @@ private struct SaveSessionContent: View {
         if isWorking {
             ProgressView().controlSize(.small)
         } else {
-            // ⚠️ **运行中时导出按钮要禁用 + 说明原因**（D82）。
-            //    只禁用不说话会让用户以为「这功能坏了」。
+            // 运行中时导出按钮要禁用并说明原因，只禁用不说话会让用户以为功能坏了。
             Button {
                 doExport()
             } label: {
@@ -99,7 +98,7 @@ private struct SaveSessionContent: View {
     private var content: some View {
         if let listing {
             if listing.dir == nil {
-                // ⚠️ **unknown**（不知道在哪）—— 与空目录必须区分。
+                // unknown（不知道在哪）—— 与空目录必须区分。
                 stateRow(
                     icon: "questionmark.circle",
                     tint: .orange,
@@ -108,7 +107,7 @@ private struct SaveSessionContent: View {
                         ? L("这个引擎的存档位置可能还没实现，或者游戏目录结构不常见。")
                         : L("目录可能已被移动、删除或无法读取；请选择一个仍然存在的目录。"))
             } else if listing.items.isEmpty {
-                // **empty**（还没存过档）—— 正常状态
+                // empty（还没存过档）—— 正常状态。
                 stateRow(
                     icon: "tray",
                     tint: .secondary,
@@ -145,9 +144,8 @@ private struct SaveSessionContent: View {
     }
 
     /// 存档列表（槽 + 配置分开）。
-    ///
-    /// ⚠️ **配置要压暗**：`config.rpgsave` / `global.rpgsave` 是游戏的设置，
-    ///    不是玩家进度。与槽同等显示会让用户以为它们是第 0 号档。
+    /// 存档列表（槽 + 配置分开）。配置要压暗：`config.rpgsave` / `global.rpgsave` 是游戏设置，
+    /// 与槽同等显示会让用户以为是第 0 号档。
     private func saveList(_ listing: SaveListing) -> some View {
         VStack(spacing: 0) {
             let slots = listing.items.filter { !$0.isConfig }

@@ -73,11 +73,7 @@ final class AppStore {
     private(set) var dataDir: String = ""
     private(set) var isLoading = true
 
-    /// 当前这一轮 `load()` 的令牌。旧任务回来时对不上就整体丢弃。
-    ///
-    /// ⚠️ 只判 `dataDir` 是不够的：连续两次 `load()` 指向**同一个**目录时，
-    ///    先发起的那次若读盘更慢，会把它的旧快照覆盖到后一次的结果上
-    ///    （表现为「点了重新加载，看到的还是上一轮的内容」）。
+    /// 当前这一轮 `load()` 的令牌。旧任务回来时对不上就整体丢弃。只判 `dataDir` 不够：连续两次指向同一目录时，先发起而更慢的那轮会把旧快照盖到后一次的结果上。
     @ObservationIgnored
     private var loadToken = UUID()
     /// 加载失败的原因（有值 = 界面该显示错误，而不是空白）。
@@ -90,20 +86,13 @@ final class AppStore {
         set { library.searchText = newValue }
     }
 
-    /// 正在运行的游戏（id → pid）。
-    ///
-    /// ⚠️ **只在内存**（D50）：落盘会产生「显示在跑其实早没了」。
+    /// 正在运行的游戏（id → pid），只在内存。落盘会产生「显示在跑其实早没了」。
     var runningGames: [String: Int32] = [:]
 
-    /// 上次启动失败的原因（id → 中文说明）。
-    ///
-    /// ⚠️ 失败必须**明确显示**（D36 的精神：返回结构化结果，不抛错）。
-    ///    静默失败会让用户以为「点了没反应」。
+    /// 上次启动失败的原因（id → 说明）。失败必须明确显示，静默失败会让用户以为点了没反应。
     var lastLaunchFailure: [String: String] = [:]
 
-    /// 「要不要换个 NW.js 版本试试」的建议（id → 建议）。
-    ///
-    /// ⚠️ 只是**建议**，不自动重启：判据、为什么不自动降级，见 `NwjsVersionAdvisor`。
+    /// 「要不要换个 NW.js 版本试试」的建议（id → 建议）。只是建议，不自动重启，判据见 `NwjsVersionAdvisor`。
     var nwjsSwitchSuggestions: [String: NwjsVersionAdvisor.Suggestion] = [:]
 
     /// 最近一次启动尝试（id → 启动时用的版本与时刻），用来判「刚起来就没了」。
@@ -114,9 +103,7 @@ final class AppStore {
     /// 运行状态轮询任务（为什么需要轮询、为什么是 2 秒，见 `AppStore+Launch`）。
     var runningPollTask: Task<Void, Never>?
 
-    // ⚠️ 下列状态由 `AppStore+Launch` / `+Settings` / `+LibraryActions` 写入：
-    //    拆分后同模块可见，`private(set)` 无法跨文件赋值，故改用普通 `var`
-    //    （界面仍按注释里写明的「只读方」使用，不要就地改）。
+    // 下列状态由 `AppStore+Launch` / `+Settings` / `+LibraryActions` 写入：同模块可见，`private(set)` 无法跨文件赋值。
 
     /// 分类数据（P4：从 library-meta.json 读）。
     var categories: CategoryDefs { library.categories }
@@ -150,11 +137,8 @@ final class AppStore {
         let settings: [String: JSONValue]
     }
 
-    /// 冷启动读盘入口。默认实现就是真正读盘的那份；单测注入可控实现
-    /// 来复现「先发起的加载读得慢」这种顺序（否则这条判据没法稳定触发）。
-    ///
-    /// ⚠️ `@ObservationIgnored`：这两个闭包只被 `load()` 读一次，不是界面状态；
-    ///    进观察表只会让赋值多一次广播。
+    /// 冷启动读盘入口。默认实现真正读盘，单测注入可控实现来复现「先发起的那轮读得慢」。
+    /// `@ObservationIgnored`：只被 `load()` 读一次，不是界面状态。
     @ObservationIgnored
     var loadSnapshot: @Sendable (String) async -> LibrarySnapshot = { dataDir in
         await LibrarySnapshotLoader.loadInBackground(dataDir: dataDir)
@@ -208,7 +192,7 @@ final class AppStore {
         refreshRunning()
     }
 
-    /// 后台那一步：解析目录 → 读三份数据 + 设置。**不碰任何界面状态。**
+    /// 后台那一步：解析目录 → 读三份数据 + 设置，不碰任何界面状态。
     nonisolated private static func readOffMainActor(
         dataDirectory: String?,
         loadSnapshot: @Sendable (String) async -> LibrarySnapshot,
@@ -269,21 +253,13 @@ final class AppStore {
 
     // MARK: - 设置状态（读取与落盘见 `AppStore+Settings`）
 
-    /// 当前设置（原样保存的 JSON，含未知键）。
-    ///
-    /// ⚠️ **必须是原始字典而不是强类型 struct**（D10 的取向）：
-    ///    强类型 struct 会**静默丢掉**它不认识的键（用户从旧版带来的设置会消失）。
+    /// 当前设置（原样保存的 JSON，含未知键）。必须是原始字典而不是强类型 struct：后者会静默丢掉不认识的键，用户从旧版带来的设置会消失。
     var settings: [String: JSONValue] = [:]
 
     /// 当前界面语言（`system` 表示跟随系统）。
     var interfaceLanguage: InterfaceLanguage = .system
 
-    /// 这个 store 是否接管**全局**界面语言。
-    ///
-    /// ⚠️ 快照验收和预览会临时建好几个 `AppStore`（各指向一份数据副本）。
-    ///    那些临时 store 的设置是空的 → 语言会被算成「跟随系统」；
-    ///    如果它们也写全局状态，就会把主窗口刚设好的语言改回去（踩过：
-    ///    设置页的快照明明选了 English，分组标题却是中文）。
+    /// 这个 store 是否接管全局界面语言。快照验收会临时建多个 `AppStore`，它们写全局状态会把主窗口刚设好的语言改回去。
     var ownsInterfaceLanguage = true
 
     // MARK: - 编辑页状态
@@ -293,20 +269,12 @@ final class AppStore {
 
     // MARK: - 删除确认（待确认记录；写入方见 `AppStore+LibraryActions`）
 
-    /// 待确认删除的游戏（`nil` = 没有待确认的）。
-    ///
-    /// ⚠️ **删除必须二次确认**（除非用户在设置里关掉了 `deletionConfirmation`）。
-    ///    删游戏清的是四处旁挂数据，误点的代价是「游玩历史和分类归属全丢」，
-    ///    而用户当时不会想到是自己点错。
+    /// 待确认删除的游戏（`nil` = 没有）。删除必须二次确认，除非设置里关掉了 `deletionConfirmation`：删游戏清四处旁挂数据，误点代价是游玩历史与分类归属全丢。
     var pendingDelete: GameRecord?
 
     // MARK: - 编辑请求（右键菜单用；写入方见 `AppStore+LibraryActions`）
 
-    /// 请求进入编辑（由 `GamePane` 消费）。
-    ///
-    /// ⚠️ 用「请求」而不是直接设 state：`GamePane` 的 `isEditing` 是它自己的
-    ///    `@State`，store 拿不到。所以 store 记一个「要编辑这个 id」，
-    ///    View 那边读它并清掉。
+    /// 请求进入编辑（由 `GamePane` 消费）。`isEditing` 是 View 自己的 `@State`，store 记一个一次性请求，View 读后清掉。
     var editRequest: String?
 
     // MARK: - 批量入库与分类状态

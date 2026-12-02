@@ -1,14 +1,6 @@
-// 新建分类的小弹窗。
-//
-// ===== 为什么是一个独立的小 sheet 而不是行内输入 =====
-//
-// 分类名有**校验**（非空、不超长、不重名）。行内输入框在提交失败时
-// 只能靠一个红字提示，而 sheet 有空间把**规则写在输入框下面**，
-// 用户不用「试错」才知道限制。
-//
-// ⚠️ 校验判据全部来自 `Categories`（纯函数，有单测）——
-//    这里只负责把错误翻成人话，**不重新实现判据**
-//    （重写一份必然与那边不一致，而且没有单测守着）。
+// 新建分类的小弹窗。用 sheet 而不是行内输入：分类名有校验（非空、不超长、不重名），sheet 有空间
+// 把规则写在输入框下面，用户不用试错才知道限制。
+// 校验判据全部来自 `Categories`（纯函数，有单测），这里只负责把错误翻成人话。
 import SwiftUI
 import TsumigeyaCore
 
@@ -62,9 +54,8 @@ struct CreateCategorySheet: View {
     private func create() {
         errorMessage = nil
 
-        // ⚠️ **判据不在这里重写**：调 `Categories.create`（纯函数，有 20 条单测）。
-        //    它返回 nil 时按顺序区分两种原因（空 / 超长 / 重名）——
-        //    用户需要知道具体是哪一条，否则只能乱试。
+        // 判据不在这里重写：调 `Categories.create`（纯函数，有单测）。返回 nil 时按顺序区分空 / 超长 / 重名，
+        // 用户需要知道具体是哪一条。
         if Categories.validateName(name) != nil {
             errorMessage = Categories.validateName(name) == .empty
                 ? L("分类名不能为空")

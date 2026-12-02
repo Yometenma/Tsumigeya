@@ -3,11 +3,8 @@ import Observation
 import TsumigeyaCore
 
 /// 游戏库记录、分类和筛选的唯一状态所有者；不持有运行时或资料请求任务。
-///
-/// ⚠️ 侧边栏每次重绘都会读 `groups` / `filteredGames` / `game(id:)`。
-///    这三样原来一个是「每次访问都全量过滤 + 排序 + 分组」的计算属性、
-///    一个是线性扫描的 `first { }`；库大了之后每次绘制都在重算同一份结果。
-///    所以这里维护**索引与派生缓存**：源头变了才失效，读的时候才重建。
+/// 侧边栏每次重绘都读 `groups` / `filteredGames` / `game(id:)`，所以这里维护索引与派生缓存：
+/// 源头变了才失效，读的时候才重建。
 @MainActor
 @Observable
 final class GameLibraryState {
@@ -58,8 +55,7 @@ final class GameLibraryState {
     /// 「重绘不再重算」这条契约就没有能失败的判据（去掉缓存也照样全绿）。
     private(set) var derivedRebuildCount = 0
 
-    /// 源头一变就作废派生结果。**不在这里重算**：
-    /// 只改了个搜索词又没人读列表时，不该白算一遍。
+    /// 源头一变就作废派生结果，不在这里重算：只改了个搜索词又没人读列表时，不该白算一遍。
     private func invalidateDerived() {
         cachedFilteredGames = nil
         cachedFilteredGameIDs = nil
@@ -72,15 +68,9 @@ final class GameLibraryState {
         invalidateDerived()
     }
 
-    /// 把后台读完的快照一次性装进状态（**只在 `@MainActor` 上调**）。
-    ///
-    /// 冷启动的读盘在 `LibrarySnapshotLoader` 里完成，这里只做赋值：
-    /// 库里几千条时，`games.json` 解码、`library-meta.json` 解析、
-    /// `GameMetaStore.loadAll` 的逐条转码和 `reconcile` 的扫盘写盘
-    /// 都不再落在首帧上。
-    ///
-    /// - Returns: `reconcile` 失败的原始错误描述（`nil` = 自动分类已更新）。
-    ///   ⚠️ 这里返回**错误原文**而不是拼好的提示：那份文案 key 在 App 的 `.lproj` 里。
+    /// 把后台读完的快照一次性装进状态（只在 `@MainActor` 上调）。读盘在 `LibrarySnapshotLoader` 里完成，
+    /// 这里只做赋值，冷启动首帧不再背着 `games.json` 解码与 `reconcile` 扫盘。
+    /// 返回值是 `reconcile` 失败的原始错误描述（`nil` = 自动分类已更新）；只回原文不拼提示，那份文案 key 在 App 的 `.lproj`。
     @discardableResult
     func apply(_ snapshot: LibrarySnapshot, dataDirectory: String) -> String? {
         dataDir = dataDirectory
@@ -177,14 +167,8 @@ final class GameLibraryState {
         let games: [GameRecord]
     }
 
-    /// 按分类分组的游戏列表。
-    ///
-    /// ⚠️ 三条必须守住的语义：
-    ///  ① **多归属**：一个游戏可以出现在**多个**分组里（与标签一致）
-    ///  ② **未归类放最后**，且**不能藏起来**（藏了用户以为游戏丢了）
-    ///  ③ 搜索/筛选后为空的组**不显示**（否则一堆空标题）
-    ///
-    /// 结果缓存在 `cachedGroups`，只随源头（含界面语言）失效 —— 侧边栏重绘不再重算分组。
+    /// 按分类分组的游戏列表。三条语义必须守住：多归属（一个游戏可出现在多个分组）；未归类放最后且不能藏起来；
+    /// 搜索后为空的组不显示。结果缓存在 `cachedGroups`，只随源头（含界面语言）失效。
     var groups: [Group] {
         let language = InterfaceLanguageStore.shared.language
         if let cachedGroups, cachedGroupsLanguage == language { return cachedGroups }
@@ -211,10 +195,7 @@ final class GameLibraryState {
             result.append(Group(id: catId, title: def.displayName, games: inCat))
         }
 
-        // 未归类的：**没在任何分类里**的游戏
-        //
-        // ⚠️ 判据是「没有归属记录」而不是「不在任何已显示的分组里」——
-        //    否则「被搜索过滤掉的归类游戏」会被误算进未分类。
+        // 未归类判据是「没有归属记录」而不是「不在任何已显示的分组里」：否则被搜索过滤掉的归类游戏会被误算成未分类。
         let unassigned = filtered.filter { game in
             let ids = assignments[game.id] ?? []
             // 完全没归属，或归属的分类都不存在（悬空引用）
@@ -231,9 +212,7 @@ final class GameLibraryState {
         return result
     }
 
-    /// 库页要显示的游戏（过滤后）。
-    ///
-    /// ⚠️ 判据**不要**写在 View 里（踩过：画错不报错，只能靠单测钉）。
+    /// 库页要显示的游戏（过滤后）。判据不要写在 View 里：算错不报错，只能靠单测钉。
     var filteredGames: [GameRecord] {
         if let cachedFilteredGames { return cachedFilteredGames }
         derivedRebuildCount += 1
@@ -253,11 +232,8 @@ final class GameLibraryState {
         return result
     }
 
-    /// 过滤结果的 id 列表（侧边栏 `onChange` 的判据）。
-    ///
-    /// ⚠️ 不要在 View 里写 `store.filteredGames.map(\.id)`：那是**每次重绘**都新建
-    ///    一个 `[String]`，再拿去做等值比较 —— 一次绘制 O(n) 分配 + O(n) 比较。
-    ///    这里跟着 `cachedFilteredGames` 一起缓存，重绘只是读一个数组。
+    /// 过滤结果的 id 列表（侧边栏 `onChange` 的判据）。在 View 里现算 `filteredGames.map(\.id)` 会每次重绘
+    /// 新建一个数组再做等值比较，这里跟着 `cachedFilteredGames` 一起缓存。
     var filteredGameIDs: [String] {
         if let cachedFilteredGameIDs { return cachedFilteredGameIDs }
         let ids = filteredGames.map(\.id)

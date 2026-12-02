@@ -3,8 +3,7 @@ import Observation
 import TsumigeyaCore
 
 struct BatchMetaItem: Identifiable {
-    /// ⚠️ `rawValue` 必须是字面量（enum 语法限制），所以它是**中文原文**，
-    ///    只当文案来源用；界面显示走 `title`，切换界面语言才会变。
+    /// `rawValue` 必须是字面量（enum 语法限制），所以它是中文原文，只当文案来源；界面显示走 `title`。
     enum State: String {
         case pending = "等待处理"
         case running = "正在处理"

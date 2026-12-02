@@ -16,18 +16,12 @@ extension AppStore {
         URL(fileURLWithPath: dataDir).appendingPathComponent("global-settings.json")
     }
 
-    /// 读设置。
-    ///
-    /// ⚠️ **同步读盘**：冷启动那条路（`AppStore.load()`）不调这里 ——
-    ///    它在后台用 `readSettings(dataDir:)` 读完、回主线程 `applySettings(_:)`。
-    ///    这个入口留给快照验收这类「已经站在主线程、只要一份当前设置」的场景。
+    /// 读设置。同步读盘；冷启动走 `readSettings(dataDir:)` + `applySettings(_:)`，这个入口留给快照验收这类已在主线程的场景。
     func loadSettings() {
         applySettings(Self.readSettings(dataDir: dataDir))
     }
 
-    /// 读 `global-settings.json`（**会读盘，不要在 `@MainActor` 上直接调**）。
-    ///
-    /// 没有文件或文件损坏 → 空字典（所有项回落到默认值）。
+    /// 读 `global-settings.json`（会读盘，不要在 `@MainActor` 上直接调）。无文件或损坏 → 空字典，各项回落默认值。
     nonisolated static func readSettings(dataDir: String) -> [String: JSONValue] {
         let url = URL(fileURLWithPath: dataDir).appendingPathComponent("global-settings.json")
         if case .loaded(let map) = JSONStore.load([String: JSONValue].self, from: url, quarantineCorrupt: false) {
@@ -67,11 +61,7 @@ extension AppStore {
         SettingsDefaults.string(key, from: settings)
     }
 
-    /// 写一个设置（**立刻落盘**）。
-    ///
-    /// ⚠️ 立刻落盘而不是「点保存才写」：设置项是**离散的开关**，
-    ///    用户改完就期望它生效。攒着等一个保存按钮反而是 mac 上少见的做法
-    ///    （系统偏好设置也是改完立刻生效）。
+    /// 写一个设置（立刻落盘）。设置是离散开关，改完就期望生效，攒着等保存按钮与 mac 惯例不符。
     func setSetting(_ key: SettingsGroups.Key, _ value: JSONValue) {
         if [.metadataEndpoint, .metadataSearchEndpoint].contains(key), let address = value.stringValue,
            address.contains("?") || address.contains("@") || address.contains("#") {
@@ -96,17 +86,12 @@ extension AppStore {
         applySettingSideEffect(key, value)
     }
 
-    /// 应用一个设置的**即时副作用**。
-    ///
-    /// ⚠️ 每个设置项的生效位置不同：
-    ///    · `appearance` → 立刻改窗口外观（本函数负责）
-    ///    · 其余 → 由各自的消费方在用到时读（启动、诊断、存档…）
+    /// 应用一个设置的即时副作用。`appearance` 在这里改窗口外观，其余由各自的消费方在用到时读。
     private func applySettingSideEffect(_ key: SettingsGroups.Key, _ value: JSONValue) {
         switch key {
         case .appearance:
             let mode = value.stringValue ?? "system"
-            // ⚠️ 用 `NSApplication.shared` 而不是 `NSApp`（`NSApp` 是隐式解包，
-            //    在某些初始化时机是 nil —— 见 `applyAppearance` 的注释）
+            // 用 `NSApplication.shared` 而不是 `NSApp`（隐式解包，见 `applyAppearance` 的注释）。
             let app = NSApplication.shared
             switch mode {
             case "light":
@@ -123,25 +108,11 @@ extension AppStore {
         }
     }
 
-    /// 把外观设置应用到 app（启动时调一次）。
-    ///
-    /// ⚠️ 启动时也要应用：用户上次选了「深色」，这次打开就该是深色 ——
-    ///    不能等他进设置页才生效。
-    ///
-    /// ⚠️⚠️ **`NSApp` 是隐式解包可选值，必须判空**（实测崩过一次）。
-    ///
-    ///    `AppKit` 里声明的是 `public let NSApp: NSApplication!` ——
-    ///    它只在 `NSApplication.shared` 被访问过、且 app 已初始化后才非 nil。
-    ///
-    ///    **崩溃场景**：本文件的 `--snapshot` 模式在 `App.init()` 里就构造 `AppStore`
-    ///    并调 `load()` → `applyAppearance()` → `NSApp.appearance = nil`
-    ///    → **Fatal error: Unexpectedly found nil**。
-    ///
-    ///    用 `NSApplication.shared`（**不判空的懒加载属性**）比 `NSApp` 安全：
-    ///    访问它会创建/返回共享实例，不会返回 nil。
+    /// 把外观设置应用到 app（启动时调一次）。必须用 `NSApplication.shared`：`NSApp` 是隐式解包，
+    /// `--snapshot` 路径在 `App.init()` 里就会调到这里，那时它还是 nil，会崩在 `Unexpectedly found nil`。
     func applyAppearance() {
         let mode = settingString(.appearance)
-        // ⚠️ 用 `NSApplication.shared` 而不是 `NSApp`（见上）
+        // 用 `NSApplication.shared` 而不是 `NSApp`（见上）。
         let app = NSApplication.shared
         switch mode {
         case "light": app.appearance = NSAppearance(named: .aqua)

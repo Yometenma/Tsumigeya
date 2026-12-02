@@ -1,21 +1,8 @@
-// 引擎页：管理 9 个引擎的运行时。
-//
-// 契约：D60 / D88 / D90 / D91
-//
-// ===== 页面要回答的三件事（与 EngineStatus 一一对应）=====
-//
-//   ① 哪些装了、哪些能装
-//   ② 装了但**装坏了**（目录在、二进制缺）→ 要能修
-//   ③ 哪个不能跑 / 没验证过（D88 只识别、D90 上游限制、D91 未验证）
-//
-// ===== ⚠️ 一条交互判据：安装是**异步长任务**，UI 必须反映进度 =====
-//
-// RTP 有 244MB，用户会盯着进度条看。没有进度 = 他会以为卡死了、然后强杀。
-//
-// 进度来自 `EngineInstaller.install(onProgress:)`：
-//   · `.step` —— 阶段切换（下载 / 解压）
-//   · `.download` —— 字节进度（**可能没有 total** —— 服务器不给 content-length）
-//     ⚠️ total 为 nil 时**不能显示 0%**，要显示「已下 X MB」的不确定进度条
+// 引擎页：管理 9 个引擎的运行时。页面要回答三件事（与 `EngineStatus` 一一对应）：哪些装了 / 哪些能装；
+// 装了但装坏的（目录在、二进制缺）要能修；哪个不能跑或没验证过。
+// 安装是异步长任务，UI 必须反映进度：RTP 有 244MB，没有进度用户会以为卡死然后强杀。
+// 进度来自 `EngineInstaller.install(onProgress:)`，`.download` 可能没有 total（服务器不给 content-length），
+// 那时不能显示 0%，要显示「已下 X MB」的不确定进度条。
 import SwiftUI
 import TsumigeyaCore
 
@@ -23,9 +10,7 @@ struct EnginesPage: View {
     @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
-        // ⚠️ **不再依赖 navigationTitle**（v2 布局里没有 NavigationStack/SplitView 容器了，
-        //    那个修饰符不会生效，也不会显示标题）。
-        //    改成页面自己的标题行 —— 与库页顶部的分段控件同一视觉层级。
+        // 不依赖 `navigationTitle`：当前布局没有 `NavigationStack` / `SplitView` 容器，那个修饰符不生效。
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -143,17 +128,14 @@ struct EngineRow: View {
 
     @ViewBuilder
     private var actionArea: some View {
-        // 只识别引擎（D88）：没有运行时可装，只给一句说明
+        // 只识别的引擎：没有运行时可装，只给一句说明。
         if !entry.definition.launchable {
             Text(L("需要 Windows 兼容层"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if let reused = EngineStatus.reusesRuntime(of: entry.definition) {
-            // ⚠️ **复用别的运行时的引擎**（Tyrano → NW.js）：
-            //
-            //    它**没有自己的运行时**，所以既不该显示「已装」（假阳性，
-            //    用户会以为能点重装）、也不该显示「安装」（点了装的是 NW.js）。
-            //    正确表达：告诉用户「用的是 NW.js」，并把他引到那一项。
+            // 复用别的运行时的引擎（Tyrano → NW.js）既不该显示已装（假阳性，用户会以为能重装），
+            // 也不该显示安装（点了装的是 NW.js）。正确表达是告诉用户它用的是 NW.js，并把他引到那一项。
             HStack(spacing: 5) {
                 Text(String(format: L("复用 %@"), "\(EngineRegistry.find(folder: reused)?.name ?? reused)"))
                     .font(.caption)
@@ -209,8 +191,7 @@ struct EngineRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 switch warning {
                 case .unverified:
-                    // ⚠️ 这条是**自我披露**（D91）：路径是从真下载包实测的，
-                    //    但启动参数没在真实游戏上验过。说清楚，别让用户以为是「坏了」。
+                    // 自我披露：路径从真下载包实测，但启动参数没在真实游戏上验过。说清楚，别让用户以为坏了。
                     Text(L("未在真实游戏上验证过启动"))
                         .font(.caption)
                     Text(L("运行时的安装路径已实测；启动参数沿用通用约定，还没有真实游戏样本。"))
@@ -258,8 +239,7 @@ struct EngineRow: View {
                     }
                     .progressViewStyle(.linear)
                 } else {
-                    // ⚠️ **没有总字节时不能用 0%**（服务器不给 content-length 会出现）
-                    //    显示「已下 X MB」+ 不确定进度条 —— 让用户知道它在动
+                    // 没有总字节时不能用 0%：显示「已下 X MB」+ 不确定进度条，让用户知道它在动。
                     Text(String(format: L("%@  已下载 %@"), "\(name)", "\(formatBytes(received))"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)

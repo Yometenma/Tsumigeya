@@ -1,23 +1,7 @@
-// 添加游戏向导。
-//
-// 契约：M5.0 S3（只选文件 + 上退兜底）/ S4（去跳过 + 可改引擎）
-//
-// ===== 三步流程 =====
-//
-//   ① 选文件 → 反推目录 → 识别引擎
-//   ② 确认引擎（**认错了可以手动改** —— 这是 U6 的核心）
-//   ③ 填游戏信息（游戏名）→ 保存
-//
-// ===== ⚠️ 两个「不做」的选择 =====
-//
-// ① **不做「跳过，稍后安装」**（U6 删掉的）。
-//    理由：跳过后用户存进去的是一个「跑不起来的配置」，而他以为是游戏的问题。
-//    现在只有两条路：引擎已装 → 直接保存；没装 → 去装（或手动选别的引擎）。
-//    但**装失败也放行**（断网不能卡死用户）—— 这是 S4 的判据。
-//
-// ② **不自动选引擎**。识别出来了**也要用户点一下确认**。
-//    理由：识别是基于文件特征的推测，可能错（比如 Unity 那种）。
-//    让用户确认一次，错了能改；自动保存就只能在启动失败时才发现。
+// 添加游戏向导，三步：选文件 → 反推目录 → 识别引擎；确认引擎（认错了可以手动改）；填游戏信息后保存。
+// 不做「跳过，稍后安装」：跳过后存进去的是一个跑不起来的配置，用户会以为是游戏的问题。
+// 装失败仍然放行，断网不能卡死用户，但要说清「现在存进去还跑不起来」。
+// 不自动选引擎：识别是文件特征的推测，可能错（Unity 这类尤其），让用户点一下确认，错了能改。
 import SwiftUI
 import AppKit
 import TsumigeyaCore
@@ -155,9 +139,7 @@ struct AddGameWizard: View {
                         .foregroundStyle(.green)
                         .font(.headline)
                     if outcome.ascendLevel > 0 {
-                        // ⚠️ **必须告诉用户「往上找了一层」**：
-                        //    否则他选的 `/x/y/z/Game.exe` 被存成 `/x/y`，
-                        //    以后想改都不知道为什么。
+                        // 必须告诉用户「往上找了一层」：否则他选的 `/x/y/z/Game.exe` 被存成 `/x/y`，以后想改都不知道为什么。
                         Text(String(format: L("你选的文件在子目录里，游戏目录定为它的上 %@ 层：\n%@"), "\(outcome.ascendLevel)", "\(outcome.resolvedFolder)"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -174,10 +156,7 @@ struct AddGameWizard: View {
 
                 Divider()
 
-                // ⚠️ **引擎下拉永远可改**（U6 的核心）。
-                //
-                //    即使识别对了也让用户能改 —— 因为识别是推测，可能错。
-                //    这比「识别错了就卡住」好得多。
+                // 引擎下拉永远可改：即使识别对了也让用户改，识别是推测，可能错。
                 HStack(spacing: 10) {
                     Text(L("引擎"))
                         .font(.callout)
@@ -217,7 +196,7 @@ struct AddGameWizard: View {
         if selectedEngine.isEmpty {
             EmptyView()
         } else if let e = EngineRegistry.find(folder: folder), !e.launchable {
-            // ⚠️ **只识别的引擎要明确说「跑不了」**（D88）
+            // 只识别的引擎要明确说「跑不了」：没有运行时可装。
             Label(L("这个引擎 Tsumigeya 只能识别，不能启动（需要 Windows 兼容层）"),
                   systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
@@ -227,8 +206,7 @@ struct AddGameWizard: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            // ⚠️ **没装也要能继续**（断网不能卡死用户）—— 这是 S4 的判据。
-            //    但要说清「现在存进去还跑不起来」。
+            // 没装也要能继续（断网不能卡死用户），但要说清存进去还跑不起来。
             VStack(alignment: .leading, spacing: 8) {
                 Label(L("这个引擎组件还没准备好"), systemImage: "exclamationmark.circle.fill")
                     .font(.callout)
@@ -320,7 +298,7 @@ struct AddGameWizard: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         pickedPath = url.path
         outcome = GameImport.inspect(selectedPath: pickedPath)
-        // 识别出来了就预填（但**仍然让用户确认**）
+        // 识别出来了就预填，但仍然让用户确认。
         selectedEngine = outcome?.engine?.folder ?? ""
         if WineRuntime.isExecutable(pickedPath) { windowsEntry = pickedPath }
         else if let folder = outcome?.resolvedFolder, WineRuntime.executables(in: folder).count == 1 {

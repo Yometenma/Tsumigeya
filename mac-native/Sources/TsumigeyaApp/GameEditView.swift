@@ -1,28 +1,10 @@
-// 编辑页：改一个游戏的本地信息、引擎参数、分类归属。
+// 编辑页：改一个游戏的本地信息、引擎参数、分类归属。全页一个保存按钮，改动先收在内存（staged），
+// 点保存时一次性写盘。例外是分类归属，它立刻落盘：归属在 library-meta.json 的 `assignments` 里，
+// 是跨游戏的共享数据，攒到保存会让「取消编辑」时它已经被改了。
+// 本地信息与作品信息分两次写入，各自成功后更新对应基线；第二次失败时保留作品信息草稿可重试。
 //
-// 契约：M5.0 S11（保存合一 + 区块重排）/ D61（参数表单精简）/ D26（手改值不被覆盖）
-//
-// ===== ⚠️ 「保存合一」是这一页的核心（U8）=====
-//
-// 原来有**两套保存**：本地信息一套、DLsite 元数据一套，
-// 用户改了三处要点两次保存 —— 那是用户最不满意的地方。
-//
-// 本文件的做法：**全页一个保存按钮**。
-// 所有改动先收在内存（staged），点保存时一次性写盘。
-//
-// ⚠️ 但有一个**例外**：分类归属**立刻落盘**。
-//    因为它不属于「这个游戏的记录」（它在 library-meta.json 的 assignments 里，
-//    是跨游戏的共享数据）。攒着等保存会让「取消编辑」时它已经被改了 ——
-//    那比「改完不生效」更糟。
-//
-// 本地信息和作品信息分两次写入，各自成功后更新对应基线。
-// 第二次写入失败时保留作品信息草稿，用户可以重试保存。
-//
-// 拆分（纯搬运，行为不变）：
-//   · 引擎参数表单与 `EngineArgRow` → `EngineArgFormView.swift`
-//   · 作品信息草稿字段 → `GameEditMetadataSection.swift`
-//   · 可折叠区块的标题行 → 本文件末尾的 `editSectionHeader`
-//   本文件只剩页面骨架与合并保存（Snapshot / 草稿 / 保存）。
+// 页面骨架与合并保存在这里；引擎参数表单在 `EngineArgFormView.swift`，作品信息草稿在
+// `GameEditMetadataSection.swift`，可折叠区块的标题行是文件末尾的 `editSectionHeader`。
 
 import SwiftUI
 import TsumigeyaCore
@@ -33,21 +15,15 @@ struct GameEditView: View {
     var onDone: () -> Void = {}
     @Environment(AppStore.self) private var store: AppStore
 
-    // ===== 展开状态（哪些区块是打开的）=====
-    //
-    // ⚠️ 默认只展开「本地信息」与「引擎参数」——
-    //    用户改得最多的就是这两个。分类与诊断默认收起。
+    // 展开状态。默认只展开「本地信息」与「引擎参数」（改得最多），分类与诊断默认收起。
     @State private var localOpen = true
     @State private var argsOpen = true
     @State private var categoriesOpen = false
-    /// 元数据区块默认**展开**。
-    ///
-    /// ⚠️ 早期设的是 `false`（理由是「有元数据之后才需要改」），
-    ///    但那样用户进编辑页**看不到这个功能存在**（要自己点开才知道）。
-    ///    有元数据时它是「你要改的东西」，没有时只显示一行提示 —— 都不占地方。
+    /// 元数据区块默认展开：收起时用户看不到这个功能存在。有元数据时它是「你要改的东西」，
+    /// 没有时只显示一行提示，两种状态都不占地方。
     @State private var metaOpen = true
 
-    // ===== 暂存的编辑值（**点保存才落盘**）=====
+    // 暂存的编辑值（点保存才落盘）。
     @State private var title: String = ""
     @State private var engine: String = ""
     @State private var gameArgs: [String: JSONValue] = [:]
@@ -90,7 +66,7 @@ struct GameEditView: View {
                 header
                 Divider()
             }
-            // ⚠️ 必须给背景色，否则 Form 的内容会透上来与 header 重叠
+            // 必须给背景色，否则 Form 的内容会透上来与 header 重叠。
             .background(.bar)
         }
         .interactiveDismissDisabled(isDirty)
@@ -165,14 +141,8 @@ struct GameEditView: View {
 
     private var localSection: some View {
         Section {
-            // ⚠️⚠️ **必须按 `localOpen` 显隐内容**（实测：
-            //    「三角点了图标是变了，但并没有展开或收起」）。
-            //
-            //    早期只把 `isOpen` 传给 `headerRow` 用来切换 iconName ——
-            //    于是**图标变了、内容一直显示**。那不是折叠，那是个假的折叠按钮。
-            //
-            //    ⚠️ 这类「只改装饰不改行为」的错误很难被截图发现（
-            //       静态图里图标和内容都"正常"），只能靠用户点一下才知道。
+            // 必须按 `localOpen` 显隐内容。只把 `isOpen` 传给 `headerRow` 换图标时，图标变了、内容却一直显示 ——
+            // 那不是折叠，是假折叠按钮，静态截图还看不出来。
             if localOpen {
             TextField(L("游戏名"), text: $title)
                 .textFieldStyle(.roundedBorder)
@@ -217,8 +187,7 @@ struct GameEditView: View {
 
     // MARK: - DLsite 元数据编辑
 
-    /// 元数据编辑区块交给 `GameEditMetadataSection`：
-    /// ⚠️ 草稿基线（`original?.meta`）必须一起传下去，手改标记要拿它比对。
+    /// 元数据编辑区块交给 `GameEditMetadataSection`：草稿基线（`original?.meta`）要一起传下去，手改标记靠它比对。
     private var metaSection: some View {
         GameEditMetadataSection(
             metaDraft: $metaDraft,
@@ -306,13 +275,8 @@ struct GameEditView: View {
 
 // MARK: - 区块标题（可折叠）
 
-/// 折叠区块的标题行：图标随展开状态变化，整行可点。
-///
-/// ⚠️ 只切换 `isOpen`，内容显隐由各区块自己按同一个值判断 ——
-///    早期只改图标不改内容，那是假折叠（见 `localSection` 的注释）。
-///
-/// 独立成自由函数（原来是 `GameEditView` 的私有方法）是为了让拆出去的区块共用；
-/// `@MainActor` 与视图主体保持同一隔离域，否则 `.buttonStyle(.plain)` 不可达。
+/// 折叠区块的标题行：图标随展开状态变化，整行可点。只切换 `isOpen`，内容显隐由各区块自己按同一个值判断。
+/// 独立成自由函数是为了让拆出去的区块共用；`@MainActor` 与视图主体同一隔离域，否则 `.buttonStyle(.plain)` 不可达。
 @MainActor
 func editSectionHeader(
     _ title: String, _ subtitle: String, isOpen: Binding<Bool>

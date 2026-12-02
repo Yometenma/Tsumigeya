@@ -246,9 +246,9 @@ actor ArtworkImageCache {
         try await accumulateWithStats(bytes, expectedLength: expectedLength, limit: limit, chunkSize: chunkSize).data
     }
 
-    /// 同 `accumulate`，另外回报**向 `Data` 写入了几次**。
+    /// 同 `accumulate`，另外回报向 `Data` 写入了几次。
     ///
-    /// 这个数字就是「有没有逐字节拷贝」的判据：按块并入时它等于块数，退化成逐字节时它等于字节数。
+    /// 这个数字就是「有没有逐字节拷贝」的判据：按块并入时它等于块数，退化成逐字节时等于字节数。
     /// 性能本身没法在单测里稳定断言，能稳定断言的是这个结构量。
     nonisolated static func accumulateWithStats<Bytes: AsyncSequence>(
         _ bytes: Bytes, expectedLength: Int64, limit: Int, chunkSize: Int = 64 * 1024
@@ -276,10 +276,8 @@ actor ArtworkImageCache {
 
 /// 按条数与代价双上限淘汰的插入序缓存（最旧的先走）。
 ///
-/// 只替代 `NSCache` 的存储职责：`NSCache` 会在系统内存压力下静默丢条目，
-/// 于是「刚写进去就该还在」的判据会偶发变红，反查表也会退化成一堆点不掉的幽灵键。
-/// 这里淘汰**只由上限触发**，行为可预测、可断言；访问不改变顺序（不做 LRU 提权），
-/// 因为图片缓存的热点分布是「一批同时解码、一起过时」，提权只会让过时条目活得更久。
+/// 只替代 `NSCache` 的存储职责：`NSCache` 会在内存压力下静默丢条目，于是「刚写进去就该还在」的判据
+/// 会偶发变红。淘汰只由上限触发，访问不改变顺序（不做 LRU 提权）。
 private struct BoundedStore<Key: Hashable, Value> {
     private var storage: [Key: Value] = [:]
     private var order: [Key] = []
