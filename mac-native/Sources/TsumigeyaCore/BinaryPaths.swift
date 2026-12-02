@@ -177,14 +177,6 @@ public enum BinaryPaths {
         return nil
     }
 
-    // MARK: - Tyrano（复用 NW.js）
-
-    /// TyranoScript 没有自己的运行时，**复用 NW.js**（零新运行时，D87）。
-    /// 所以它的二进制路径就是 nwjs 的。
-    public static func tyranoBinary(_ dataDir: String, version: String, arch: String) -> String {
-        nwjsBinary(dataDir, version: version, arch: arch)
-    }
-
     // MARK: - 其余四个引擎（P3 实测补齐）
 
     /// KiriKiri 的可执行文件（`deps/krkr*/krkrsdl2`）。

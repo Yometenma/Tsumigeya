@@ -167,12 +167,4 @@ public enum EngineStatus {
     public static func installedCount(_ entries: [Entry]) -> Int {
         entries.filter(\.installed).count
     }
-
-    /// 可装数量（**排除只识别引擎** —— 那些没有运行时可装）。
-    ///
-    /// ⚠️ 这个判据很关键：把只识别引擎算进「全部安装」，
-    ///    会让用户点了「全部安装」却发现某个引擎什么都没发生（D60 的教训）。
-    public static func installableCount(_ entries: [Entry]) -> Int {
-        entries.filter { !$0.installed && $0.definition.launchable }.count
-    }
 }

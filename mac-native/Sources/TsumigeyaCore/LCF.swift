@@ -49,29 +49,6 @@ public enum LCF {
         return LCFChunk(id: id, range: range)
     }
 
-    /// 读完整 chunk 序列（到文件尾或 ID 0 为止）。
-    public static func readChunks(_ bytes: [UInt8], from start: Int, to end: Int) throws -> [LCFChunk] {
-        var offset = start
-        var chunks: [LCFChunk] = []
-        while offset < end {
-            guard let chunk = try readChunk(bytes, &offset) else { break }
-            chunks.append(chunk)
-            if offset > end { break }
-        }
-        return chunks
-    }
-
-    /// LCF 字符串：`BER 长度` + 原始字节。
-    public static func readString(_ bytes: [UInt8], _ offset: inout Int, limit: Int) throws -> String {
-        let length = try readInt(bytes, &offset)
-        guard length >= 0, offset + length <= min(limit, bytes.count) else {
-            throw LCFError.invalid(L10n.string("字符串长度超出范围。"))
-        }
-        let raw = Array(bytes[offset..<(offset + length)])
-        offset += length
-        return decode(raw)
-    }
-
     /// 2000 用 ANSI／GBK，2003 与新版工具可能写 UTF-8；两种都试。
     public static func decode(_ raw: [UInt8]) -> String {
         let data = Data(raw)

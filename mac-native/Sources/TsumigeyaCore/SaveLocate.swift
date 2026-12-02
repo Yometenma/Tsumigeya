@@ -41,11 +41,6 @@ public struct DirSnapshot: Sendable, Equatable {
         self.path = path
         self.entries = entries
     }
-
-    /// 这个目录里是否有某个文件（忽略子目录 —— 存档都是文件）。
-    public func has(_ name: String) -> Bool {
-        entries.contains(name)
-    }
 }
 
 // MARK: - 位置

@@ -433,7 +433,6 @@
 "整数在文件末尾被截断。" = "The integer is truncated at the end of the file.";
 "压缩整数超过 5 字节。" = "The compressed integer exceeds 5 bytes.";
 "chunk %d 的长度超出文件。" = "Chunk %d extends past the end of the file.";
-"字符串长度超出范围。" = "The string length is out of range.";
 "文件头长度非法。" = "Invalid header length.";
 "文件头是 %@，不是 %@。" = "The header is %@, not %@.";
 

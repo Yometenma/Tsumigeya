@@ -121,12 +121,6 @@ public enum GameLibrary {
         updated.games.removeValue(forKey: id)
         return updated
     }
-
-    /// 下一个可用的 id（给 UI 预览用）。
-    public static func nextId(in map: GameMap) -> String {
-        let numericIds = map.games.keys.compactMap { Int($0) }
-        return String((numericIds.max() ?? 0) + 1)
-    }
 }
 
 // MARK: - 添加游戏（识别 → 保存）
