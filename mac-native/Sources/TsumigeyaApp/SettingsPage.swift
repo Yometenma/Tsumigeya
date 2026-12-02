@@ -49,6 +49,9 @@ struct SettingsPage: View {
                         } header: {
                             GroupLabel(id: group.id)
                         }
+                        if group.id == .language {
+                            GlobalTranslationServiceSection()
+                        }
                     }
                 }
             }
@@ -58,6 +61,118 @@ struct SettingsPage: View {
         .frame(maxWidth: 900, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+// MARK: - 全局游戏翻译服务设置（与翻译页共用 translation-service.json 与系统钥匙串）
+
+private struct GlobalTranslationServiceSection: View {
+    @Environment(AppStore.self) private var store: AppStore
+    @State private var settings = TranslationServiceSettings()
+    @State private var key = ""
+    @State private var message = ""
+    @State private var isTesting = false
+    @State private var testStatus: (ok: Bool, text: String)?
+    @State private var testTask: Task<Void, Never>?
+
+    var body: some View {
+        Section {
+            formRow(L("翻译接口完整地址")) {
+                TextField("", text: $settings.endpoint)
+                    .formFieldStyle()
+                    .onChange(of: settings.endpoint) { _, newEndpoint in
+                        testStatus = nil
+                        key = (try? TranslationCredential.read(account: newEndpoint)) ?? ""
+                    }
+            }
+            formRow(L("模型名称")) {
+                TextField("", text: $settings.model)
+                    .formFieldStyle()
+            }
+            formRow(L("目标语言")) {
+                TextField("", text: $settings.targetLanguage)
+                    .formFieldStyle()
+            }
+            formRow(L("接口密钥（本机免密服务可留空）")) {
+                SecureField("", text: $key)
+                    .formFieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Button(L("保存接口与密钥")) {
+                        do {
+                            try TranslationServiceStore.save(settings, key: key, dataDir: store.dataDir)
+                            message = L("翻译接口已保存；密钥只存放在系统钥匙串。")
+                            for session in store.assistanceSessions.values where !session.busy {
+                                session.reload()
+                            }
+                        } catch {
+                            message = error.localizedDescription
+                        }
+                    }
+                    Button(isTesting ? L("正在测试…") : L("测试连接")) {
+                        runTest()
+                    }
+                    .disabled(isTesting || settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if isTesting {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                if !message.isEmpty {
+                    Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                if let testStatus {
+                    Label(testStatus.text, systemImage: testStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(testStatus.ok ? .green : .orange)
+                        .textSelection(.enabled)
+                }
+                Text(L("接口设置供所有游戏的内置翻译共用；远程服务必须使用 HTTPS，本机服务允许 HTTP。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(L("游戏翻译服务"))
+        }
+        .task(id: store.dataDir) {
+            load()
+        }
+        .onDisappear {
+            testTask?.cancel()
+            testTask = nil
+            isTesting = false
+        }
+    }
+
+    private func load() {
+        testTask?.cancel()
+        testTask = nil
+        isTesting = false
+        testStatus = nil
+        message = ""
+        if let loaded = try? TranslationServiceStore.load(dataDir: store.dataDir) {
+            settings = loaded.settings
+            key = loaded.key
+        }
+    }
+
+    private func runTest() {
+        testTask?.cancel()
+        isTesting = true
+        testStatus = nil
+        let currentSettings = settings
+        let currentKey = key
+        testTask = Task {
+            do {
+                let ms = try await TranslationService(settings: currentSettings, key: currentKey).testConnection()
+                guard !Task.isCancelled else { return }
+                testStatus = (true, String(format: L("连接成功（%lld ms）"), Int64(ms)))
+            } catch {
+                guard !Task.isCancelled else { return }
+                testStatus = (false, error.localizedDescription)
+            }
+            isTesting = false
+        }
     }
 }
 

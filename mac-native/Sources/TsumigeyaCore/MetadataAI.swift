@@ -59,7 +59,7 @@ public struct MetadataAIService: Sendable {
     public init(settings: MetadataAPISettings, key: String, transport: Transport? = nil) {
         self.settings = settings; self.key = key; self.transport = transport
     }
-    private func call(system: String, input: String, search: Bool = false) async throws -> JSONValue {
+    private func call(system: String, input: String, search: Bool = false, maxTokens: Int? = nil) async throws -> JSONValue {
         guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MetadataFailure("请先在设置的「作品信息」中保存接口完整地址和模型；远程接口需使用 HTTPS。")
         }
@@ -67,18 +67,21 @@ public struct MetadataAIService: Sendable {
         if settings.mode == .chat {
             guard !search else { throw MetadataFailure("按名称联网查找需要 Responses 联网搜索接口；普通聊天接口请使用指定页面整理。") }
             body["messages"] = .array([.object(["role": .string("system"), "content": .string(system)]), .object(["role": .string("user"), "content": .string(input)])])
+            if let maxTokens { body["max_tokens"] = .int(maxTokens) }
         } else {
             body["instructions"] = .string(system); body["input"] = .string(input)
             if search { body["tools"] = .array([.object(["type": .string("web_search")])]) }
+            if let maxTokens { body["max_output_tokens"] = .int(maxTokens) }
         }
-        if settings.jsonOutput && !search {
+        if settings.jsonOutput && !search && maxTokens == nil {
             if settings.mode == .chat { body["response_format"] = .object(["type": .string("json_object")]) }
             else { body["text"] = .object(["format": .object(["type": .string("json_object")])]) }
         }
         if settings.disableThinking && settings.mode == .chat {
             body["chat_template_kwargs"] = .object(["enable_thinking": .bool(false)])
         }
-        var request = URLRequest(url: url, timeoutInterval: min(900, max(30, settings.timeoutSeconds)))
+        let timeout = maxTokens != nil ? min(30, max(10, settings.timeoutSeconds)) : min(900, max(30, settings.timeoutSeconds))
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "POST"; request.httpBody = try JSONEncoder().encode(body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !key.isEmpty { request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
@@ -93,6 +96,22 @@ public struct MetadataAIService: Sendable {
             throw MetadataFailure("接口没有返回有效 JSON 响应。")
         }
         return json
+    }
+
+    /// 最小探活请求：只验证地址、鉴权、协议与模型名是否可达，返回响应耗时（毫秒）。
+    public func testConnection() async throws -> Int {
+        let started = Date()
+        let json = try await call(system: "Reply with OK.", input: "ping", search: false, maxTokens: 16)
+        let hasValidShape: Bool
+        if settings.mode == .chat {
+            hasValidShape = json.objectValue?["choices"]?.arrayValue?.isEmpty == false
+        } else {
+            hasValidShape = json.objectValue?["output"]?.arrayValue != nil || json.objectValue?["id"]?.stringValue != nil
+        }
+        guard hasValidShape else {
+            throw MetadataFailure(L10n.string("接口返回了 JSON，但结构与所选协议（Chat / Responses）不匹配。"))
+        }
+        return max(1, Int(Date().timeIntervalSince(started) * 1000))
     }
     public func search(name: String, language: MetadataLanguage) async throws -> [MetadataCandidate] {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

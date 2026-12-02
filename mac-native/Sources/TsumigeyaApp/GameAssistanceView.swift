@@ -110,6 +110,11 @@ private struct AssistanceContent: View {
                     if session.installed { Button(restoreTitle) { confirmRestore = true } }
                     Button(L("重新读取配置")) { session.reload() }
                 }.disabled(running || session.busy)
+                if session.hasUnappliedChanges {
+                    Label(L("有译文或选项改动尚未应用到游戏，关闭游戏后点击「应用到游戏」生效。"), systemImage: "exclamationmark.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.orange)
+                }
                 if running { Text(L("游戏正在运行，不能修改辅助安装；已启用的作弊工具仍可操作。")).foregroundStyle(.orange) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
         }
@@ -134,7 +139,22 @@ private struct AssistanceContent: View {
                         TextField(L("模型名称"), text: $session.service.model)
                         TextField(L("目标语言"), text: $session.service.targetLanguage)
                         SecureField(L("接口密钥（本机免密服务可留空）"), text: $session.key)
-                        Button(L("保存接口与密钥")) { session.saveService() }
+                        HStack(spacing: 10) {
+                            Button(L("保存接口与密钥")) { session.saveService() }
+                            Button(session.isTestingService ? L("正在测试…") : L("测试连接")) {
+                                session.testService()
+                            }
+                            .disabled(session.isTestingService || session.service.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if session.isTestingService {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                        if let status = session.serviceTestStatus {
+                            Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(status.ok ? .green : .orange)
+                                .textSelection(.enabled)
+                        }
                         Text(L("密钥保存在系统钥匙串，不写进游戏。接口设置供所有游戏共用；开始翻译前会提示数据发送与费用。")).font(.caption).foregroundStyle(.secondary)
                     }.padding(.vertical, 8).disabled(session.busy)
                 }

@@ -52,6 +52,14 @@ struct BatchMetadataView: View {
                         .buttonStyle(.borderedProminent).disabled(waitingCount == 0)
                     Button(L("重试失败项")) { store.startBatchMeta(retryFailures: true) }
                         .disabled(failedCount == 0)
+                    if confirmationCount > 0 {
+                        Button(String(format: L("连续核对待确认（%@）"), "\(confirmationCount)")) {
+                            let ids = store.batchMetaItems
+                                .filter { $0.state == .needsConfirmation }
+                                .map(\.id)
+                            store.beginBatchManualRJQueue(gameIds: ids)
+                        }
+                    }
                 }
                 Spacer()
                 Text(L("按作品类型自动归类并保留手动调整；不改游戏名称和存档。"))
@@ -65,11 +73,13 @@ struct BatchMetadataView: View {
             if store.batchMetaItems.isEmpty { store.prepareBatchMeta(refreshAssociated: store.batchMetaRefreshAssociated) }
         }
         .onDisappear { store.cancelBatchMeta() }
-        .sheet(item: Binding(
-            get: { store.manualRJFor.map(GameSheetTarget.init(id:)) },
-            set: { if $0 == nil { store.closeManualRJ() } }
-        )) { target in
-            ManualRJSheet(gameId: target.id).environment(store)
+        .sheet(isPresented: Binding(
+            get: { store.manualRJFor != nil },
+            set: { if !$0 { store.closeManualRJ() } }
+        )) {
+            if let id = store.manualRJFor {
+                ManualRJSheet(gameId: id).environment(store)
+            }
         }
     }
 
@@ -139,7 +149,7 @@ struct BatchMetadataView: View {
                         }
                         Spacer(minLength: 8)
                         if item.state == .needsConfirmation || item.state == .failed {
-                            Button(L("查找并确认")) { store.beginManualRJ(gameId: item.id) }
+                            Button(L("查找并确认")) { store.beginManualRJ(gameId: item.id, autoSearch: true) }
                                 .fixedSize()
                                 .disabled(store.batchMetaRunning || store.game(id: item.id) != item.game)
                         }

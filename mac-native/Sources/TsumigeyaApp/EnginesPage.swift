@@ -174,7 +174,7 @@ struct EngineRow: View {
                         Button(L("安装其它版本…")) { showsNwjsVersions = true }
                     }
                     Button(L("移除组件…"), role: .destructive) { confirmsUninstall = true }
-                        .disabled(!store.runningGames.isEmpty)
+                        .disabled(store.isRuntimeInUse(entry.id))
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -182,7 +182,7 @@ struct EngineRow: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .accessibilityLabel(String(format: L("%@的更多操作"), "\(entry.definition.name)"))
-                .help(store.runningGames.isEmpty ? L("重新安装或移除组件") : L("请先停止游戏再移除组件"))
+                .help(store.isRuntimeInUse(entry.id) ? L("请先停止正在使用此引擎的游戏再移除组件") : L("重新安装或移除组件"))
             }
         } else {
             Button(L("安装")) {

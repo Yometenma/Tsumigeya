@@ -14,6 +14,7 @@ enum LibraryScope: Hashable {
 
 enum LibrarySortOrder: String, CaseIterable, Identifiable {
     case defaultOrder
+    case recentlyPlayed
     case title
     case releaseDate
     case engine
@@ -22,6 +23,7 @@ enum LibrarySortOrder: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .defaultOrder: return L("默认顺序")
+        case .recentlyPlayed: return L("最近游玩")
         case .title: return L("名称")
         case .releaseDate: return L("发售日期")
         case .engine: return L("引擎")
@@ -57,6 +59,21 @@ struct LibraryGalleryView: View {
         switch sortOrder {
         case .defaultOrder:
             return games
+        case .recentlyPlayed:
+            return games.sorted { a, b in
+                let da = PlayStatsStore.parseDate(store.playStats[a.id]?.lastPlayedAt)
+                let db = PlayStatsStore.parseDate(store.playStats[b.id]?.lastPlayedAt)
+                switch (da, db) {
+                case let (lhs?, rhs?) where lhs != rhs:
+                    return lhs > rhs
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                default:
+                    return (Int(a.id) ?? .max) < (Int(b.id) ?? .max)
+                }
+            }
         case .title:
             return games.sorted {
                 store.displayTitle(for: $0)

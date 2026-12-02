@@ -60,7 +60,11 @@ extension AppStore {
         invalidateGameFeatures(id: id)
         let report = library.remove(expected)
         operationError = report.message
-        if report.map != nil { lastLaunchFailure.removeValue(forKey: id) }
+        if report.map != nil {
+            lastLaunchFailure.removeValue(forKey: id)
+            playStats.removeValue(forKey: id)
+            playSessionStarts.removeValue(forKey: id)
+        }
     }
 
     /// 目录修改不移动文件；运行状态由应用层检查。

@@ -182,6 +182,46 @@ public struct TranslationService: Sendable {
                 transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) {
         self.settings = settings; self.key = key; self.transport = transport
     }
+    /// 最小探活请求：验证翻译接口地址、密钥和模型是否可用，返回响应耗时（毫秒）。
+    public func testConnection() async throws -> Int {
+        guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。"))
+        }
+        let started = Date()
+        let body: [String: JSONValue] = [
+            "model": .string(settings.model),
+            "messages": .array([
+                .object(["role": .string("system"), "content": .string("Reply with OK.")]),
+                .object(["role": .string("user"), "content": .string("ping")]),
+            ]),
+            "max_tokens": .int(16),
+            "stream": .bool(false),
+        ]
+        var request = URLRequest(url: url, timeoutInterval: 25)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        let delegate = TranslationRedirectGuard()
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response): (Data, URLResponse)
+        if let transport { (data, response) = try await transport(request) }
+        else { (data, response) = try await session.data(for: request) }
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw TranslationHTTPFailure(status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        guard data.count < 1024 * 1024,
+              let json = try JSONDecoder().decode(JSONValue.self, from: data).objectValue,
+              json["choices"]?.arrayValue?.first?.objectValue?["message"]?.objectValue?["content"]?.stringValue != nil else {
+            throw AssistanceError.invalid(L10n.string("翻译接口没有返回有效文字。"))
+        }
+        return max(1, Int(Date().timeIntervalSince(started) * 1000))
+    }
+
     public func translate(_ source: String) async throws -> String {
         guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。")) }
         let (text, tokens) = TranslationTokens.protect(source)

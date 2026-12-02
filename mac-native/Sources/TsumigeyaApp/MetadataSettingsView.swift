@@ -41,6 +41,9 @@ struct MetadataCredentialView: View {
     var search = false
     @State private var key = ""
     @State private var message = ""
+    @State private var isTesting = false
+    @State private var testStatus: (ok: Bool, text: String)?
+    @State private var testTask: Task<Void, Never>?
     private var endpoint: String { search ? store.metadataSearchSettings.effectiveEndpoint : store.metadataAPISettings.endpoint }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -48,11 +51,26 @@ struct MetadataCredentialView: View {
                 SecureField("", text: $key)
                     .formFieldStyle()
             }
-            Button(L("保存密钥")) {
-                do { try MetadataCredential.save(key, endpoint: endpoint, search: search); message = L("密钥已保存在系统钥匙串。") }
-                catch { message = error.localizedDescription }
+            HStack(spacing: 10) {
+                Button(L("保存密钥")) {
+                    do { try MetadataCredential.save(key, endpoint: endpoint, search: search); message = L("密钥已保存在系统钥匙串。") }
+                    catch { message = error.localizedDescription }
+                }
+                Button(isTesting ? L("正在测试…") : L("测试连接")) {
+                    runConnectionTest()
+                }
+                .disabled(isTesting || endpoint.isEmpty)
+                if isTesting {
+                    ProgressView().controlSize(.small)
+                }
             }
             if !message.isEmpty { Text(message).font(.caption).textSelection(.enabled) }
+            if let testStatus {
+                Label(testStatus.text, systemImage: testStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(testStatus.ok ? .green : .orange)
+                    .textSelection(.enabled)
+            }
             Text(search ? L("搜索密钥单独保存在系统钥匙串，通过认证请求头发送，不写入地址或附加参数。自定义接口目前支持 Bearer 认证；需要其他认证方式时请使用自己的转换服务。") : L("地址、模型和语言自动保存；密钥需单独保存，仅保存在系统钥匙串，不与翻译或搜索共用。聊天接口可配独立搜索；模型原生搜索仍要求 Responses 支持联网工具。"))
                 .font(.caption).foregroundStyle(.secondary)
             Text(L("仅在你确认后调用，可能产生模型或搜索费用；不会自动重试或切换收费服务。不会上传游戏本体、存档或本机目录。搜索词会发给搜索服务，页面正文只发给模型接口。"))
@@ -60,10 +78,40 @@ struct MetadataCredentialView: View {
         }
         .onAppear(perform: load)
         .onChange(of: endpoint) { _, _ in load() }
+        .onDisappear { testTask?.cancel(); testTask = nil; isTesting = false }
     }
     private func load() {
+        testTask?.cancel(); testTask = nil; isTesting = false; testStatus = nil
         do { key = try MetadataCredential.read(endpoint: endpoint, search: search); message = "" }
         catch { key = ""; message = error.localizedDescription }
+    }
+    private func runConnectionTest() {
+        testTask?.cancel()
+        isTesting = true
+        testStatus = nil
+        let currentKey = key
+        let isSearch = search
+        let apiSettings = store.metadataAPISettings
+        let searchSettings = store.metadataSearchSettings
+        let preferredLang = MetadataLanguage(rawValue: store.settingString(.metadataPreferredLanguage)) ?? .simplifiedChinese
+        testTask = Task {
+            do {
+                if isSearch {
+                    let result = try await MetadataSearchService(settings: searchSettings, key: currentKey)
+                        .testConnection(language: preferredLang)
+                    guard !Task.isCancelled else { return }
+                    testStatus = (true, String(format: L("连接成功（%lld ms，返回 %lld 条结果）"), Int64(result.latencyMs), Int64(result.resultCount)))
+                } else {
+                    let ms = try await MetadataAIService(settings: apiSettings, key: currentKey).testConnection()
+                    guard !Task.isCancelled else { return }
+                    testStatus = (true, String(format: L("连接成功（%lld ms）"), Int64(ms)))
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                testStatus = (false, error.localizedDescription)
+            }
+            isTesting = false
+        }
     }
 }
 

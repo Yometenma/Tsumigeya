@@ -22,18 +22,42 @@ final class AssistanceSession {
     var liveState: AssistanceSnapshot?
     var liveMessage = L("请应用辅助后通过启动器进入游戏。")
     var pendingCommand: String?
+    var isTestingService = false
+    var serviceTestStatus: (ok: Bool, text: String)?
     private var sentAt: Date?
+    private var appliedOptions: AssistanceOptions?
+    private var appliedCatalogDigest: String?
+    private var serviceTestTask: Task<Void, Never>?
 
     private var task: Task<Void, Never>?
     private var valid = true
     private var serviceRaw: [String: JSONValue] = [:]
+
+    /// 基于当前配置/译文摘要与上次注入基线直接比较得出，不维护手工 dirty 标志。
+    var hasUnappliedChanges: Bool {
+        guard installed else { return false }
+        return options != appliedOptions || Self.catalogDigest(catalog) != appliedCatalogDigest
+    }
+
+    static func catalogDigest(_ catalog: TranslationCatalog?) -> String {
+        let dict = catalog?.dictionary ?? [:]
+        guard !dict.isEmpty else { return "" }
+        var combined = Data()
+        for key in dict.keys.sorted() {
+            combined.append(Data(key.utf8))
+            combined.append(0)
+            combined.append(Data((dict[key] ?? "").utf8))
+            combined.append(10)
+        }
+        return SHA256.hex([UInt8](combined))
+    }
 
     init(game: GameRecord, store: AppStore) { self.game = game; self.store = store; dataDirectory = store.dataDir; reload() }
     var running: Bool { store?.runningGames[game.id] != nil }
     var isCurrent: Bool {
         valid && store?.dataDir == dataDirectory && store?.game(id: game.id)?.gamePath == game.gamePath && store?.game(id: game.id)?.gameEngine == game.gameEngine && store?.assistanceSessions[game.id] === self
     }
-    func invalidate() { liveState = nil; pendingCommand = nil; valid = false; task?.cancel(); task = nil; busy = false }
+    func invalidate() { liveState = nil; pendingCommand = nil; valid = false; task?.cancel(); task = nil; serviceTestTask?.cancel(); serviceTestTask = nil; isTestingService = false; busy = false }
     private func operation(_ body: () throws -> Void) { error = nil; do { try body() } catch { self.error = error.localizedDescription } }
     func reload() {
         guard !busy else { return }
@@ -44,16 +68,22 @@ final class AssistanceSession {
             let loaded = try TranslationFiles.load(project: project, dataDir: store?.dataDir ?? "")
             let installedOptions = try AssistanceInstaller.options(project)
             self.project = project; catalog = loaded
-            if let options = installedOptions { self.options = options; installed = true }
-            else { installed = false; options = .init() }
-            let url = serviceURL
-            if FileManager.default.fileExists(atPath: url.path) {
-                serviceRaw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
-                service.endpoint = serviceRaw["endpoint"]?.stringValue ?? ""
-                service.model = serviceRaw["model"]?.stringValue ?? ""
-                service.targetLanguage = serviceRaw["targetLanguage"]?.stringValue ?? L("简体中文")
+            if let options = installedOptions {
+                self.options = options
+                installed = true
+                appliedOptions = options
+                appliedCatalogDigest = Self.catalogDigest(loaded)
+            } else {
+                installed = false
+                options = .init()
+                appliedOptions = nil
+                appliedCatalogDigest = nil
             }
-            key = try TranslationCredential.read(account: service.endpoint)
+            let loadedService = try TranslationServiceStore.load(dataDir: store?.dataDir ?? "")
+            serviceRaw = loadedService.raw
+            service = loadedService.settings
+            key = loadedService.key
+            serviceTestStatus = nil
         }
     }
     func refreshLive() {
@@ -83,23 +113,35 @@ final class AssistanceSession {
             sentAt = .now; liveMessage = L("等待游戏确认……")
         } catch { liveMessage = error.localizedDescription }
     }
-    private var serviceURL: URL { URL(fileURLWithPath: store?.dataDir ?? "").appendingPathComponent("translation-service.json") }
     func endpointChanged() {
         key = ""
+        serviceTestStatus = nil
         do { key = try TranslationCredential.read(account: service.endpoint) }
         catch { self.error = error.localizedDescription }
     }
     func saveService() {
         operation {
-            guard isCurrent, service.url != nil, !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !service.targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AssistanceError.invalid(L("请填写完整接口地址、模型和目标语言；只允许 HTTPS 或本机 HTTP。")) }
-            let url = serviceURL
-            if FileManager.default.fileExists(atPath: url.path) { serviceRaw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url)) }
-            serviceRaw["endpoint"] = .string(service.endpoint); serviceRaw["model"] = .string(service.model)
-            serviceRaw["targetLanguage"] = .string(service.targetLanguage)
-            try TranslationCredential.save(key, account: service.endpoint)
-            if let error = JSONStore.save(serviceRaw, to: url) { throw AssistanceError.invalid(String(format: L("密钥已保存在钥匙串，但接口设置未保存：%@"), "\(error)")) }
+            guard isCurrent, let dataDir = store?.dataDir else { return }
+            serviceRaw = try TranslationServiceStore.save(service, key: key, dataDir: dataDir)
             message = L("翻译接口已保存；密钥只存放在系统钥匙串。")
+        }
+    }
+    func testService() {
+        serviceTestTask?.cancel()
+        isTestingService = true
+        serviceTestStatus = nil
+        let currentSettings = service
+        let currentKey = key
+        serviceTestTask = Task { [weak self] in
+            do {
+                let ms = try await TranslationService(settings: currentSettings, key: currentKey).testConnection()
+                guard let self, self.isCurrent, !Task.isCancelled else { return }
+                self.serviceTestStatus = (true, String(format: L("连接成功（%lld ms）"), Int64(ms)))
+            } catch {
+                guard let self, self.isCurrent, !Task.isCancelled else { return }
+                self.serviceTestStatus = (false, error.localizedDescription)
+            }
+            self?.isTestingService = false
         }
     }
     func extract() {
@@ -248,6 +290,8 @@ final class AssistanceSession {
             store.refreshRunning()
             try AssistanceInstaller.configure(project, options: options, translations: catalog?.dictionary ?? [:], running: running)
             installed = true
+            appliedOptions = options
+            appliedCatalogDigest = Self.catalogDigest(catalog)
             message = project.usesFileBridge ? L("辅助功能已应用，下次启动游戏生效。进入游戏后，在下方作弊工具中搜索和编辑数值。") : L("辅助功能已应用，下次启动游戏生效。作弊面板可在游戏右上角或按 ⇧F8 打开。")
         }
     }
@@ -255,7 +299,7 @@ final class AssistanceSession {
         operation {
             guard isCurrent, let project, let store else { return }
             store.refreshRunning(); try AssistanceInstaller.restore(project, running: running)
-            installed = false; options = .init(); liveState = nil; pendingCommand = nil
+            installed = false; options = .init(); appliedOptions = nil; appliedCatalogDigest = nil; liveState = nil; pendingCommand = nil
             message = L("辅助功能已移除；译文目录仍保留。存档里的修改不会因此撤销。")
         }
     }
@@ -279,7 +323,52 @@ extension AppStore {
     }
 }
 
-private enum TranslationCredential {
+@MainActor
+enum TranslationServiceStore {
+    static func fileURL(dataDir: String) -> URL {
+        URL(fileURLWithPath: dataDir).appendingPathComponent("translation-service.json")
+    }
+
+    static func load(dataDir: String) throws -> (settings: TranslationServiceSettings, key: String, raw: [String: JSONValue]) {
+        var settings = TranslationServiceSettings()
+        var raw: [String: JSONValue] = [:]
+        if !dataDir.isEmpty {
+            let url = fileURL(dataDir: dataDir)
+            if FileManager.default.fileExists(atPath: url.path) {
+                raw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
+                settings.endpoint = raw["endpoint"]?.stringValue ?? ""
+                settings.model = raw["model"]?.stringValue ?? ""
+                settings.targetLanguage = raw["targetLanguage"]?.stringValue ?? L("简体中文")
+            }
+        }
+        let key = try TranslationCredential.read(account: settings.endpoint)
+        return (settings, key, raw)
+    }
+
+    @discardableResult
+    static func save(_ settings: TranslationServiceSettings, key: String, dataDir: String) throws -> [String: JSONValue] {
+        guard settings.url != nil,
+              !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !settings.targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AssistanceError.invalid(L("请填写完整接口地址、模型和目标语言；只允许 HTTPS 或本机 HTTP。"))
+        }
+        let url = fileURL(dataDir: dataDir)
+        var raw: [String: JSONValue] = [:]
+        if FileManager.default.fileExists(atPath: url.path) {
+            raw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
+        }
+        raw["endpoint"] = .string(settings.endpoint)
+        raw["model"] = .string(settings.model)
+        raw["targetLanguage"] = .string(settings.targetLanguage)
+        try TranslationCredential.save(key, account: settings.endpoint)
+        if let error = JSONStore.save(raw, to: url) {
+            throw AssistanceError.invalid(String(format: L("密钥已保存在钥匙串，但接口设置未保存：%@"), "\(error)"))
+        }
+        return raw
+    }
+}
+
+enum TranslationCredential {
     static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Tsumigeya.Translation", kSecAttrAccount as String: account]
     }

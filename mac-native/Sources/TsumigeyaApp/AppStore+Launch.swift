@@ -67,6 +67,7 @@ extension AppStore {
             let outcome = Launcher.launch(plan)
             if outcome.ok, let pid = outcome.pid {
                 runningGames[game.id] = pid
+                playSessionStarts[game.id] = Date()
                 // 记下这次用的版本与启动时间：进程若很快消失，`refreshRunning` 据此给出换版本建议。
                 if game.gameEngine == "nwjs" || game.gameEngine == "tyrano" {
                     launchAttempts[game.id] = (
@@ -136,6 +137,7 @@ extension AppStore {
             guard runningGames[game.id] == pid else { return }
             if stopped {
                 runningGames.removeValue(forKey: game.id)
+                finishPlaySession(gameID: game.id)
             } else {
                 lastLaunchFailure[game.id] = String(format: L("停止失败：进程 %@ 没退出"), "\(pid)")
             }
@@ -152,6 +154,7 @@ extension AppStore {
         }
         if alive != runningGames {
             for id in runningGames.keys where alive[id] == nil {
+                finishPlaySession(gameID: id)
                 // 「刚起来就没了」= 这个运行时压根没跑起来，可以建议换版本。存活时长用启动时刻算，
                 // 不是用「现在」：玩了几小时再关不算失败。
                 if let attempt = launchAttempts.removeValue(forKey: id) {
@@ -203,6 +206,18 @@ extension AppStore {
                     return
                 }
             }
+        }
+    }
+
+    /// 结束一次游玩会话并原子更新 `play-stats.json`；游戏已移除或数据目录变化时不写回。
+    func finishPlaySession(gameID: String, endedAt: Date = Date()) {
+        guard let startedAt = playSessionStarts.removeValue(forKey: gameID) else { return }
+        guard game(id: gameID) != nil, !dataDir.isEmpty else { return }
+        let directory = dataDir
+        let result = PlayStatsStore.recordSession(
+            dataDir: directory, gameID: gameID, startedAt: startedAt, endedAt: endedAt)
+        if case .success(let updated) = result {
+            playStats[gameID] = updated
         }
     }
 

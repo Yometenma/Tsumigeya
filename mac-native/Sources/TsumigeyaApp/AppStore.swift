@@ -49,6 +49,11 @@ final class AppStore {
     }
 
     var manualRJFor: String?
+    /// 批量补全「连续核对待确认」队列与当前位置；单游戏手动查找时保持为空。
+    var manualRJQueue: [String] = []
+    var manualRJQueueIndex: Int = 0
+    /// 标记打开 `ManualRJSheet` 后是否自动触发一次首轮搜索（消费后复位）。
+    var manualRJAutoSearch = false
     var isBatchMetaPresented = false
 
     func reportMetadataSaveFailure(_ message: String?) { lastAddGameError = message }
@@ -88,6 +93,13 @@ final class AppStore {
 
     /// 正在运行的游戏（id → pid），只在内存。落盘会产生「显示在跑其实早没了」。
     var runningGames: [String: Int32] = [:]
+
+    /// 游玩统计（id → 总时长 / 次数 / 上次游玩时间），由 `play-stats.json` 读取并在退出时更新。
+    var playStats: [String: PlayStatsRecord] = [:]
+
+    /// 本次游玩启动时间（id → 启动时刻），仅在内存；`configureWine` 不写入此表。
+    @ObservationIgnored
+    var playSessionStarts: [String: Date] = [:]
 
     /// 上次启动失败的原因（id → 说明）。失败必须明确显示，静默失败会让用户以为点了没反应。
     var lastLaunchFailure: [String: String] = [:]
@@ -177,6 +189,8 @@ final class AppStore {
         dataDir = payload.directory
         dataDirWarning = dataDirectory == nil ? payload.warning : nil
         metadata.reset(dataDirectory: payload.directory)
+        playStats = payload.snapshot.playStats
+        playSessionStarts.removeAll()
 
         if let reconcileError = library.apply(payload.snapshot, dataDirectory: payload.directory) {
             operationError = String(format: L("已有资料的自动分类未更新：%@"), "\(reconcileError)")

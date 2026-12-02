@@ -50,13 +50,37 @@ public struct MetadataSearchService: Sendable {
     public init(settings: MetadataSearchSettings, key: String = "", transport: MetadataAIService.Transport? = nil) {
         self.settings = settings; self.key = key; self.transport = transport
     }
+    /// 独立搜索接口探活：验证地址、鉴权、JSON 响应与结果数组路径，返回（耗时毫秒, 结果条数）。
+    public func testConnection(language: MetadataLanguage = .simplifiedChinese) async throws -> (latencyMs: Int, resultCount: Int) {
+        let started = Date()
+        let results = try await fetchRawResults(query: "Tsumigeya", language: language, limit: 1, timeout: 25)
+        let ms = max(1, Int(Date().timeIntervalSince(started) * 1000))
+        return (ms, results.count)
+    }
+
     public func search(name: String, language: MetadataLanguage) async throws -> [MetadataCandidate] {
         let query = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, query.count <= 500 else { throw MetadataFailure(L10n.string("请输入不超过 500 字的游戏名称及必要线索。")) }
+        let limit = min(12, max(1, settings.limit))
+        let results = try await fetchRawResults(query: query, language: language, limit: limit, timeout: 45)
+        let custom = settings.provider == .custom
+        var seen: Set<String> = []; var candidates: [MetadataCandidate] = []
+        for result in results.prefix(100) {
+            guard let address = Self.at(result, path: custom ? settings.urlPath : "url")?.stringValue,
+                  let url = MetadataNetwork.publicURL(address), seen.insert(url.absoluteString).inserted else { continue }
+            let title = Self.at(result, path: custom ? settings.titlePath : "title")?.stringValue ?? url.host ?? L10n.string("作品页面")
+            let summary = Self.at(result, path: custom ? settings.summaryPath : "content")?.stringValue ?? ""
+            candidates.append(.init(title: String(title.prefix(250)), url: url.absoluteString, summary: String(summary.prefix(800))))
+            if candidates.count >= limit { break }
+        }
+        guard !candidates.isEmpty else { throw MetadataFailure(L10n.string("搜索没有返回可用的公开 HTTPS 来源，请调整游戏名或手动指定页面。")) }
+        return candidates
+    }
+
+    private func fetchRawResults(query: String, language: MetadataLanguage, limit: Int, timeout: TimeInterval) async throws -> [JSONValue] {
         guard [.tavily, .searxng, .custom].contains(settings.provider), let endpoint = settings.url else {
             throw MetadataFailure(L10n.string("请配置独立搜索接口；局域网 HTTP 地址须单独授权。"))
         }
-        let limit = min(12, max(1, settings.limit))
         var parameters: [String: JSONValue]
         var method: String
         switch settings.provider {
@@ -85,7 +109,7 @@ public struct MetadataSearchService: Sendable {
             parameters = object; parameters[settings.queryKey] = .string(query)
         default: throw MetadataFailure(L10n.string("未启用独立搜索。"))
         }
-        var request = URLRequest(url: endpoint, timeoutInterval: 45)
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = method
         if method == "POST" {
             request.httpBody = try JSONEncoder().encode(parameters)
@@ -120,17 +144,7 @@ public struct MetadataSearchService: Sendable {
         guard let results = Self.at(json, path: custom ? settings.resultsPath : "results")?.arrayValue else {
             throw MetadataFailure(L10n.string("搜索结果数组不存在，请检查接口格式或自定义字段路径。"))
         }
-        var seen: Set<String> = []; var candidates: [MetadataCandidate] = []
-        for result in results.prefix(100) {
-            guard let address = Self.at(result, path: custom ? settings.urlPath : "url")?.stringValue,
-                  let url = MetadataNetwork.publicURL(address), seen.insert(url.absoluteString).inserted else { continue }
-            let title = Self.at(result, path: custom ? settings.titlePath : "title")?.stringValue ?? url.host ?? L10n.string("作品页面")
-            let summary = Self.at(result, path: custom ? settings.summaryPath : "content")?.stringValue ?? ""
-            candidates.append(.init(title: String(title.prefix(250)), url: url.absoluteString, summary: String(summary.prefix(800))))
-            if candidates.count >= limit { break }
-        }
-        guard !candidates.isEmpty else { throw MetadataFailure(L10n.string("搜索没有返回可用的公开 HTTPS 来源，请调整游戏名或手动指定页面。")) }
-        return candidates
+        return results
     }
     public static func containsSecret(_ object: [String: JSONValue]) -> Bool {
         object.contains { key, value in

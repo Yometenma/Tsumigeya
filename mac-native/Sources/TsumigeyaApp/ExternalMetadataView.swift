@@ -53,7 +53,7 @@ struct ExternalMetadataView: View {
                 Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange).textSelection(.enabled)
             }
         }
-        .onAppear {
+        .task(id: gameId) {
             input = store.meta(for: gameId)?.work.pageURL ?? store.game(id: gameId)?.gameTitle ?? ""
             loadDraft()
         }
@@ -128,7 +128,7 @@ struct ExternalMetadataView: View {
             localError = L("封面必须使用公开 HTTPS 图片地址；不填写时不会生成封面。"); return
         }
         if store.applyExternalPreview(gameId: gameId, work: selectedWork, edited: changed.intersection(selected)) {
-            store.closeManualRJ()
+            store.advanceManualRJQueue()
         } else {
             localError = store.metaError[gameId] ?? L("资料未保存，请重新准备预览后再试。")
         }

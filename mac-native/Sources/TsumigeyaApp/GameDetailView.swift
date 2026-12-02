@@ -14,6 +14,7 @@ struct GameDetailView: View {
 
     @Environment(AppStore.self) private var store: AppStore
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.locale) private var locale
 
     enum DetailTab: String, CaseIterable, Identifiable {
         case overview, saves, runtime
@@ -351,6 +352,21 @@ struct GameDetailView: View {
                                 .disabled(onFilterByKeyword == nil)
                             }
                         }
+                    }
+
+                    if let stats = store.playStats[game.id], stats.sessions > 0 || stats.totalSeconds > 0 {
+                        HStack(spacing: 8) {
+                            Label(
+                                String(format: L("已玩 %@"), PlayStatsStore.formatDuration(seconds: stats.totalSeconds)),
+                                systemImage: "clock"
+                            )
+                            if let lastPlayed = PlayStatsStore.formatLastPlayed(stats.lastPlayedAt, locale: locale) {
+                                Text("·").foregroundStyle(.tertiary)
+                                Text(String(format: L("上次游玩 %@"), lastPlayed))
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
 
                     heroActionRow

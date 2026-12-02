@@ -36,6 +36,19 @@ extension AppStore {
         games.filter { $0.gameEngine == engineFolder }.count
     }
 
+    /// 某运行时目录是否正被运行中的游戏占用（含 Tyrano 复用 nwjs）。
+    /// 查不到游戏记录的运行中进程保守视为占用，避免误删。
+    func isRuntimeInUse(_ runtimeFolder: String) -> Bool {
+        let target = effectiveRuntimeFolder(for: runtimeFolder)
+        for runningID in runningGames.keys {
+            guard let runningGame = game(id: runningID) else { return true }
+            if effectiveRuntimeFolder(for: runningGame.gameEngine) == target {
+                return true
+            }
+        }
+        return false
+    }
+
     /// 统计库中可启动但运行时尚未安装的游戏数量（用于侧栏「引擎管理」角标）。
     var missingRuntimeGameCount: Int {
         games.filter { game in
@@ -108,8 +121,8 @@ extension AppStore {
             engineErrors[folder] = String(format: L("「%@」已经装了。要重装请点「重装」。"), "\(definition.name)")
             return
         }
-        if !runningGames.isEmpty {
-            engineErrors[folder] = L("请先停止游戏，再安装或重新安装运行时。")
+        if isRuntimeInUse(folder) {
+            engineErrors[folder] = L("请先停止正在使用此引擎的游戏，再安装或重新安装运行时。")
             return
         }
         var acceptRosettaLicense = false
@@ -223,8 +236,8 @@ extension AppStore {
             engineErrors[folder] = String(format: L("「%@」已经装了。"), "\(version)")
             return
         }
-        if !runningGames.isEmpty {
-            engineErrors[folder] = L("请先停止游戏，再安装运行时。")
+        if isRuntimeInUse(folder) {
+            engineErrors[folder] = L("请先停止正在使用 NW.js 的游戏，再安装运行时。")
             return
         }
         engineErrors.removeValue(forKey: folder)
@@ -271,8 +284,8 @@ extension AppStore {
     /// 卸载引擎（删掉整个模块目录）。
     func uninstallEngine(_ folder: String) {
         refreshRunning()
-        guard runningGames.isEmpty, installTasks[folder] == nil else {
-            engineErrors[folder] = L("请先停止游戏并等待安装结束，再卸载运行时。")
+        guard !isRuntimeInUse(folder), installTasks[folder] == nil else {
+            engineErrors[folder] = L("请先停止正在使用此引擎的游戏并等待安装结束，再卸载运行时。")
             return
         }
         let root = BinaryPaths.moduleDir(dataDir, folder)

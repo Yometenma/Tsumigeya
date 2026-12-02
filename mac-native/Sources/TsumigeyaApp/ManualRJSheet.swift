@@ -15,9 +15,32 @@ struct ManualRJSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(L("查找并关联作品")).font(.title2.weight(.semibold))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(L("查找并关联作品")).font(.title2.weight(.semibold))
+                        if let progress = store.manualRJQueueProgress {
+                            Text(String(format: L("队列 %@ / %@"), "\(progress.current)", "\(progress.total)"))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.tsumigeyaSurface, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
+                        }
+                    }
+                    if let game = store.game(id: gameId) {
+                        Text(store.displayTitle(for: game))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
                 Spacer()
+                if store.manualRJQueueProgress != nil {
+                    Button(L("跳过此项")) { store.advanceManualRJQueue() }
+                        .disabled(busy)
+                }
                 Button(L("关闭")) { store.closeManualRJ() }.keyboardShortcut(.cancelAction)
             }
             Picker(L("作品信息来源"), selection: $external) {
@@ -35,14 +58,28 @@ struct ManualRJSheet: View {
         }
         .padding(24)
         .frame(width: 700, height: 640)
-        .onAppear {
-            external = store.meta(for: gameId)?.work.isExternal == true
-            if let game = store.game(id: gameId) {
-                text = store.lastKeyword[gameId] ?? store.meta(for: gameId)?.work.rj
-                    ?? store.detectRJ(for: game).first ?? DlsiteLookup.searchKeyword(from: game.gameTitle)
-                if text.isEmpty { text = DlsiteLookup.fallbackKeyword(fromPath: game.gamePath) }
-            }
-            focused = true
+        .task(id: gameId) {
+            prepareForCurrentGame()
+        }
+    }
+
+    private func prepareForCurrentGame() {
+        inputError = nil
+        external = store.meta(for: gameId)?.work.isExternal == true
+        if let game = store.game(id: gameId) {
+            text = store.lastKeyword[gameId] ?? store.meta(for: gameId)?.work.rj
+                ?? store.detectRJ(for: game).first ?? DlsiteLookup.searchKeyword(from: game.gameTitle)
+            if text.isEmpty { text = DlsiteLookup.fallbackKeyword(fromPath: game.gamePath) }
+        } else {
+            text = ""
+        }
+        focused = true
+        let shouldAutoSearch = store.consumeManualRJAutoSearch()
+        if shouldAutoSearch && !external && !busy
+            && store.metaPreviews[gameId] == nil
+            && (store.searchHits[gameId]?.isEmpty ?? true)
+            && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lookup()
         }
     }
 
@@ -116,7 +153,7 @@ struct ManualRJSheet: View {
                 Button(L("返回查找")) { store.discardMetaPreview(gameId: gameId) }
                 Spacer()
                 Button(L("确认关联此作品")) {
-                    if store.applyMetaPreview(gameId: gameId) { store.closeManualRJ() }
+                    if store.applyMetaPreview(gameId: gameId) { store.advanceManualRJQueue() }
                 }.buttonStyle(.borderedProminent)
             }
         }

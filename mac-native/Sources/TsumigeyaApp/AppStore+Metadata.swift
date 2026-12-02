@@ -74,10 +74,58 @@ extension AppStore {
     }
     func selectSearchHit(gameId: String, rj: String) { metadata.selectSearchHit(gameId: gameId, rj: rj) }
     func clearSearch(gameId: String) { metadata.clearSearch(gameId: gameId) }
-    func beginManualRJ(gameId: String) { manualRJFor = gameId }
+    func beginManualRJ(gameId: String, autoSearch: Bool = false) {
+        manualRJQueue = []
+        manualRJQueueIndex = 0
+        manualRJAutoSearch = autoSearch
+        manualRJFor = gameId
+    }
+
+    func beginBatchManualRJQueue(gameIds: [String]) {
+        let valid = gameIds.filter { game(id: $0) != nil }
+        guard let first = valid.first else { return }
+        manualRJQueue = valid
+        manualRJQueueIndex = 0
+        manualRJAutoSearch = true
+        manualRJFor = first
+    }
+
+    var manualRJQueueProgress: (current: Int, total: Int)? {
+        guard !manualRJQueue.isEmpty, manualRJQueueIndex < manualRJQueue.count else { return nil }
+        return (manualRJQueueIndex + 1, manualRJQueue.count)
+    }
+
+    func consumeManualRJAutoSearch() -> Bool {
+        let value = manualRJAutoSearch
+        manualRJAutoSearch = false
+        return value
+    }
+
+    func advanceManualRJQueue() {
+        if let current = manualRJFor { metadata.discardMetaPreview(gameId: current) }
+        guard !manualRJQueue.isEmpty else {
+            closeManualRJ()
+            return
+        }
+        var nextIndex = manualRJQueueIndex + 1
+        while nextIndex < manualRJQueue.count && game(id: manualRJQueue[nextIndex]) == nil {
+            nextIndex += 1
+        }
+        if nextIndex < manualRJQueue.count {
+            manualRJQueueIndex = nextIndex
+            manualRJAutoSearch = true
+            manualRJFor = manualRJQueue[nextIndex]
+        } else {
+            closeManualRJ()
+        }
+    }
+
     func closeManualRJ() {
         if let id = manualRJFor { metadata.discardMetaPreview(gameId: id) }
         manualRJFor = nil
+        manualRJQueue = []
+        manualRJQueueIndex = 0
+        manualRJAutoSearch = false
     }
     func cancelLookup(gameId: String) { metadata.cancelLookup(gameId: gameId) }
     func discardMetaPreview(gameId: String) { metadata.discardMetaPreview(gameId: gameId) }

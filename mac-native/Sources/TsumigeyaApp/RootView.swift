@@ -17,10 +17,24 @@ struct RootView: View {
     @State private var dropTargetCategoryID: String?
     private let loadsOnAppear: Bool
 
+    private static let lastSelectionDefaultsKey = "Tsumigeya.lastSelectedGameID"
+    private static let sortOrderDefaultsKey = "Tsumigeya.librarySortOrder"
+    private static let displayModeDefaultsKey = "Tsumigeya.libraryDisplayMode"
+
     init(selection: String? = nil, loadsOnAppear: Bool = true, initialPage: AppPage = .library) {
         _page = State(initialValue: initialPage)
         _selection = State(initialValue: selection)
         self.loadsOnAppear = loadsOnAppear
+        if loadsOnAppear {
+            if let rawSort = UserDefaults.standard.string(forKey: Self.sortOrderDefaultsKey),
+               let savedSort = LibrarySortOrder(rawValue: rawSort) {
+                _sortOrder = State(initialValue: savedSort)
+            }
+            if let rawMode = UserDefaults.standard.string(forKey: Self.displayModeDefaultsKey),
+               let savedMode = LibraryDisplayMode(rawValue: rawMode) {
+                _displayMode = State(initialValue: savedMode)
+            }
+        }
     }
 
     enum AppPage: String, CaseIterable, Identifiable {
@@ -67,9 +81,30 @@ struct RootView: View {
         .task {
             guard loadsOnAppear else { return }
             await store.load()
+            if selection == nil,
+               let savedID = UserDefaults.standard.string(forKey: Self.lastSelectionDefaultsKey),
+               store.game(id: savedID) != nil {
+                selection = savedID
+            }
             store.refreshInstalledEngines()
             store.refreshEngineEntries()
             if !store.runningGames.isEmpty { store.startRunningPoll() }
+        }
+        .onChange(of: selection) { _, newValue in
+            guard loadsOnAppear else { return }
+            if let newValue {
+                UserDefaults.standard.set(newValue, forKey: Self.lastSelectionDefaultsKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.lastSelectionDefaultsKey)
+            }
+        }
+        .onChange(of: sortOrder) { _, newValue in
+            guard loadsOnAppear else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.sortOrderDefaultsKey)
+        }
+        .onChange(of: displayMode) { _, newValue in
+            guard loadsOnAppear else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.displayModeDefaultsKey)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refreshRunningFromAppActivation()
@@ -580,6 +615,11 @@ struct SearchField: View {
                 .onExitCommand {
                     if !text.isEmpty { text = "" }
                     isFocused = false
+                }
+                .onKeyPress(.escape) {
+                    if !text.isEmpty { text = "" }
+                    isFocused = false
+                    return .handled
                 }
 
             if !text.isEmpty {

@@ -445,3 +445,9 @@
 
 "翻译接口没有返回同样条数的译文。" = "The translation endpoint did not return the same number of entries.";
 "辅助目录包含未识别文件：%@。已保留全部文件，请先移走自添文件再恢复。" = "The assist folder contains unrecognised files: %@. Everything was kept; move your own files out before restoring.";
+"%lld 分钟" = "%lld min";
+"%lld 小时" = "%lld hr";
+"%lld 小时 %lld 分钟" = "%lld hr %lld min";
+"不足 1 分钟" = "< 1 min";
+"接口返回了 JSON，但结构与所选协议（Chat / Responses）不匹配。" = "The endpoint returned JSON, but its shape does not match the selected protocol (Chat / Responses).";
+"数据目录或游戏编号为空。" = "Data directory or game ID is empty.";

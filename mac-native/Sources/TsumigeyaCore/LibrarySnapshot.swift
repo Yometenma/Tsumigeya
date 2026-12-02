@@ -23,6 +23,8 @@ public struct LibrarySnapshot: Sendable {
     public var classificationOverrides: [String: JSONValue]
     /// 旁挂的 DLsite 元数据（搜索过滤按作品信息匹配时用）。
     public var searchMetadata: [String: GameDlsiteMeta]
+    /// 游玩统计（`play-stats.json`），随快照一并在后台读取。
+    public var playStats: [String: PlayStatsRecord]
     /// 已有资料的自动分类（`LibraryClassification.reconcile`）失败的原因。
     ///
     /// 只带错误原文，文案由界面层拼（那份 key 在 App 的 `.lproj` 里，Core 拼不出正确译文）。
@@ -35,6 +37,7 @@ public struct LibrarySnapshot: Sendable {
         assignments: CategoryAssignments = [:],
         classificationOverrides: [String: JSONValue] = [:],
         searchMetadata: [String: GameDlsiteMeta] = [:],
+        playStats: [String: PlayStatsRecord] = [:],
         reconcileError: String? = nil
     ) {
         self.games = games
@@ -43,6 +46,7 @@ public struct LibrarySnapshot: Sendable {
         self.assignments = assignments
         self.classificationOverrides = classificationOverrides
         self.searchMetadata = searchMetadata
+        self.playStats = playStats
         self.reconcileError = reconcileError
     }
 }
@@ -87,6 +91,7 @@ public enum LibrarySnapshotLoader {
             assignments: loaded.meta.assignments,
             classificationOverrides: overrides,
             searchMetadata: GameMetaStore.loadAll(dataDir: dataDir),
+            playStats: PlayStatsStore.load(dataDir: dataDir),
             reconcileError: reconcileError)
     }
 
