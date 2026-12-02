@@ -101,7 +101,7 @@ struct LibraryPresentationTests {
     func addGameWizardShowsImportControls() async throws {
         _ = NSApplication.shared
         let store = AppStore()
-        let hosting = NSHostingView(rootView: AddGameWizard().environmentObject(store))
+        let hosting = NSHostingView(rootView: AddGameWizard().environment(store))
         let size = hosting.fittingSize
         #expect(size.width == 600)
         #expect(size.height == 560)
@@ -150,7 +150,7 @@ struct LibraryPresentationTests {
         default: throw CocoaError(.coderInvalidValue)
         }
         _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: view.environmentObject(store).background(Color(nsColor: .windowBackgroundColor)))
+        let hosting = NSHostingView(rootView: view.environment(store).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1180, height: 760),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

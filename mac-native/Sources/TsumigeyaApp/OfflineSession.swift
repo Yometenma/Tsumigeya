@@ -4,6 +4,7 @@
 // 没有可注入的 JS／Ruby 层，改文件是唯一手段。其余引擎走游戏内注入面板，
 // 不走这里。
 import Foundation
+import Observation
 import TsumigeyaCore
 
 /// 一个可离线改写的目标。
@@ -41,19 +42,20 @@ enum OfflineTarget: Equatable {
 }
 
 @MainActor
-final class OfflineSession: ObservableObject {
+@Observable
+final class OfflineSession {
     let game: GameRecord
     private weak var store: AppStore?
     private let dataDirectory: String
     /// 会话被撤销（读档、删游戏、游戏编号复用）后置 false，之后任何写回都不再落盘。
     private var valid = true
 
-    @Published private(set) var target: OfflineTarget?
-    @Published private(set) var scriptEntries: [OfflineScriptEntry] = []
-    @Published private(set) var databaseTexts: [RPG2000Text] = []
-    @Published var busy = false
-    @Published var message = ""
-    @Published var error: String?
+    private(set) var target: OfflineTarget?
+    private(set) var scriptEntries: [OfflineScriptEntry] = []
+    private(set) var databaseTexts: [RPG2000Text] = []
+    var busy = false
+    var message = ""
+    var error: String?
 
     init(game: GameRecord, store: AppStore) {
         self.game = game; self.store = store

@@ -108,7 +108,7 @@ extension AppStore {
                 arch: Arch.current().rawValue,
                 acceptRosettaLicense: acceptRosettaLicense,
                 onProgress: { [weak self] event in
-                    // ⚠️ 进度回调在**后台线程** → 必须切回 MainActor 才能改 @Published
+                    // ⚠️ 进度回调在**后台线程** → 必须切回 MainActor 才能改已发布状态
                     Task { @MainActor in
                         guard let self, self.installTokens[folder] == token,
                               self.installTasks[folder]?.isCancelled == false else { return }

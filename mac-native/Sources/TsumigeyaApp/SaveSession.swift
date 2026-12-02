@@ -1,17 +1,18 @@
 import Foundation
-import Combine
+import Observation
 import TsumigeyaCore
 
 /// 存档界面只负责交互；会话统一维护列表、结果及操作前的安全检查。
 @MainActor
-final class SaveSession: ObservableObject {
+@Observable
+final class SaveSession {
     let id = UUID()
-    @Published private(set) var game: GameRecord
+    private(set) var game: GameRecord
     private weak var store: AppStore?
     private var valid = true
-    @Published private(set) var listing: SaveListing?
-    @Published private(set) var isWorking = false
-    @Published private(set) var message: (text: String, isError: Bool)?
+    private(set) var listing: SaveListing?
+    private(set) var isWorking = false
+    private(set) var message: (text: String, isError: Bool)?
 
     init(game: GameRecord, store: AppStore) {
         self.game = game

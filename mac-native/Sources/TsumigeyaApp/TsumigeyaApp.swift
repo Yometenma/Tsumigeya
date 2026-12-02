@@ -19,10 +19,12 @@ import TsumigeyaCore
 struct TsumigeyaApp: App {
     /// 全局 store（一次创建，整个 app 生命周期共用）。
     ///
-    /// ⚠️ 用 `@StateObject` 而不是每次 `init` 新建：
+    /// ⚠️ 用 `@State` 而不是每次 `init` 新建：
     ///    store 里持有游戏列表、正在运行的进程、设置等**有状态**的东西，
     ///    重复创建会让「窗口关了再开」时数据回到初始状态（用户会以为数据丢了）。
-    @StateObject private var store = AppStore()
+    ///    `AppStore` 是 `@Observable`，`@State` 才是它的正确持有方式（`@StateObject` 只服务
+    ///    `ObservableObject`）。
+    @State private var store = AppStore()
 
     init() {
         // ⚠️ **UI 快照模式**：在无用户会话的 SSH 环境里验 UI 的唯一办法。
@@ -94,7 +96,7 @@ struct TsumigeyaApp: App {
         //    应用身份由 Dock / 菜单栏 / 关于面板表达（mac 惯例）。
         WindowGroup(L("游戏库")) {
             RootView()
-                .environmentObject(store)
+                .environment(store)
                 // 界面语言：`Text("…")` 按这个 locale 去 App 的 .lproj 取表。
                 .environment(\.locale, store.interfaceLocale)
                 // 切换语言后整棵视图重建一次：没订阅 store 的子视图否则会停在旧文案上。

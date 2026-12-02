@@ -4,7 +4,7 @@ import TsumigeyaCore
 struct LaunchDiagnosticsView: View {
     let game: GameRecord
     var onManageEngines: (() -> Void)?
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var diagnosis: LaunchDiagnosis?
     @State private var checkedAt = Date()

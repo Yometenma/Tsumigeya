@@ -20,7 +20,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct SettingsPage: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var selectedGroup: SettingsGroups.GroupId
 
     init(initialGroup: SettingsGroups.GroupId = .appearance) {
@@ -96,7 +96,7 @@ struct GroupLabel: View {
 
 struct SettingRow: View {
     let key: SettingsGroups.Key
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -261,7 +261,7 @@ struct SettingRow: View {
 }
 
 struct InfoRows: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

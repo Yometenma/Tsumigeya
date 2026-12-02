@@ -13,7 +13,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct CreateCategorySheet: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var name = ""
     @State private var errorMessage: String?
     @FocusState private var focused: Bool

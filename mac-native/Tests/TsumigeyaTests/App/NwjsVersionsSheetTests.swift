@@ -37,7 +37,7 @@ struct NwjsVersionsSheetTests {
         _ = NSApplication.shared
         let size = CGSize(width: 520, height: 420)
         let hosting = NSHostingView(rootView: NwjsVersionsSheet()
-            .environmentObject(store)
+            .environment(store)
             .environment(\.colorScheme, .dark)
             .frame(width: size.width, height: size.height)
             .background(Color(nsColor: .windowBackgroundColor)))

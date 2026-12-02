@@ -178,7 +178,7 @@ enum UISnapshot {
                 for (tab, name) in [(GameDetailView.DetailTab.saves, "09-detail-saves"),
                                     (.runtime, "10-detail-runtime")] {
                     failures += captureWindow(
-                        GameDetailView(game: game, initialTab: tab).environmentObject(store),
+                        GameDetailView(game: game, initialTab: tab).environment(store),
                         size: CGSize(width: 600, height: 620), name: name,
                         dir: directory, appearance: appearance)
                 }
@@ -199,7 +199,7 @@ enum UISnapshot {
             saveStore.ownsInterfaceLanguage = false
             await saveStore.load(dataDirectory: saveData.path)
             failures += captureWindow(
-                SaveSection(game: unknownSaveGame).environmentObject(saveStore)
+                SaveSection(game: unknownSaveGame).environment(saveStore)
                     .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color(nsColor: .windowBackgroundColor)),
                 size: CGSize(width: 600, height: 470), name: "22-save-unknown",
@@ -210,7 +210,7 @@ enum UISnapshot {
                 throw CocoaError(.fileWriteUnknown)
             }
             failures += captureWindow(
-                SaveSection(game: manualSaveGame).environmentObject(saveStore)
+                SaveSection(game: manualSaveGame).environment(saveStore)
                     .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color(nsColor: .windowBackgroundColor)),
                 size: CGSize(width: 600, height: 520), name: "23-save-manual-directory",
@@ -221,18 +221,18 @@ enum UISnapshot {
                     + "追加章节与多语言游戏名称的显示检查"
                 failures += captureWindow(
                     GameDetailView(game: game, onEdit: {}, onManageEngines: {}, initialTab: .runtime)
-                        .environmentObject(store),
+                        .environment(store),
                     size: CGSize(width: 480, height: 500), name: "14-detail-long-title",
                     dir: directory, appearance: appearance)
             }
             failures += captureWindow(
                 RootView(selection: previewStore.games.first?.id, loadsOnAppear: false)
-                    .environmentObject(previewStore),
+                    .environment(previewStore),
                 size: CGSize(width: 900, height: 600), name: "11-library-minimum",
                 dir: directory, appearance: appearance)
             failures += captureWindow(
                 RootView(selection: previewStore.games.first?.id, loadsOnAppear: false)
-                    .environmentObject(previewStore),
+                    .environment(previewStore),
                 size: CGSize(width: 1100, height: 760), name: "12-library-light",
                 dir: directory, appearance: NSAppearance(named: .aqua))
             let intakeCandidates = [
@@ -240,24 +240,24 @@ enum UISnapshot {
                 LibraryIntake.Candidate(folder: "/示例游戏/另一部游戏", title: "另一部游戏", engine: "wine", entryPath: "/示例游戏/另一部游戏/启动.exe")
             ]
             failures += captureWindow(
-                BatchImportView(previewCandidates: intakeCandidates).environmentObject(previewStore),
+                BatchImportView(previewCandidates: intakeCandidates).environment(previewStore),
                 size: CGSize(width: 780, height: 590), name: "19-batch-import",
                 dir: directory, appearance: appearance)
             if let game = previewStore.games.first {
                 failures += captureWindow(
-                    RelocateGameView(game: game).environmentObject(previewStore),
+                    RelocateGameView(game: game).environment(previewStore),
                     size: CGSize(width: 600, height: 410), name: "20-relocate-game",
                     dir: directory, appearance: appearance)
             }
             if let game = previewStore.games.first {
                 failures += captureWindow(
-                    LaunchDiagnosticsView(game: game).environmentObject(previewStore),
+                    LaunchDiagnosticsView(game: game).environment(previewStore),
                     size: CGSize(width: 720, height: 590), name: "22-launch-diagnostics",
                     dir: directory, appearance: appearance)
             }
             for group in SettingsGroups.groups where group.id != .appearance {
                 failures += captureWindow(
-                    SettingsPage(initialGroup: group.id).environmentObject(store),
+                    SettingsPage(initialGroup: group.id).environment(store),
                     size: CGSize(width: 900, height: 650), name: "13-settings-" + group.id.rawValue,
                     dir: directory, appearance: appearance)
             }
@@ -399,7 +399,7 @@ struct RootViewRepresentable: View {
 
     var body: some View {
         RootView(selection: selectFirst ? store.games.first?.id : nil, loadsOnAppear: false)
-            .environmentObject(store)
+            .environment(store)
             .frame(width: 1280, height: 800)
     }
 }
@@ -410,7 +410,7 @@ struct EnginesPageRepresentable: View {
 
     var body: some View {
         RootView(loadsOnAppear: false, initialPage: .engines)
-            .environmentObject(store)
+            .environment(store)
             .frame(width: 1000, height: 800)
     }
 }
@@ -421,7 +421,7 @@ struct SettingsPageRepresentable: View {
 
     var body: some View {
         RootView(loadsOnAppear: false, initialPage: .settings)
-            .environmentObject(store)
+            .environment(store)
             .frame(width: 900, height: 900)
     }
 }
@@ -433,7 +433,7 @@ struct GameEditRepresentable: View {
 
     var body: some View {
         GameEditView(game: game)
-            .environmentObject(store)
+            .environment(store)
             .frame(width: 1000, height: 900)
     }
 }
@@ -444,7 +444,7 @@ struct GameDetailRepresentable: View {
 
     var body: some View {
         GameDetailView(game: game)
-            .environmentObject(store)
+            .environment(store)
             .frame(width: 900, height: 760)
     }
 }

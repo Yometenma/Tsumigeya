@@ -24,7 +24,7 @@ struct GameEditView: View {
     let game: GameRecord
     /// 完成或确认放弃草稿时关闭编辑表单。
     var onDone: () -> Void = {}
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     // ===== 展开状态（哪些区块是打开的）=====
     //

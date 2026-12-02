@@ -37,7 +37,7 @@ enum MetadataCredential {
 }
 
 struct MetadataCredentialView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     var search = false
     @State private var key = ""
     @State private var message = ""
@@ -66,7 +66,7 @@ struct MetadataCredentialView: View {
 
 
 struct MetadataLANPermissionView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     let search: Bool
     @State private var confirming = false
     @State private var requestedEndpoint = ""
@@ -95,7 +95,7 @@ struct MetadataLANPermissionView: View {
 
 
 struct MetadataSearchParametersEditor: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var draft = "{}"
     @State private var error = ""
     var body: some View {
@@ -114,7 +114,7 @@ struct MetadataSearchParametersEditor: View {
 
 
 struct MetadataSettingsForm: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     private let languages: [SettingsGroups.Key] = [.metadataPreferredLanguage, .metadataFallbackLanguage]
     private let model: [SettingsGroups.Key] = [.metadataEndpoint, .metadataLANEndpoint, .metadataModel, .metadataMode]
     private let options: [SettingsGroups.Key] = [.metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking]

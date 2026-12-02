@@ -101,7 +101,7 @@ struct GameDetailFolderHintTests {
         //    断言词用 `L()` 现场取，和界面渲染走同一套取表逻辑。
         let expected = String(L("游戏目录不存在，请从更多菜单重新定位。").prefix(6))
         let text = try await waitForText(
-            GameDetailView(game: prepared.game, initialTab: .runtime).environmentObject(prepared.store),
+            GameDetailView(game: prepared.game, initialTab: .runtime).environment(prepared.store),
             matching: expected)
         #expect(text.contains(expected), "未显示重新定位提示：\(text)")
     }
@@ -124,7 +124,7 @@ struct GameDetailFolderHintTests {
 
         let missing = String(L("游戏目录不存在，请从更多菜单重新定位。").prefix(6))
         let text = try await waitForText(
-            GameDetailView(game: prepared.game, initialTab: .runtime).environmentObject(prepared.store),
+            GameDetailView(game: prepared.game, initialTab: .runtime).environment(prepared.store),
             matching: "苍蓝星")
         #expect(text.contains("苍蓝星"), "未列出同作品的其它语言版本：\(text)")
         #expect(!text.contains(missing), "目录存在却报了缺失：\(text)")

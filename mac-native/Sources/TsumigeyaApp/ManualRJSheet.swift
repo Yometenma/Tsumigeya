@@ -2,7 +2,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct ManualRJSheet: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     let gameId: String
     @State private var text = ""
     @State private var external = false

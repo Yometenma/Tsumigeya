@@ -2,11 +2,12 @@
 // 写入仍经状态层进入 Core，不能让 View 自行修改文件后再手动拼接刷新。
 import Foundation
 import SwiftUI
-import Combine
+import Observation
 import TsumigeyaCore
 
 @MainActor
-final class AppStore: ObservableObject {
+@Observable
+final class AppStore {
     var assistanceSessions: [String: AssistanceSession] = [:]
     /// 只能改文件的引擎（NScripter、RPG Maker 2000/2003）用它，与注入会话分开。
     var offlineSessions: [String: OfflineSession] = [:]
@@ -20,7 +21,6 @@ final class AppStore: ObservableObject {
     let library = GameLibraryState()
     let metadata: LibraryMetadataStore
     let batchMetadata: BatchMetadataCoordinator
-    private var featureSubscriptions = Set<AnyCancellable>()
     private var saveSessions: [String: SaveSession] = [:]
 
     init(dlsiteService: DLsiteService? = nil) {
@@ -46,17 +46,10 @@ final class AppStore: ObservableObject {
         metadata.currentGame = { [weak self] id in self?.game(id: id) }
         metadata.readMeta = { [weak self] id in self?.library.metadata(for: id) }
         metadata.didSave = { [weak self] id, meta, raw in self?.library.metadataDidSave(gameId: id, meta: meta, raw: raw) }
-        library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &featureSubscriptions)
-        // ObservableObject 不会自动转发子对象变化，界面仍需收到更新。
-        metadata.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &featureSubscriptions)
-        batchMetadata.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &featureSubscriptions)
     }
 
-    @Published var manualRJFor: String?
-    @Published var isBatchMetaPresented = false
+    var manualRJFor: String?
+    var isBatchMetaPresented = false
 
     func reportMetadataSaveFailure(_ message: String?) { lastAddGameError = message }
 
@@ -77,12 +70,12 @@ final class AppStore: ObservableObject {
     // MARK: - 已发布状态
 
     var games: [GameRecord] { library.games }
-    @Published private(set) var dataDir: String = ""
-    @Published private(set) var isLoading = true
+    private(set) var dataDir: String = ""
+    private(set) var isLoading = true
     /// 加载失败的原因（有值 = 界面该显示错误，而不是空白）。
     var loadError: String? { library.loadError }
     /// 数据目录降级警告（有值 = 该提示用户 —— 静默降级是错的）。
-    @Published private(set) var dataDirWarning: DataDirResolution.DataDirWarning?
+    private(set) var dataDirWarning: DataDirResolution.DataDirWarning?
 
     var searchText: String {
         get { library.searchText }
@@ -92,18 +85,18 @@ final class AppStore: ObservableObject {
     /// 正在运行的游戏（id → pid）。
     ///
     /// ⚠️ **只在内存**（D50）：落盘会产生「显示在跑其实早没了」。
-    @Published private(set) var runningGames: [String: Int32] = [:]
+    private(set) var runningGames: [String: Int32] = [:]
 
     /// 上次启动失败的原因（id → 中文说明）。
     ///
     /// ⚠️ 失败必须**明确显示**（D36 的精神：返回结构化结果，不抛错）。
     ///    静默失败会让用户以为「点了没反应」。
-    @Published private(set) var lastLaunchFailure: [String: String] = [:]
+    private(set) var lastLaunchFailure: [String: String] = [:]
 
     /// 「要不要换个 NW.js 版本试试」的建议（id → 建议）。
     ///
     /// ⚠️ 只是**建议**，不自动重启：判据、为什么不自动降级，见 `NwjsVersionAdvisor`。
-    @Published private(set) var nwjsSwitchSuggestions: [String: NwjsVersionAdvisor.Suggestion] = [:]
+    private(set) var nwjsSwitchSuggestions: [String: NwjsVersionAdvisor.Suggestion] = [:]
 
     /// 最近一次启动尝试（id → 启动时用的版本与时刻），用来判「刚起来就没了」。
     ///
@@ -114,9 +107,9 @@ final class AppStore: ObservableObject {
     var categories: CategoryDefs { library.categories }
     var assignments: CategoryAssignments { library.assignments }
 
-    @Published var operationError: String?
-    @Published var engineErrors: [String: String] = [:]
-    @Published var stoppingGames: Set<String> = []
+    var operationError: String?
+    var engineErrors: [String: String] = [:]
+    var stoppingGames: Set<String> = []
     var installTokens: [String: UUID] = [:]
 
     // MARK: - 派生
@@ -412,11 +405,11 @@ final class AppStore: ObservableObject {
     // MARK: - 添加游戏（P5）
 
     /// 添加游戏向导是否打开。
-    @Published var isAddingGame = false
+    var isAddingGame = false
     /// 上次添加失败的原因（向导里显示）。
-    @Published private(set) var lastAddGameError: String?
+    private(set) var lastAddGameError: String?
     /// 引擎安装状态（folder → 已装）。懒加载 + 缓存。
-    @Published var installedEngines: Set<String> = []
+    var installedEngines: Set<String> = []
 
     /// 打开 / 关闭添加向导。
     func openAddGame() {
@@ -490,10 +483,10 @@ final class AppStore: ObservableObject {
     // MARK: - 引擎管理（P5 引擎页）
 
     /// 引擎状态表（引擎页读它）。
-    @Published var engineEntries: [EngineStatus.Entry] = []
+    var engineEntries: [EngineStatus.Entry] = []
 
     /// 安装进度（folder → 进度）。没有键 = 没在装。
-    @Published var engineProgress: [String: EngineProgress] = [:]
+    var engineProgress: [String: EngineProgress] = [:]
 
     /// 一次安装的进度状态。
     ///
@@ -517,7 +510,7 @@ final class AppStore: ObservableObject {
     ///
     /// ⚠️ **必须是原始字典而不是强类型 struct**（D10 的取向）：
     ///    强类型 struct 会**静默丢掉**它不认识的键（用户从旧版带来的设置会消失）。
-    @Published private(set) var settings: [String: JSONValue] = [:]
+    private(set) var settings: [String: JSONValue] = [:]
 
     /// 设置文件路径。
     private var settingsURL: URL {
@@ -536,7 +529,7 @@ final class AppStore: ObservableObject {
     }
 
     /// 当前界面语言（`system` 表示跟随系统）。
-    @Published private(set) var interfaceLanguage: InterfaceLanguage = .system
+    private(set) var interfaceLanguage: InterfaceLanguage = .system
 
     /// 这个 store 是否接管**全局**界面语言。
     ///
@@ -674,7 +667,7 @@ final class AppStore: ObservableObject {
     // MARK: - 编辑游戏（P5 编辑页）
 
     /// manifest 缓存（引擎 folder → manifest）。
-    @Published private var manifestCache: [String: Manifest] = [:]
+    private var manifestCache: [String: Manifest] = [:]
 
     /// 读某个引擎的 manifest（带缓存）。
     ///
@@ -733,7 +726,7 @@ final class AppStore: ObservableObject {
     /// ⚠️ **删除必须二次确认**（除非用户在设置里关掉了 `deletionConfirmation`）。
     ///    删游戏清的是四处旁挂数据，误点的代价是「游玩历史和分类归属全丢」，
     ///    而用户当时不会想到是自己点错。
-    @Published var pendingDelete: GameRecord?
+    var pendingDelete: GameRecord?
 
     /// 请求删除（先弹确认）。
     func confirmDelete(game: GameRecord) {
@@ -772,7 +765,7 @@ final class AppStore: ObservableObject {
     /// ⚠️ 用「请求」而不是直接设 state：`GamePane` 的 `isEditing` 是它自己的
     ///    `@State`，store 拿不到。所以 store 记一个「要编辑这个 id」，
     ///    View 那边读它并清掉。
-    @Published private(set) var editRequest: String?
+    private(set) var editRequest: String?
 
     func requestEdit(gameId: String) {
         editRequest = gameId
@@ -786,7 +779,7 @@ final class AppStore: ObservableObject {
 
     // MARK: - 批量入库与路径重新定位
 
-    @Published var isBatchAdding = false
+    var isBatchAdding = false
 
     func scanGames(folder: String) async throws -> LibraryIntake.Scan {
         let worker = Task.detached(priority: .userInitiated) {
@@ -852,10 +845,10 @@ final class AppStore: ObservableObject {
     }
 
     /// 是否在新建分类。
-    @Published var isCreatingCategory = false
+    var isCreatingCategory = false
 
     /// 待删除的分类（`nil` = 没有）。
-    @Published var pendingDeleteCategory: (id: String, name: String)?
+    var pendingDeleteCategory: (id: String, name: String)?
 
     func beginCreateCategory() {
         isCreatingCategory = true

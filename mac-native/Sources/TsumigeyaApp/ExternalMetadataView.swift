@@ -2,7 +2,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct ExternalMetadataView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     let gameId: String
     @State private var input = ""
     @State private var consent = false

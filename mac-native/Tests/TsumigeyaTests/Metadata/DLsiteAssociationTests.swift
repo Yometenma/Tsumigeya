@@ -244,7 +244,7 @@ struct DLsiteScrapingPresentationTests {
         } else { view = AnyView(ManualRJSheet(gameId: "1")) }
         _ = NSApplication.shared
         let size = state == "详情" ? NSSize(width: 980, height: 1000) : NSSize(width: 700, height: 640)
-        let hosting = NSHostingView(rootView: view.environmentObject(fixture.store)
+        let hosting = NSHostingView(rootView: view.environment(fixture.store)
             .environment(\.colorScheme, .dark).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: size),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)

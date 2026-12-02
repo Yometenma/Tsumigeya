@@ -4,7 +4,7 @@ import AppKit
 import TsumigeyaCore
 
 struct RootView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var selection: String?
     @State private var editingGameID: String?
     @State private var page: AppPage = .library
@@ -95,7 +95,8 @@ struct RootView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
+        @Bindable var store = store
+        return HStack(spacing: 12) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     sidebarVisible.toggle()
@@ -430,7 +431,7 @@ struct SearchField: View {
 // MARK: - 无匹配结果
 
 struct LibraryNoResultsView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
         VStack(spacing: 14) {
@@ -470,10 +471,11 @@ struct GameSheetTarget: Identifiable {
 
 /// 弹窗与导航拆开，避免根视图的泛型链过长、拖慢 Swift 的类型检查。
 private struct AppPresentations: ViewModifier {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @Binding var editingGameID: String?
 
     func body(content: Content) -> some View {
+        @Bindable var store = store
         content
         // 编辑目标独立于列表筛选；保存标题后即使不再匹配搜索，也不能关闭尚未保存完的表单。
         .sheet(item: Binding(
@@ -482,27 +484,27 @@ private struct AppPresentations: ViewModifier {
         )) { target in
             if let game = store.game(id: target.id) {
                 GameEditView(game: game, onDone: { editingGameID = nil })
-                    .environmentObject(store)
+                    .environment(store)
                     .frame(minWidth: 720, idealWidth: 800, minHeight: 600, idealHeight: 720)
             }
         }
         .sheet(isPresented: $store.isAddingGame) {
             AddGameWizard()
-                .environmentObject(store)
+                .environment(store)
         }
         .sheet(isPresented: $store.isBatchAdding) {
-            BatchImportView().environmentObject(store)
+            BatchImportView().environment(store)
         }
         .sheet(isPresented: Binding(
             get: { store.isBatchMetaPresented },
             set: { if !$0 { store.closeBatchMeta() } }
         )) {
-            BatchMetadataView().environmentObject(store)
+            BatchMetadataView().environment(store)
         }
         // 新建分类（输入名字的小弹窗）
         .sheet(isPresented: $store.isCreatingCategory) {
             CreateCategorySheet()
-                .environmentObject(store)
+                .environment(store)
         }
         // 查找弹窗独立于当前筛选；关闭时取消任务，防止晚到结果被误确认。
         .sheet(item: Binding(
@@ -510,7 +512,7 @@ private struct AppPresentations: ViewModifier {
             set: { if $0 == nil { store.closeManualRJ() } }
         )) { target in
             ManualRJSheet(gameId: target.id)
-                .environmentObject(store)
+                .environment(store)
         }
         .alert(L("操作未完成"), isPresented: Binding(
             get: { store.operationError != nil },

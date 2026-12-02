@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 import AppKit
 import Vision
-import Combine
 import Testing
 @testable import TsumigeyaCore
 @testable import TsumigeyaApp
@@ -335,14 +334,14 @@ struct GameLibraryManagementTests {
         await store.load(dataDirectory: root.path)
         let id = try #require(store.categories.first { $0.value.sourceWorkType == "RPG" }?.key)
         #expect(Set(store.assignments["1"] ?? []) == ["manual", id])
-        var notifications = 0
-        let subscription = store.objectWillChange.sink { notifications += 1 }
-        defer { subscription.cancel() }
+        // 侧边栏读分组、库页读筛选结果；两者都必须跟着子状态变化重新求值。
+        let spy = ObservationSpy()
+        spy.watch { _ = store.filteredGameIDs }
         store.searchText = "本地"
-        #expect(notifications > 0)
-        notifications = 0
+        #expect(spy.count > 0)
+        spy.watch { _ = store.groups }
         store.setCategoryMembership(gameId: "1", categoryId: id, member: false)
-        #expect(notifications > 0)
+        #expect(spy.count > 0)
         #expect(store.library.manualClassificationGameIDs.contains("1"))
         await store.load(dataDirectory: root.path)
         #expect(store.assignments["1"] == ["manual"])
@@ -370,7 +369,7 @@ struct GameLibraryManagementTests {
             Text("游戏分类").font(.title2)
             GameClassificationEditor(gameID: "1")
             Spacer()
-        }.padding(24).environmentObject(store).environment(\.colorScheme, .dark)
+        }.padding(24).environment(store).environment(\.colorScheme, .dark)
             .frame(width: 640, height: 480).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 640, height: 480),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)

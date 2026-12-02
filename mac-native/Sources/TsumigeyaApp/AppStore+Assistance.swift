@@ -1,25 +1,27 @@
 import AppKit
 import Security
 import SwiftUI
+import Observation
 import TsumigeyaCore
 
 @MainActor
-final class AssistanceSession: ObservableObject {
+@Observable
+final class AssistanceSession {
     let game: GameRecord
     let dataDirectory: String
     weak var store: AppStore?
-    @Published var project: RPGMakerProject?
-    @Published var catalog: TranslationCatalog?
-    @Published var options = AssistanceOptions()
-    @Published var service = TranslationServiceSettings()
-    @Published var key = ""
-    @Published var installed = false
-    @Published var busy = false
-    @Published var message = ""
-    @Published var error: String?
-    @Published var liveState: AssistanceSnapshot?
-    @Published var liveMessage = L("请应用辅助后通过启动器进入游戏。")
-    @Published var pendingCommand: String?
+    var project: RPGMakerProject?
+    var catalog: TranslationCatalog?
+    var options = AssistanceOptions()
+    var service = TranslationServiceSettings()
+    var key = ""
+    var installed = false
+    var busy = false
+    var message = ""
+    var error: String?
+    var liveState: AssistanceSnapshot?
+    var liveMessage = L("请应用辅助后通过启动器进入游戏。")
+    var pendingCommand: String?
     private var sentAt: Date?
 
     private var task: Task<Void, Never>?

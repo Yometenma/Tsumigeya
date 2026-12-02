@@ -20,7 +20,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct EnginesPage: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
         // ⚠️ **不再依赖 navigationTitle**（v2 布局里没有 NavigationStack/SplitView 容器了，
@@ -62,7 +62,7 @@ struct EnginesPage: View {
 
 struct EngineRow: View {
     let entry: EngineStatus.Entry
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var confirmsUninstall = false
     @State private var showsNwjsVersions = false
 
@@ -124,7 +124,7 @@ struct EngineRow: View {
         }
         .sheet(isPresented: $showsNwjsVersions) {
             NwjsVersionsSheet()
-                .environmentObject(store)
+                .environment(store)
         }
     }
 

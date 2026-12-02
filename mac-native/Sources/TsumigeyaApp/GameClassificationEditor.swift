@@ -4,7 +4,7 @@ import TsumigeyaCore
 /// 分类立即保存，不加入编辑表单的暂存草稿。
 struct GameClassificationEditor: View {
     let gameID: String
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @State private var confirmsRestore = false
 
     var body: some View {

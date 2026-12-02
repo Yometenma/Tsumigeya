@@ -1,12 +1,13 @@
 import Foundation
-import Combine
+import Observation
 import TsumigeyaCore
 
 /// 目录和说明文件可能位于慢盘；详情绘制只读取结果，不执行文件扫描。
 @MainActor
-final class GameDetailLookup: ObservableObject {
+@Observable
+final class GameDetailLookup {
     typealias Resolver = @Sendable (GameRecord) -> DlsiteLookup.Step
-    @Published private(set) var step: DlsiteLookup.Step?
+    private(set) var step: DlsiteLookup.Step?
     private var resolvedGame: GameRecord?
     private var requestID: UUID?
     private let resolver: Resolver

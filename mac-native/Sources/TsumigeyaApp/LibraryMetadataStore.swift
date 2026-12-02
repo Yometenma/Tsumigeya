@@ -1,10 +1,11 @@
 import Foundation
-import Combine
+import Observation
 import TsumigeyaCore
 
 /// 资料、请求及失效检查由同一对象管理，弹窗状态仍属于 AppStore。
 @MainActor
-final class LibraryMetadataStore: ObservableObject {
+@Observable
+final class LibraryMetadataStore {
     private(set) var dataDir = ""
     var languagePreference: () -> MetadataLanguagePreference? = { nil }
     var externalPage: @Sendable (URL) async throws -> MetadataPage = { url in
@@ -14,7 +15,7 @@ final class LibraryMetadataStore: ObservableObject {
     var aiService: () throws -> MetadataAIService = { throw MetadataFailure(L("请先配置作品信息接口。")) }
     var searchProvider: () -> MetadataSearchSettings.Provider = { .native }
     var searchService: () throws -> MetadataSearchService = { throw MetadataFailure(L("请先配置独立搜索接口。")) }
-    @Published private(set) var externalCandidates: [String: [MetadataCandidate]] = [:]
+    private(set) var externalCandidates: [String: [MetadataCandidate]] = [:]
     private var previewGames: [String: GameRecord] = [:]
     var currentGame: (String) -> GameRecord? = { _ in nil }
     var readMeta: (String) -> GameDlsiteMeta? = { _ in nil }
@@ -67,10 +68,10 @@ final class LibraryMetadataStore: ObservableObject {
     func waitForSearch(gameId: String) async { await searchTasks[gameId]?.value }
 
     /// 正在抓取元数据的游戏（防重复点击）。
-    @Published private(set) var fetchingMeta: Set<String> = []
+    private(set) var fetchingMeta: Set<String> = []
 
     /// 抓取失败的原因（gameId → 说明）。
-    @Published private(set) var metaError: [String: String] = [:]
+    private(set) var metaError: [String: String] = [:]
 
     /// DLsite 服务（懒加载，首次用到才建）。
     private var dlsiteService: DLsiteService?
@@ -187,17 +188,17 @@ final class LibraryMetadataStore: ObservableObject {
     // MARK: - DLsite 搜索
 
     /// 搜索进行中（gameId → 是否在搜）。
-    @Published private(set) var searchingGameIDs: Set<String> = []
-    @Published private(set) var metaPreviews: [String: DlsiteWork] = [:]
-    @Published private(set) var metaNotice: [String: String] = [:]
+    private(set) var searchingGameIDs: Set<String> = []
+    private(set) var metaPreviews: [String: DlsiteWork] = [:]
+    private(set) var metaNotice: [String: String] = [:]
     /// 搜索结果（gameId → 候选列表）。
-    @Published private(set) var searchHits: [String: [DLsiteSearch.Hit]] = [:]
+    private(set) var searchHits: [String: [DLsiteSearch.Hit]] = [:]
     /// 搜索错误（gameId → 说明）。
-    @Published private(set) var searchWarnings: [String: [String]] = [:]
-    @Published private(set) var searchKeywordsTried: [String: [String]] = [:]
-    @Published private(set) var searchError: [String: String] = [:]
+    private(set) var searchWarnings: [String: [String]] = [:]
+    private(set) var searchKeywordsTried: [String: [String]] = [:]
+    private(set) var searchError: [String: String] = [:]
     /// 上次搜索用的关键词（用于界面显示「搜了什么」）。
-    @Published private(set) var lastKeyword: [String: String] = [:]
+    private(set) var lastKeyword: [String: String] = [:]
 
     /// 按名字搜索（用户要求：「不能（找到 RJ）就按名字来」）。
     ///

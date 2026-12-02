@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import TsumigeyaCore
 
 /// 游戏库记录、分类和筛选的唯一状态所有者；不持有运行时或资料请求任务。
@@ -9,24 +9,25 @@ import TsumigeyaCore
 ///    一个是线性扫描的 `first { }`；库大了之后每次绘制都在重算同一份结果。
 ///    所以这里维护**索引与派生缓存**：源头变了才失效，读的时候才重建。
 @MainActor
-final class GameLibraryState: ObservableObject {
-    @Published private(set) var games: [GameRecord] = [] {
+@Observable
+final class GameLibraryState {
+    private(set) var games: [GameRecord] = [] {
         didSet { rebuildGamesIndex() }
     }
-    @Published private(set) var categories: CategoryDefs = [:] {
+    private(set) var categories: CategoryDefs = [:] {
         didSet { invalidateDerived() }
     }
-    @Published private(set) var assignments: CategoryAssignments = [:] {
+    private(set) var assignments: CategoryAssignments = [:] {
         didSet { invalidateDerived() }
     }
-    @Published private(set) var loadError: String?
-    @Published var searchText = "" {
+    private(set) var loadError: String?
+    var searchText = "" {
         didSet { invalidateDerived() }
     }
-    @Published var activeCategory: String? {
+    var activeCategory: String? {
         didSet { invalidateDerived() }
     }
-    @Published private var classificationOverrides: [String: JSONValue] = [:]
+    private var classificationOverrides: [String: JSONValue] = [:]
     var manualClassificationGameIDs: Set<String> {
         Set(classificationOverrides.compactMap { id, value in
             let state = value.objectValue ?? [:]
@@ -34,7 +35,7 @@ final class GameLibraryState: ObservableObject {
         })
     }
     private var dataDir = ""
-    @Published private var searchMetadata: [String: GameDlsiteMeta] = [:] {
+    private var searchMetadata: [String: GameDlsiteMeta] = [:] {
         didSet { invalidateDerived() }
     }
     var metadataByGameID: [String: GameDlsiteMeta] { searchMetadata }

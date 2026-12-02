@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import Combine
 import Testing
 @testable import TsumigeyaApp
 @testable import TsumigeyaCore
@@ -259,15 +258,15 @@ struct FeatureBoundaryTests {
         let f = try BoundaryFixture()
         defer { f.cleanup() }
         await f.load()
-        var changes = 0
-        let subscription = f.store.objectWillChange.sink { _ in changes += 1 }
-        defer { subscription.cancel() }
+        // 界面读的是「资料表」和「队列条目」这两个派生值；它们必须跟着子状态变化重新求值。
+        let spy = ObservationSpy()
+        spy.watch { _ = f.store.gameMeta }
         #expect(f.store.metadata.updateMeta(gameId: "1", meta: GameDlsiteMeta(work: DlsiteWork(rj: "RJ123456", title: "资料标题", fetchedAt: "test"))))
-        #expect(changes > 0)
+        #expect(spy.count > 0)
         #expect(f.store.gameMeta["1"]?.work.title == "资料标题")
-        changes = 0
+        spy.watch { _ = f.store.batchMetaItems }
         f.store.batchMetadata.prepareBatchMeta(games: [f.game], refreshAssociated: true)
-        #expect(changes > 0)
+        #expect(spy.count > 0)
         #expect(f.store.batchMetaItems.map(\.id) == ["1"])
     }
 

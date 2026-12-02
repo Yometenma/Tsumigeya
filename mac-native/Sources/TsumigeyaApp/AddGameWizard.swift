@@ -23,7 +23,7 @@ import AppKit
 import TsumigeyaCore
 
 struct AddGameWizard: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     /// 当前步骤。
     enum Step: Int {

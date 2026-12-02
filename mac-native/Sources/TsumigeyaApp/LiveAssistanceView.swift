@@ -2,7 +2,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct LiveAssistanceView: View {
-    @ObservedObject var session: AssistanceSession
+    var session: AssistanceSession
     @State private var query = ""
     @State private var draft = ""
     @State private var chosen: AssistanceVariable?

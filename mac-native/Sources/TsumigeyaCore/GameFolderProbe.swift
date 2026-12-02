@@ -2,7 +2,7 @@
 //
 // ===== 为什么必须一次算完再缓存 =====
 //
-// 详情页的 `body` 会在 `AppStore` **任意** `@Published` 变化时重算
+// 详情页的 `body` 会在它读到的那些 `AppStore` / `GameDetailLookup` 状态变化时重算
 // （运行状态轮询、搜索框输入、资料刷新…）。
 // 把 `contentsOfDirectory` / `fileExists` 留在 `body` 里，等于每次重绘都在主线程扫一遍磁盘。
 //

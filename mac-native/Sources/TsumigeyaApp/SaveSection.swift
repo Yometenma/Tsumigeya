@@ -6,7 +6,7 @@ import TsumigeyaCore
 
 struct SaveSection: View {
     let game: GameRecord
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
         let session = store.saveSession(for: game)
@@ -15,8 +15,8 @@ struct SaveSection: View {
 }
 
 private struct SaveSessionContent: View {
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject var session: SaveSession
+    @Environment(AppStore.self) private var store: AppStore
+    var session: SaveSession
 
     private var game: GameRecord { session.game }
     private var listing: SaveListing? { session.listing }

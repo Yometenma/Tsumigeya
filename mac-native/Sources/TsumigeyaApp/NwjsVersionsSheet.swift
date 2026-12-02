@@ -18,7 +18,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct NwjsVersionsSheet: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
     private var installed: [String] {

@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import TsumigeyaCore
 
 struct BatchMetaItem: Identifiable {
@@ -23,7 +23,8 @@ struct BatchMetaItem: Identifiable {
 
 /// 队列负责进度和暂停，单项网络请求仍由资料模块管理。
 @MainActor
-final class BatchMetadataCoordinator: ObservableObject {
+@Observable
+final class BatchMetadataCoordinator {
     private let metadata: LibraryMetadataStore
 
     init(metadata: LibraryMetadataStore) { self.metadata = metadata }
@@ -40,9 +41,9 @@ final class BatchMetadataCoordinator: ObservableObject {
         setBatchMeta(gameId, state: .skipped, message: L("游戏记录正在变更，该项已取消；请重新准备列表。"))
     }
 
-    @Published private(set) var batchMetaItems: [BatchMetaItem] = []
-    @Published private(set) var batchMetaRunning = false
-    @Published private(set) var batchMetaRefreshAssociated = false
+    private(set) var batchMetaItems: [BatchMetaItem] = []
+    private(set) var batchMetaRunning = false
+    private(set) var batchMetaRefreshAssociated = false
     private var batchMetaTask: Task<Void, Never>?
     private var batchMetaToken: UUID?
     private var batchMetaCurrentID: String?

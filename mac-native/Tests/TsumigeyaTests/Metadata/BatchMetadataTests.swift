@@ -262,7 +262,7 @@ struct BatchMetadataTests {
         try await f.wait { !f.store.batchMetaRunning }
         try #require(f.store.batchMetaItems.map(\.state) == [.saved, .needsConfirmation, .failed])
         _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: BatchMetadataView().environmentObject(f.store)
+        let hosting = NSHostingView(rootView: BatchMetadataView().environment(f.store)
             .environment(\.colorScheme, .dark).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 800, height: 650),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)

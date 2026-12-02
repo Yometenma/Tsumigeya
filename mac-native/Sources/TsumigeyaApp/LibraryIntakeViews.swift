@@ -3,7 +3,7 @@ import AppKit
 import TsumigeyaCore
 
 struct BatchImportView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var candidates: [LibraryIntake.Candidate]
     @State private var selected: Set<String> = []
@@ -151,7 +151,7 @@ struct BatchImportView: View {
 }
 
 struct RelocateGameView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var expected: GameRecord
     @State private var candidate: LibraryIntake.Candidate?

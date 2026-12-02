@@ -6,7 +6,7 @@ struct GameDetailView: View {
     let game: GameRecord
     /// 编辑入口由根视图提供，弹窗不依附于当前筛选结果。
     var onEdit: (() -> Void)? = nil
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     var onManageEngines: (() -> Void)? = nil
 
@@ -27,11 +27,11 @@ struct GameDetailView: View {
     @State private var showsRelocation = false
     @State private var showsDiagnostics = false
     @State private var tab: DetailTab
-    @StateObject private var lookup = GameDetailLookup()
+    @State private var lookup = GameDetailLookup()
 
     /// 目录存在性与语言版本事实（`.task` 里算一次，`body` 只读）。
     ///
-    /// ⚠️ `body` 会在 `AppStore` **任意** `@Published` 变化时重算
+    /// ⚠️ `body` 会随它读到的 `AppStore` 状态变化而重算
     ///    （运行状态轮询、搜索框输入、资料刷新…）。把
     ///    `contentsOfDirectory` / `fileExists` 留在 `body` 里，等于每次重绘都在
     ///    主线程扫一遍游戏目录。所以扫描结果存这里，`body` 不碰文件系统。
@@ -115,7 +115,7 @@ struct GameDetailView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showsDiagnostics) {
             LaunchDiagnosticsView(game: game, onManageEngines: onManageEngines)
-                .environmentObject(store)
+                .environment(store)
         }
     }
 
@@ -298,7 +298,7 @@ struct GameDetailView: View {
                     .frame(width: 20, height: 20)
             }
             .sheet(isPresented: $showsRelocation) {
-                RelocateGameView(game: game).environmentObject(store)
+                RelocateGameView(game: game).environment(store)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

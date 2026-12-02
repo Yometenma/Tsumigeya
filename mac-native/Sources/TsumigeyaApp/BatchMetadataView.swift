@@ -2,7 +2,7 @@ import SwiftUI
 import TsumigeyaCore
 
 struct BatchMetadataView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     private var savedCount: Int { store.batchMetaItems.filter { $0.state == .saved }.count }
     private var failedCount: Int { store.batchMetaItems.filter { $0.state == .failed }.count }
@@ -52,7 +52,7 @@ struct BatchMetadataView: View {
             get: { store.manualRJFor.map(GameSheetTarget.init(id:)) },
             set: { if $0 == nil { store.closeManualRJ() } }
         )) { target in
-            ManualRJSheet(gameId: target.id).environmentObject(store)
+            ManualRJSheet(gameId: target.id).environment(store)
         }
     }
 

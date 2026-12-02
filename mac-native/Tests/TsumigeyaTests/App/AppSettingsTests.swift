@@ -144,7 +144,7 @@ struct AppSettingsTests {
         _ = NSApplication.shared
         let size = CGSize(width: 900, height: 900)
         let hosting = NSHostingView(rootView: SettingsPage(initialGroup: group)
-            .environmentObject(store)
+            .environment(store)
             .environment(\.locale, Locale(identifier: "zh-Hans"))
             .frame(width: size.width, height: size.height)
             .background(Color(nsColor: .windowBackgroundColor)))

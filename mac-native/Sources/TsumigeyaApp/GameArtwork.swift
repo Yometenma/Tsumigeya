@@ -5,7 +5,7 @@ import TsumigeyaCore
 ///
 /// ⚠️ 单独抽出来的原因是 `Equatable`：侧边栏每行都要比较它来决定要不要重绘，
 ///    而 `GameArtwork` 自己读 `AppStore` 时「这一行画什么」无法被比较
-///    （`@EnvironmentObject` 一变，所有行都算「变了」）。
+///    （观测到的 `AppStore` 状态一变，所有行都算「变了」）。
 struct ArtworkSource: Equatable {
     var url: URL?
     var external = false

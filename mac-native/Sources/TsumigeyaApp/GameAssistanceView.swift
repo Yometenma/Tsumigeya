@@ -17,7 +17,7 @@ struct GameAssistanceView: View {
 
     let game: GameRecord
     let mode: Mode
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
 
     init(game: GameRecord, mode: Mode) {
         self.game = game
@@ -48,9 +48,10 @@ struct GameAssistanceView: View {
 }
 
 private struct AssistanceContent: View {
-    @ObservedObject var session: AssistanceSession
+    /// `$session.options` / `$session.service` 这些双向绑定需要 `@Bindable`。
+    @Bindable var session: AssistanceSession
     let mode: GameAssistanceView.Mode
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store: AppStore
     private var running: Bool { store.runningGames[session.game.id] != nil }
     private var restoreTitle: String { session.project?.usesFileBridge == true ? L("移除辅助功能") : L("恢复原始入口") }
     @State private var query = ""

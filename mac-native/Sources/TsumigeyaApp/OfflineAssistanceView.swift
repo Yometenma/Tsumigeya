@@ -4,8 +4,8 @@ import TsumigeyaCore
 
 /// 「辅助」页里的离线改写块：只在引擎无法注入运行时时出现。
 struct OfflineAssistanceView: View {
-    @ObservedObject var session: OfflineSession
-    @EnvironmentObject private var store: AppStore
+    var session: OfflineSession
+    @Environment(AppStore.self) private var store: AppStore
 
     @State private var query = ""
     @State private var confirmApply = false
