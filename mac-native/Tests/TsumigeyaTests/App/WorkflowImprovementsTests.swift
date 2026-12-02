@@ -197,6 +197,24 @@ struct WorkflowStoreTests {
         session.options.fontScale = 0.88
         session.apply()
         #expect(!session.hasUnappliedChanges)
+
+        // 一键开启修改器保留翻译状态；单独关闭修改器保留翻译；两者均关闭时自动彻底还原。
+        session.setCheatsEnabled(true)
+        #expect(session.error == nil)
+        #expect(session.isTranslationActive)
+        #expect(session.isCheatsActive)
+
+        session.setCheatsEnabled(false)
+        #expect(session.error == nil)
+        #expect(session.isTranslationActive)
+        #expect(!session.isCheatsActive)
+        #expect(session.installed)
+
+        session.setTranslationEnabled(false)
+        #expect(session.error == nil)
+        #expect(!session.isTranslationActive)
+        #expect(!session.isCheatsActive)
+        #expect(!session.installed)
     }
 
     @Test("书架键盘方向键在网格与列表模式下正确步进与边界钳位")

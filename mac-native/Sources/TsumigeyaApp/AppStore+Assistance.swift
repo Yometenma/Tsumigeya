@@ -39,6 +39,47 @@ final class AssistanceSession {
         return options != appliedOptions || Self.catalogDigest(catalog) != appliedCatalogDigest
     }
 
+    var isTranslationActive: Bool { installed && options.translation }
+    var isCheatsActive: Bool { installed && options.cheats }
+
+    /// 翻译服务是否已填写有效地址、模型并保存过。
+    var isServiceConfigured: Bool {
+        service.url != nil
+            && !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && serviceRaw["endpoint"]?.stringValue == service.endpoint
+            && serviceRaw["model"]?.stringValue == service.model
+            && serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage
+    }
+
+    /// 仅比较与翻译相关的状态（字号与译文表），用于翻译窗口判断是否需要「更新游戏内译文」。
+    var hasUnappliedTranslationChanges: Bool {
+        guard isTranslationActive else { return false }
+        return options.fontScale != appliedOptions?.fontScale
+            || Self.catalogDigest(catalog) != appliedCatalogDigest
+    }
+
+    /// 一键开启或关闭游戏内翻译；关闭时若修改器仍开启则保留修改器，否则彻底还原原始入口。
+    func setTranslationEnabled(_ enabled: Bool) {
+        guard !busy else { return }
+        options.translation = enabled
+        if enabled || options.cheats {
+            apply()
+        } else if installed {
+            restore()
+        }
+    }
+
+    /// 一键开启或关闭游戏修改器；关闭时若翻译仍开启则保留翻译，否则彻底还原原始入口。
+    func setCheatsEnabled(_ enabled: Bool) {
+        guard !busy else { return }
+        options.cheats = enabled
+        if enabled || options.translation {
+            apply()
+        } else if installed {
+            restore()
+        }
+    }
+
     static func catalogDigest(_ catalog: TranslationCatalog?) -> String {
         let dict = catalog?.dictionary ?? [:]
         guard !dict.isEmpty else { return "" }
@@ -306,6 +347,14 @@ final class AssistanceSession {
 }
 
 extension AppStore {
+    /// 只读查询已缓存的辅助会话，不触发磁盘 IO，便于视图首帧直接展示而不闪烁加载态。
+    func cachedAssistanceSession(for game: GameRecord) -> AssistanceSession? {
+        guard let session = assistanceSessions[game.id],
+              session.game.gamePath == game.gamePath,
+              session.game.gameEngine == game.gameEngine else { return nil }
+        return session
+    }
+
     func assistanceSession(for game: GameRecord) -> AssistanceSession {
         if let session = assistanceSessions[game.id], session.game.gamePath == game.gamePath, session.game.gameEngine == game.gameEngine { return session }
         assistanceSessions[game.id]?.invalidate()

@@ -79,17 +79,31 @@ struct TsumigeyaApp: App {
                 .frame(minWidth: 720, idealWidth: 820, minHeight: 540, idealHeight: 660)
         }
 
-        // 独立的翻译与实时辅助工具窗，可停靠在运行中的游戏窗口旁。
-        WindowGroup(L("翻译与辅助"), id: AssistToolWindow.windowID, for: AssistWindowTarget.self) { $target in
-            AssistToolWindow(target: target)
+        // 独立「游戏翻译」窗口：与「游戏修改器」彻底分离，聚焦提取 / AI 翻译 / MTool 导入与写入。
+        WindowGroup(L("游戏翻译"), id: TranslationToolWindow.windowID, for: String.self) { $gameID in
+            TranslationToolWindow(gameID: gameID)
                 .environment(store)
                 .environment(\.locale, store.interfaceLocale)
-                .id("\(store.interfaceLanguage.settingValue)-\(target.gameID)")
+                .id("\(store.interfaceLanguage.settingValue)-tr-\(gameID)")
                 .containerBackground(Color.tsumigeyaCanvas, for: .window)
         } defaultValue: {
-            AssistWindowTarget(gameID: store.games.first?.id ?? "")
+            store.games.first?.id ?? ""
         }
-        .defaultSize(width: 560, height: 740)
+        .defaultSize(width: 600, height: 740)
+        .windowResizability(.contentMinSize)
+
+        // 独立「游戏修改器」窗口：一键开启游戏内修改器或实时数值扫描器。
+        WindowGroup(L("游戏修改器"), id: TrainerToolWindow.windowID, for: String.self) { $gameID in
+            TrainerToolWindow(gameID: gameID)
+                .environment(store)
+                .environment(\.locale, store.interfaceLocale)
+                .id("\(store.interfaceLanguage.settingValue)-ch-\(gameID)")
+                .containerBackground(Color.tsumigeyaCanvas, for: .window)
+        } defaultValue: {
+            store.games.first?.id ?? ""
+        }
+        .defaultSize(width: 580, height: 660)
+        .windowResizability(.contentMinSize)
     }
 }
 

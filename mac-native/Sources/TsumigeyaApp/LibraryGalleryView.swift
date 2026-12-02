@@ -411,8 +411,11 @@ struct LibraryGalleryView: View {
             onSelectGame(game.id)
         }
         Divider()
-        Button(L("打开翻译与辅助窗口")) {
-            openWindow(id: AssistToolWindow.windowID, value: AssistWindowTarget(gameID: game.id, initialMode: .translation))
+        Button(L("游戏翻译…")) {
+            openWindow(id: TranslationToolWindow.windowID, value: game.id)
+        }
+        Button(L("游戏修改器…")) {
+            openWindow(id: TrainerToolWindow.windowID, value: game.id)
         }
         Menu(L("分类")) {
             if store.categories.isEmpty {

@@ -50,35 +50,110 @@ struct LiveAssistanceView: View {
         return (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(session.project?.module.cheatInstructions ?? "")
-            Text(L("锁定和搜索只在本次运行有效；新游戏／读档会解除锁定。数值修改本身仍可能写入游戏存档。")).font(.caption).foregroundStyle(.secondary)
-            Text(session.liveMessage).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 14) {
+            // 连接状态条
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(session.liveState?.ready == true ? Color.green : Color.tsumigeyaCaution)
+                    .frame(width: 7, height: 7)
+                Text(session.liveMessage)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Spacer()
+                Button(L("刷新状态")) { session.refreshLive() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button(L("解除全部锁定")) { chosen = nil; action = "reset"; confirmReset = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.liveState?.ready != true || session.pendingCommand != nil)
+            }
+            .padding(12)
+            .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+
             if session.installed && session.options.cheats {
-                HStack {
-                    Button(L("刷新状态")) { session.refreshLive() }
-                    Button(L("解除全部锁定")) { chosen = nil; action = "reset"; confirmReset = true }.disabled(session.liveState?.ready != true || session.pendingCommand != nil)
-                }
-                TextField(L("搜索变量、名称或数值"), text: $query)
-                HStack {
-                    TextField(L("已知数值"), text: $knownValue).frame(maxWidth: 130)
-                    Button(L("已知数值查找")) { scan("exact") }.disabled(Double(knownValue) == nil)
-                    Button(L("未知数值查找")) { scan("unknown") }
-                }.disabled(session.liveState?.ready != true)
-                HStack {
-                    Button(L("增加")) { scan("increased") }; Button(L("减少")) { scan("decreased") }
-                    Button(L("变化")) { scan("changed") }; Button(L("未变化")) { scan("unchanged") }
-                    Button(L("显示全部")) { baseline = nil; candidates = nil }
-                }.disabled(baseline == nil)
-                Text(String(format: L("匹配 %@ 条，显示前 100 条；筛选依据每次查找时的数值快照。"), "\(variables.count)")).font(.caption).foregroundStyle(.secondary)
-                ForEach(Array(variables.prefix(100))) { row in
-                    HStack {
-                        VStack(alignment: .leading) { Text(row.name); Text(String(format: L("%@ = %@%@"), "\(row.key)", "\(display(row.value))", "\(row.locked ? L("（锁定中）") : "")")).font(.caption).textSelection(.enabled) }
+                // CE 风格数值搜索器卡片
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L("数值搜索器"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                    HStack(spacing: 8) {
+                        TextField(L("已知数值"), text: $knownValue)
+                            .formFieldStyle()
+                            .frame(maxWidth: 140)
+                        Button(L("已知数值查找")) { scan("exact") }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(Double(knownValue) == nil)
+                        Button(L("未知数值查找")) { scan("unknown") }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                    .disabled(session.liveState?.ready != true)
+
+                    HStack(spacing: 6) {
+                        Button(L("增加")) { scan("increased") }
+                        Button(L("减少")) { scan("decreased") }
+                        Button(L("变化")) { scan("changed") }
+                        Button(L("未变化")) { scan("unchanged") }
                         Spacer()
-                        Button(L("编辑")) { chosen = row; draft = row.value.stringValue ?? display(row.value); booleanDraft = row.value.boolValue ?? false; action = "set" }
-                        if row.locked { Button(L("解除锁定")) { session.sendLive(action: "unlock", key: row.key, value: "null") } }
-                    }.disabled(session.pendingCommand != nil || session.liveState?.ready != true)
+                        Button(L("显示全部")) { baseline = nil; candidates = nil }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(baseline == nil)
                 }
+                .padding(14)
+                .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+
+                // 实时变量列表
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        TextField(L("搜索变量、名称或数值"), text: $query)
+                            .formFieldStyle()
+                    }
+                    Text(String(format: L("匹配 %@ 条，显示前 100 条；筛选依据每次查找时的数值快照。"), "\(variables.count)"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LazyVStack(spacing: 6) {
+                        ForEach(Array(variables.prefix(100))) { row in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.name)
+                                        .font(.callout.weight(.medium))
+                                    Text(String(format: L("%@ = %@%@"), "\(row.key)", "\(display(row.value))", "\(row.locked ? L("（锁定中）") : "")"))
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                                Spacer()
+                                Button(L("编辑")) {
+                                    chosen = row
+                                    draft = row.value.stringValue ?? display(row.value)
+                                    booleanDraft = row.value.boolValue ?? false
+                                    action = "set"
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                if row.locked {
+                                    Button(L("解除锁定")) { session.sendLive(action: "unlock", key: row.key, value: "null") }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+                            .disabled(session.pendingCommand != nil || session.liveState?.ready != true)
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
             }
         }
         .task(id: session.project?.identity) {

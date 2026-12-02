@@ -222,17 +222,24 @@ struct GameDetailView: View {
             }
 
             Button {
-                openWindow(
-                    id: AssistToolWindow.windowID,
-                    value: AssistWindowTarget(gameID: game.id, initialMode: .translation)
-                )
+                openWindow(id: TranslationToolWindow.windowID, value: game.id)
             } label: {
-                Label(L("翻译与辅助"), systemImage: "character.book.closed")
+                Label(L("翻译"), systemImage: "character.bubble")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help(L("在独立工具窗中打开翻译与实时辅助"))
+            .help(L("打开独立「游戏翻译」窗口"))
+
+            Button {
+                openWindow(id: TrainerToolWindow.windowID, value: game.id)
+            } label: {
+                Label(L("修改器"), systemImage: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(L("打开独立「游戏修改器」窗口"))
 
             moreMenu
         }

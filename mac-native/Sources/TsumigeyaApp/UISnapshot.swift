@@ -212,11 +212,27 @@ enum UISnapshot {
                 size: CGSize(width: 1180, height: 780), name: "12-library-light",
                 dir: directory, appearance: NSAppearance(named: .aqua))
             if let firstGame = previewStore.games.first {
+                _ = previewStore.assistanceSession(for: firstGame)
                 failures += captureWindow(
-                    AssistToolWindow(target: AssistWindowTarget(gameID: firstGame.id, initialMode: .translation))
+                    TranslationToolWindow(gameID: firstGame.id)
                         .environment(previewStore),
-                    size: CGSize(width: 560, height: 740), name: "24-assist-window",
+                    size: CGSize(width: 600, height: 780), name: "24-translation-window",
                     dir: directory, appearance: appearance)
+                failures += captureWindow(
+                    TrainerToolWindow(gameID: firstGame.id)
+                        .environment(previewStore),
+                    size: CGSize(width: 580, height: 700), name: "25-trainer-window",
+                    dir: directory, appearance: appearance)
+                failures += captureWindow(
+                    TranslationToolWindow(gameID: firstGame.id)
+                        .environment(previewStore),
+                    size: CGSize(width: 600, height: 780), name: "24-translation-window-light",
+                    dir: directory, appearance: NSAppearance(named: .aqua))
+                failures += captureWindow(
+                    TrainerToolWindow(gameID: firstGame.id)
+                        .environment(previewStore),
+                    size: CGSize(width: 580, height: 700), name: "25-trainer-window-light",
+                    dir: directory, appearance: NSAppearance(named: .aqua))
             }
             let intakeCandidates = [
                 LibraryIntake.Candidate(folder: "/示例游戏/很长的目录名称与中文路径/魔女的故事 完整版", title: "魔女的故事 完整版", engine: "kirikiri"),
