@@ -8,12 +8,25 @@ import TsumigeyaCore
 
 struct EnginesPage: View {
     @Environment(AppStore.self) private var store: AppStore
+    var sidebarVisible: Bool = true
+    var onToggleSidebar: (() -> Void)? = nil
 
     var body: some View {
         // 不依赖 `navigationTitle`：当前布局没有 `NavigationStack` / `SplitView` 容器，那个修饰符不生效。
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
+                HStack(spacing: 10) {
+                    if !sidebarVisible, let onToggleSidebar {
+                        Button(action: onToggleSidebar) {
+                            Image(systemName: "sidebar.leading")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 26, height: 26)
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("展开侧边栏（⌘⌥S）"))
+                        .accessibilityLabel(L("展开侧边栏"))
+                    }
                     Text(L("引擎管理")).font(.system(size: 24, weight: .bold))
                     Spacer()
                     Text(String(format: L("已就绪 %@ / %@"), "\(EngineStatus.installedCount(store.engineEntries))", "\(EngineRegistry.launchable.count)"))

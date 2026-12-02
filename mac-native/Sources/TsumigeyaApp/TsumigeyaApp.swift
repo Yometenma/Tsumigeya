@@ -42,6 +42,7 @@ struct TsumigeyaApp: App {
                 .environment(\.locale, store.interfaceLocale)
                 .id(store.interfaceLanguage.settingValue)
                 .frame(minWidth: 880, minHeight: 620)
+                .containerBackground(Color.tsumigeyaCanvas, for: .window)
         }
         .defaultSize(width: 1220, height: 800)
         .windowResizability(.contentMinSize)
@@ -84,6 +85,7 @@ struct TsumigeyaApp: App {
                 .environment(store)
                 .environment(\.locale, store.interfaceLocale)
                 .id("\(store.interfaceLanguage.settingValue)-\(target.gameID)")
+                .containerBackground(Color.tsumigeyaCanvas, for: .window)
         } defaultValue: {
             AssistWindowTarget(gameID: store.games.first?.id ?? "")
         }

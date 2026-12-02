@@ -7,6 +7,8 @@ import TsumigeyaCore
 struct GameDetailView: View {
     let game: GameRecord
     var backTitle: String? = nil
+    var sidebarVisible: Bool = true
+    var onToggleSidebar: (() -> Void)? = nil
     var onBack: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onManageEngines: (() -> Void)? = nil
@@ -15,6 +17,7 @@ struct GameDetailView: View {
     @Environment(AppStore.self) private var store: AppStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     enum DetailTab: String, CaseIterable, Identifiable {
         case overview, saves, runtime
@@ -50,6 +53,8 @@ struct GameDetailView: View {
     init(
         game: GameRecord,
         backTitle: String? = nil,
+        sidebarVisible: Bool = true,
+        onToggleSidebar: (() -> Void)? = nil,
         onBack: (() -> Void)? = nil,
         onEdit: (() -> Void)? = nil,
         onManageEngines: (() -> Void)? = nil,
@@ -58,6 +63,8 @@ struct GameDetailView: View {
     ) {
         self.game = game
         self.backTitle = backTitle
+        self.sidebarVisible = sidebarVisible
+        self.onToggleSidebar = onToggleSidebar
         self.onBack = onBack
         self.onEdit = onEdit
         self.onManageEngines = onManageEngines
@@ -70,7 +77,9 @@ struct GameDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             stickyTopBar
-            Divider()
+            if tab != .overview {
+                Divider()
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if tab == .overview {
@@ -127,6 +136,18 @@ struct GameDetailView: View {
 
     private var stickyTopBar: some View {
         HStack(spacing: 12) {
+            if !sidebarVisible, let onToggleSidebar {
+                Button(action: onToggleSidebar) {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .help(L("展开侧边栏（⌘⌥S）"))
+                .accessibilityLabel(L("展开侧边栏"))
+            }
+
             if let onBack {
                 Button(action: onBack) {
                     HStack(spacing: 4) {
@@ -155,14 +176,44 @@ struct GameDetailView: View {
 
             Spacer(minLength: 8)
 
-            Picker(L("游戏信息"), selection: $tab) {
+            HStack(spacing: 2) {
                 ForEach(DetailTab.allCases) { item in
-                    Text(item.title).tag(item)
+                    let selected = tab == item
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.14)) {
+                            tab = item
+                        }
+                    } label: {
+                        Text(item.title)
+                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? .primary : .secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(colorScheme == .dark ? Color(white: 0.20) : Color.white)
+                                        .shadow(
+                                            color: .black.opacity(colorScheme == .dark ? 0.25 : 0.08),
+                                            radius: colorScheme == .dark ? 2 : 3,
+                                            y: 1
+                                        )
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 320)
+            .padding(3)
+            .background(
+                colorScheme == .dark ? Color(white: 0.12) : Color.black.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.tsumigeyaBorder, lineWidth: 0.75)
+            )
 
             Spacer(minLength: 8)
 
@@ -187,7 +238,7 @@ struct GameDetailView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
-        .background(Color.tsumigeyaTopBar)
+        .background(Color.tsumigeyaCanvas)
         .background {
             // 隐形快捷键触发器：⌘1 / ⌘2 / ⌘3 快速切换详情子页。
             HStack {
@@ -364,15 +415,17 @@ struct GameDetailView: View {
                         )
                         .id(url)
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 46)
+                        .blur(radius: 48)
                         .scaleEffect(1.18)
-                        .opacity(0.24)
+                        .opacity(colorScheme == .dark ? 0.22 : 0.14)
                     }
+                    // 顶底双端从 100% 画布底色羽化过渡，彻底消除顶栏与氛围图之间的生硬切缝。
                     LinearGradient(
-                        colors: [
-                            Color.tsumigeyaCanvas.opacity(0.06),
-                            Color.tsumigeyaCanvas.opacity(0.62),
-                            Color.tsumigeyaCanvas,
+                        stops: [
+                            .init(color: Color.tsumigeyaCanvas, location: 0.0),
+                            .init(color: Color.tsumigeyaCanvas.opacity(colorScheme == .dark ? 0.50 : 0.72), location: 0.45),
+                            .init(color: Color.tsumigeyaCanvas.opacity(0.88), location: 0.82),
+                            .init(color: Color.tsumigeyaCanvas, location: 1.0),
                         ],
                         startPoint: .top,
                         endPoint: .bottom

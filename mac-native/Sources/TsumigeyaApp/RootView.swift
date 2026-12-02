@@ -52,20 +52,13 @@ struct RootView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ZStack(alignment: .leading) {
+            if sidebarVisible {
                 navigationSidebar
                     .frame(width: 232)
                     .frame(maxHeight: .infinity)
-            }
-            .frame(width: sidebarVisible ? 232 : 0)
-            .frame(maxHeight: .infinity)
-            .clipped()
-            .opacity(sidebarVisible ? 1 : 0)
-            .allowsHitTesting(sidebarVisible)
 
-            Divider()
-                .frame(width: sidebarVisible ? 1 : 0)
-                .opacity(sidebarVisible ? 1 : 0)
+                Divider()
+            }
 
             VStack(spacing: 0) {
                 dataDirectoryNotice
@@ -487,6 +480,10 @@ struct RootView: View {
                 GameDetailView(
                     game: game,
                     backTitle: scopeTitle,
+                    sidebarVisible: sidebarVisible,
+                    onToggleSidebar: {
+                        withAnimation(.easeInOut(duration: 0.18)) { sidebarVisible.toggle() }
+                    },
                     onBack: { selection = nil },
                     onEdit: { editingGameID = game.id },
                     onManageEngines: {
@@ -519,7 +516,12 @@ struct RootView: View {
                 )
             }
         case .engines:
-            EnginesPage()
+            EnginesPage(
+                sidebarVisible: sidebarVisible,
+                onToggleSidebar: {
+                    withAnimation(.easeInOut(duration: 0.18)) { sidebarVisible.toggle() }
+                }
+            )
         case .settings:
             SettingsPage()
         }
