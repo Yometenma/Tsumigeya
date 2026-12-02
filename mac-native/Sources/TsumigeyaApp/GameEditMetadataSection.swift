@@ -39,33 +39,29 @@ struct GameEditMetadataSection: View {
     @ViewBuilder
     private func metaEditFields(_ meta: GameDlsiteMeta) -> some View {
         // 标题
-        HStack(spacing: 10) {
-            Text(L("标题"))
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
+        editFormRow(L("标题")) {
             TextField("", text: Binding(
                 get: { meta.work.title ?? "" },
                 set: { editMetaField("title", keyPath: \.title, value: $0) }
             ))
-            .textFieldStyle(.roundedBorder)
+            .formFieldStyle()
         }
 
         // 社团
-        HStack(spacing: 10) {
-            Text(L("社团"))
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
+        editFormRow(L("社团")) {
             TextField("", text: Binding(
                 get: { meta.work.circle ?? "" },
                 set: { editMetaField("circle", keyPath: \.circle, value: $0) }
             ))
-            .textFieldStyle(.roundedBorder)
+            .formFieldStyle()
         }
 
-        // 简介（多行）
+        // 简介（多行）：标签与编辑器同列，标签宽度与其它行一致，编辑器占满右侧。
         VStack(alignment: .leading, spacing: 4) {
             Text(L("简介"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: editFormLabelWidth, alignment: .leading)
             TextEditor(text: Binding(
                 get: { meta.work.description ?? "" },
                 set: { editMetaField("description", keyPath: \.description, value: $0) }
@@ -77,6 +73,7 @@ struct GameEditMetadataSection: View {
                         in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5)
                 .strokeBorder(Color.secondary.opacity(0.25)))
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
 
         DisclosureGroup(L("更多作品信息")) {
@@ -92,18 +89,17 @@ struct GameEditMetadataSection: View {
         }
 
         // RJ 只读：改 RJ 等于换一部作品。
-        HStack(spacing: 10) {
-            Text("RJ")
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
-            Text(meta.work.isExternal ? meta.work.sourceLabel : meta.work.rj)
-                .font(.system(size: 12, design: .monospaced))
-                .textSelection(.enabled)
-            Spacer()
-            if !meta.editedFields.isEmpty {
-                Text(String(format: L("已手改：%@"), "\(meta.editedFields.map(metadataFieldName).joined(separator: "、"))"))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+        editFormRow("RJ") {
+            HStack(spacing: 8) {
+                Text(meta.work.isExternal ? meta.work.sourceLabel : meta.work.rj)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                Spacer()
+                if !meta.editedFields.isEmpty {
+                    Text(String(format: L("已手改：%@"), "\(meta.editedFields.map(metadataFieldName).joined(separator: "、"))"))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
         Text(L("需要更换作品时，请在详情页选择「更换关联」，无需重新添加游戏。"))
@@ -119,18 +115,17 @@ struct GameEditMetadataSection: View {
     }
 
     private func metaTextField(_ title: String, field: String, keyPath: WritableKeyPath<DlsiteWork, String?>) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+        editFormRow(title) {
             TextField("", text: Binding(
                 get: { metaDraft?.work[keyPath: keyPath] ?? "" },
                 set: { editMetaField(field, keyPath: keyPath, value: $0) }
-            )).textFieldStyle(.roundedBorder)
+            ))
+            .formFieldStyle()
         }
     }
 
     private func metaListField(_ title: String, field: String, keyPath: WritableKeyPath<DlsiteWork, [String]>) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+        editFormRow(title) {
             TextField("", text: Binding(
                 get: { metaListText[field] ?? metaDraft?.work[keyPath: keyPath].joined(separator: "、") ?? "" },
                 set: { value in
@@ -144,7 +139,8 @@ struct GameEditMetadataSection: View {
                     } else if !meta.editedFields.contains(field) { meta.editedFields.append(field) }
                     metaDraft = meta
                 }
-            )).textFieldStyle(.roundedBorder)
+            ))
+            .formFieldStyle()
         }
     }
 

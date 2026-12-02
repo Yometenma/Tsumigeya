@@ -27,14 +27,14 @@ struct BatchImportView: View {
                     Button {
                         cancelScan()
                     } label: {
-                        Text(L("取消扫描")).foregroundStyle(.black)
+                        Text(L("取消扫描"))
                     }
                     .buttonStyle(.bordered)
                 } else {
                     Button {
                         chooseRoot()
                     } label: {
-                        Text(L("选择目录并扫描…")).foregroundStyle(.black)
+                        Text(L("选择目录并扫描…"))
                     }
                     .buttonStyle(.bordered)
 
@@ -60,7 +60,8 @@ struct BatchImportView: View {
                         .labelsHidden()
                         .disabled(conflict != nil || scanToken != nil)
                         VStack(alignment: .leading, spacing: 5) {
-                            TextField(L("游戏名"), text: $candidate.title).textFieldStyle(.roundedBorder)
+                            TextField(L("游戏名"), text: $candidate.title)
+                                .formFieldStyle()
                                 .disabled(scanToken != nil || conflict != nil)
                             Text(candidate.folder).font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(2).textSelection(.enabled)
@@ -93,7 +94,7 @@ struct BatchImportView: View {
                 Button {
                     cancelScan(); dismiss()
                 } label: {
-                    Text(L("取消")).foregroundStyle(.black)
+                    Text(L("取消"))
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
@@ -103,7 +104,7 @@ struct BatchImportView: View {
                     if store.addBatch(chosen) { dismiss() }
                     else { error = store.lastAddGameError }
                 } label: {
-                    Text(String(format: L("添加所选（%@）"), "\(selected.count)")).foregroundStyle(.black)
+                    Text(String(format: L("添加所选（%@）"), "\(selected.count)"))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selected.isEmpty || scanToken != nil)
@@ -111,6 +112,7 @@ struct BatchImportView: View {
         }
         .padding(22)
         .frame(width: 780, height: 590)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onDisappear { scanTask?.cancel() }
     }
 
@@ -172,7 +174,7 @@ struct RelocateGameView: View {
             Button {
                 chooseFolder()
             } label: {
-                Text(L("选择新目录…")).foregroundStyle(.black)
+                Text(L("选择新目录…"))
             }
             .buttonStyle(.bordered)
             if let candidate {
@@ -187,7 +189,7 @@ struct RelocateGameView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text(L("取消")).foregroundStyle(.black)
+                    Text(L("取消"))
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
@@ -197,7 +199,7 @@ struct RelocateGameView: View {
                     if store.relocateGame(expected, folder: candidate.folder) { dismiss() }
                     else { error = store.lastAddGameError }
                 } label: {
-                    Text(L("保存新路径")).foregroundStyle(.black)
+                    Text(L("保存新路径"))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(candidate == nil || !confirmed || store.runningGames[expected.id] != nil)
@@ -205,6 +207,7 @@ struct RelocateGameView: View {
         }
         .padding(24)
         .frame(width: 600, height: 410)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func chooseFolder() {

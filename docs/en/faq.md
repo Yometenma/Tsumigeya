@@ -68,7 +68,7 @@ If automatic detection is incorrect, confirm that the folder structure is comple
 
 ### I have many games — can I add them in one go?
 
-The Game Library (「游戏库」) top bar offers Bulk operations → Bulk Add (「批量操作 → 批量入库」): choose the collection folder, wait for the scan, then check the engine and title of each item and tick it. Before saving it re-checks folders and duplicates; if any selected item is invalid, the whole batch is not written. Missing dependencies are reported explicitly and still have to be installed on the runtime page after adding; Wine candidates require confirming the actual launch file.
+The Game Library (「游戏库」) top bar offers Bulk operations → Bulk Add (「批量操作 → 批量入库」): choose the collection folder, wait for the scan, then check the engine and title of each item and tick it. Before saving it re-checks folders and duplicates; if any selected item is invalid, the whole batch is not written. Missing dependencies are reported explicitly and still have to be installed on the Engine Management (「引擎管理」) page after adding; Wine candidates require confirming the actual launch file.
 
 The scan has three depth levels and caps of 2000 folders and 200 candidates; it does not scan ZIPs, does not follow subfolder symlinks, and does not descend into games it has already detected. When the cap is reported, scan in smaller folders. For games that cannot be detected, use single add and confirm the engine manually. It never requests or selects DLsite game info automatically.
 
@@ -82,7 +82,7 @@ This operation does not move files, and does not move or merge saves. If the ori
 
 Check Launch Requirements (「检查启动条件」) in the detail view's More (「更多」) menu shows whether the game folder exists, whether the current engine supports launching, whether the runtime binary is found and executable, and which working directory and arguments this launch will use. It only checks and does not launch the game; for mkxp-z it also does not modify Game.ini, create a path alias or overwrite mkxp.json because of the diagnostics.
 
-If the diagnostics say the folder does not exist, use Relocate Game Folder (「重新定位游戏目录」); if they say the runtime is missing or not executable, go to the Runtime (「运行时」) page to install or repair it. When the process is already running, the diagnostics only report that it cannot be launched again and do not stop the game for you.
+If the diagnostics say the folder does not exist, use Relocate Game Folder (「重新定位游戏目录」); if they say the runtime is missing or not executable, go to the Engine Management (「引擎管理」) page to install or repair it. When the process is already running, the diagnostics only report that it cannot be launched again and do not stop the game for you.
 
 ### The runtime is installed, so why does launching still fail?
 
@@ -105,7 +105,7 @@ Installing runtimes, fetching DLsite game info and loading network covers requir
 
 ### Can every engine that can launch also be translated and cheated?
 
-No. Assist (「辅助」) currently integrates with RPG Maker MV/MZ, XP/VX/VX Ace, Ren’Py and Tyrano, and the scope of operations differs per engine. The Runtime page lists launch, translation and cheat capabilities separately. They are built-in modules shipped with the app, require no separate plugin installation, and do not mean that every work on the same engine is compatible.
+No. Assist (「辅助」) currently integrates with RPG Maker MV/MZ, XP/VX/VX Ace, Ren’Py and Tyrano, and the scope of operations differs per engine. The Engine Management (「引擎管理」) page lists launch, translation and cheat capabilities separately. They are built-in modules shipped with the app, require no separate plugin installation, and do not mean that every work on the same engine is compatible.
 
 Tyrano currently targets folders that NW.js can open and does not directly support Electron／ASAR originals. Text drawn in images, custom-drawn text and special plugins are not guaranteed to be translatable; cheats for Ren’Py and Tyrano target simple variables, not arbitrary process memory editing. See [Translation and cheats](translation-and-cheats.md) for the full boundaries.
 

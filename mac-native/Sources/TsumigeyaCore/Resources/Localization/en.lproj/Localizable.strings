@@ -119,8 +119,8 @@
 "请选择受支持的 Windows 语言环境。" = "Choose a supported Windows locale.";
 "请选择要扫描的目录。" = "Choose the folder to scan.";
 "请选择游戏目录。" = "Choose the game folder.";
-"请在运行时页面重装该引擎。" = "Reinstall this engine on the Runtime page.";
-"去“运行时”页面安装或修复这个引擎。" = "Go to the \"Runtime\" page to install or repair this engine.";
+"请在「引擎管理」页重装该引擎。" = "Reinstall this engine on the Engine Management page.";
+"去「引擎管理」页安装或修复这个引擎。" = "Go to the Engine Management page to install or repair this engine.";
 "全屏启动" = "Launch fullscreen";
 "缺少 RGSS 脚本数据或游戏归档。" = "RGSS script data or the game archive is missing.";
 "确认游戏没有被移动或删除；如果已经移动，请使用“重新定位游戏目录”。" = "Make sure the game has not been moved or deleted; if it has moved, use \"Relocate Game Folder\".";
@@ -240,7 +240,7 @@
 "运行中的存档可能正在写，导出的包会是**半截文件** —— " = "A running save may be mid-write, and the exported package will be a **partial file** — ";
 "运行状态过大。" = "The running state is too large.";
 "运行状态是符号链接。" = "The running state is a symlink.";
-"在运行时页面重新安装 Wine，按提示安装 Rosetta 2。" = "Reinstall Wine on the Runtimes page and install Rosetta 2 when prompted.";
+"在「引擎管理」页重新安装 Wine，按提示安装 Rosetta 2。" = "Reinstall Wine on the Engine Management page and install Rosetta 2 when prompted.";
 "站点返回了验证页面，并非没有该作品。请在浏览器中确认站点可访问后重试。" = "The site returned a verification page, so the work is not missing. Confirm the site is reachable in your browser, then try again.";
 "站点拒绝了请求（403）。请检查浏览器能否访问作品页及代理设置后重试。" = "The site rejected the request (403). Check that your browser can open the work page and review your proxy settings, then try again.";
 "站点暂时限制了访问频率（429），请稍后重试。" = "The site is temporarily rate limiting (429). Try again later.";
@@ -348,7 +348,7 @@
 "引擎「%@」的定义里没有依赖「%@」。" = "The engine \"%@\" has no dependency named \"%@\".";
 "引擎「%@」的运行时路径还没实现（P2 阶段只支持已装过的 4 个）。" = "The runtime path for engine \"%@\" is not implemented yet (the P2 stage supports only the 4 already installed).";
 "引擎模块未声明辅助脚本：%@" = "The engine module does not declare an Assist script: %@";
-"引擎运行时不存在：%@\n去「引擎」页安装或修复这个引擎。" = "Engine runtime not found: %@\nInstall or repair this engine on the \"Engine\" page.";
+"引擎运行时不存在：%@\n去「引擎管理」页安装或修复这个引擎。" = "Engine runtime not found: %@\nInstall or repair this engine on the Engine Management page.";
 "引擎运行时没有执行权限：%@\n试着重装这个引擎。" = "The engine runtime is not executable: %@\nTry reinstalling this engine.";
 "打包失败：%@" = "Packaging failed: %@";
 "找不到压缩包：%@" = "Archive not found: %@";

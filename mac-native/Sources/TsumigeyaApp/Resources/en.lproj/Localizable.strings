@@ -490,7 +490,7 @@
 "这个目录的文件特征不匹配任何已知引擎。可以手动选一个 —— 或者点「取消」去看看是不是选错目录了。" = "The files in this folder do not match any known engine. Choose one manually — or click \"Cancel\" to check whether you picked the wrong folder.";
 "这个引擎 Tsumigeya 只能识别，不能启动（需要 Windows 兼容层）" = "Tsumigeya can only detect this engine, not launch it (a Windows compatibility layer is required)";
 "这个引擎的存档位置可能还没实现，或者游戏目录结构不常见。" = "The save location for this engine may not be implemented yet, or the game folder layout is unusual.";
-"这个引擎还没装，读不到参数定义。去「引擎」页装好后再回来。" = "This engine is not installed, so its parameter definitions cannot be read. Install it on the \"Engines\" page and come back.";
+"这个引擎还没装，读不到参数定义。去「引擎管理」页装好后再回来。" = "This engine is not installed, so its parameter definitions cannot be read. Install it on the Engine Management page and come back.";
 "这个引擎没有可调参数。" = "This engine has no adjustable parameters.";
 "这个引擎组件还没准备好" = "This engine component is not ready yet";
 "诊断是纯本地文件扫描，毫秒级。只在发现阻断问题（运行时缺失、目录不可读等）时拦下启动并说明原因。" = "Diagnostics is a local file scan only and takes milliseconds. It only blocks launch, with an explanation, when it finds a blocking problem (missing runtime, unreadable folder, etc.).";

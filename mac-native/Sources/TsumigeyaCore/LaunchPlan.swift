@@ -73,7 +73,7 @@ public enum LaunchFailure: Error, Sendable, Equatable {
     public var message: String {
         switch self {
         case .engineBinaryMissing(let b):
-            return String(format: L10n.string("引擎运行时不存在：%@\n去「引擎」页安装或修复这个引擎。"), "\(b)")
+            return String(format: L10n.string("引擎运行时不存在：%@\n去「引擎管理」页安装或修复这个引擎。"), "\(b)")
         case .gameFolderMissing(let f):
             return String(format: L10n.string("游戏目录不存在：%@\n游戏可能被移动或删除了，请重新添加。"), "\(f)")
         case .notExecutable(let b):

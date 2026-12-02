@@ -27,7 +27,7 @@ struct LaunchDiagnosticsView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text(L("关闭")).foregroundStyle(.black)
+                    Text(L("关闭"))
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
@@ -35,22 +35,25 @@ struct LaunchDiagnosticsView: View {
                 if let diagnosis, diagnosis.items.contains(where: { $0.id == "runtime-binary" && $0.level == .blocking }),
                    let onManageEngines {
                     Button {
+                        // 先关掉诊断再切页：否则弹窗留在新页面上，看着像切页失败。
+                        dismiss()
                         onManageEngines()
                     } label: {
-                        Text(L("管理引擎")).foregroundStyle(.black)
+                        Text(L("管理引擎"))
                     }
                     .buttonStyle(.bordered)
                 }
                 Button {
                     check()
                 } label: {
-                    Text(L("重新检查")).foregroundStyle(.black)
+                    Text(L("重新检查"))
                 }
                 .buttonStyle(.borderedProminent)
             }
         }
         .padding(22)
         .frame(width: 720, height: 590)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { check() }
     }
 

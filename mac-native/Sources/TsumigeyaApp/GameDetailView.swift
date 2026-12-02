@@ -418,6 +418,8 @@ struct GameDetailView: View {
     private var engineArgsSection: some View {
         let args = game.gameArgs ?? [:]
         if !args.isEmpty {
+            // manifest 只在渲染时读一次（`AppStore.manifest` 有缓存），用它拿英文 label 作翻译兜底。
+            let manifest = store.manifest(for: game.gameEngine)
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("引擎参数"))
                     .font(.headline)
@@ -430,8 +432,11 @@ struct GameDetailView: View {
                             Divider().padding(.leading, 10)
                         }
                         HStack(alignment: .top, spacing: 10) {
-                            Text(key)
-                                .font(.system(size: 12, design: .monospaced))
+                            // 显示翻译后的名字，不直接露英文键名；退化顺序见 `EngineArgsLabels.label`。
+                            Text(EngineArgsLabels.label(
+                                engine: game.gameEngine, key: key,
+                                manifestLabel: manifest?.gameArgs[key]?.label))
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 132, alignment: .leading)
                             Text(describe(args[key]!))

@@ -167,11 +167,11 @@ public enum LaunchDiagnostics {
                     add("runtime-binary", .good, L10n.string("运行时已找到且可执行"), launchPlan.binary)
                 } else {
                     add("runtime-executable", .blocking, L10n.string("运行时没有执行权限"), launchPlan.binary,
-                        action: L10n.string("请在运行时页面重装该引擎。"))
+                        action: L10n.string("请在「引擎管理」页重装该引擎。"))
                 }
             } else {
                 add("runtime-binary", .blocking, L10n.string("运行时文件不存在"), launchPlan.binary,
-                    action: L10n.string("去“运行时”页面安装或修复这个引擎。"))
+                    action: L10n.string("去「引擎管理」页安装或修复这个引擎。"))
             }
         }
 
@@ -181,7 +181,7 @@ public enum LaunchDiagnostics {
             add("wine-compatibility", .notice, L10n.string("Windows 兼容运行"),
                 L10n.string("支持通过 Wine 运行 Windows 程序；具体游戏兼容性取决于程序及其依赖，不支持 Windows 专用驱动。首次启动会初始化环境。"))
             if arch == "arm64" && !WineRuntime.rosettaAvailable() {
-                add("wine-rosetta", .blocking, L10n.string("需要 Rosetta 2"), L10n.string("此 Wine 运行时使用 Intel 架构。"), action: L10n.string("在运行时页面重新安装 Wine，按提示安装 Rosetta 2。"))
+                add("wine-rosetta", .blocking, L10n.string("需要 Rosetta 2"), L10n.string("此 Wine 运行时使用 Intel 架构。"), action: L10n.string("在「引擎管理」页重新安装 Wine，按提示安装 Rosetta 2。"))
             }
         }
         if let runningPID {
@@ -229,9 +229,9 @@ public enum LaunchDiagnostics {
 
     private static func failureAction(_ failure: LaunchFailure) -> String {
         switch failure {
-        case .engineBinaryMissing: return L10n.string("去“运行时”页面安装或修复这个引擎。")
+        case .engineBinaryMissing: return L10n.string("去「引擎管理」页安装或修复这个引擎。")
         case .gameFolderMissing: return L10n.string("确认游戏没有被移动或删除；如果已经移动，请重新定位。")
-        case .notExecutable: return L10n.string("请在运行时页面重装该引擎。")
+        case .notExecutable: return L10n.string("请在「引擎管理」页重装该引擎。")
         case .unsupportedEngine: return L10n.string("这个引擎当前没有可用的 macOS 启动流程。")
         case .spawnFailed: return L10n.string("检查游戏目录权限和运行时配置后重试。")
         }

@@ -96,9 +96,12 @@ struct SettingRow: View {
                 Text(L("只选择商品页面语言，不代表游戏支持该语言；未翻译的字段可能保留原文。已有资料请手动刷新。"))
                     .font(.caption).foregroundStyle(.secondary)
             case .metadataEndpoint, .metadataModel:
-                TextField(key == .metadataEndpoint ? L("AI 接口完整地址") : L("模型名称"), text: Binding(
-                    get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) }
-                ))
+                formRow(key == .metadataEndpoint ? L("AI 接口完整地址") : L("模型名称")) {
+                    TextField("", text: Binding(
+                        get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) }
+                    ))
+                    .formFieldStyle()
+                }
             case .metadataMode:
                 Picker(L("AI 接口协议"), selection: Binding(get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) })) {
                     Text(L("兼容聊天接口 · 可配独立搜索")).tag("chat")
@@ -130,7 +133,10 @@ struct SettingRow: View {
                 Text(L("独立搜索不要求模型支持联网或工具调用。先搜索并选来源，再由模型读取正文整理。搜索失败不切换其他收费服务。")) .font(.caption).foregroundStyle(.secondary)
             case .metadataSearchEndpoint:
                 if !["disabled", "native"].contains(store.settingString(.metadataSearchProvider)) {
-                    TextField(L("搜索接口完整地址（Tavily 留空使用官方地址）"), text: stringBinding(key))
+                    formRow(L("搜索接口完整地址（Tavily 留空使用官方地址）")) {
+                        TextField("", text: stringBinding(key))
+                            .formFieldStyle()
+                    }
                     Text(L("SearXNG 请填完整搜索路径并在服务端启用 JSON；自定义接口仅支持 JSON 响应和 Bearer 认证。")) .font(.caption).foregroundStyle(.secondary)
                 }
             case .metadataSearchMethod:
@@ -141,7 +147,10 @@ struct SettingRow: View {
                 if store.settingString(.metadataSearchProvider) == "custom" { MetadataSearchParametersEditor() }
             case .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath:
                 if store.settingString(.metadataSearchProvider) == "custom" {
-                    TextField(searchFieldLabel, text: stringBinding(key))
+                    formRow(searchFieldLabel) {
+                        TextField("", text: stringBinding(key))
+                            .formFieldStyle()
+                    }
                     if key == .metadataSearchResultsPath { Text(L("字段路径使用点号分隔，结果路径留空表示根数组。")) .font(.caption).foregroundStyle(.secondary) }
                 }
             case .appearance:

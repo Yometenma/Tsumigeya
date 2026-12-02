@@ -43,6 +43,9 @@ struct GameEditView: View {
     @State private var loadedGameID: String?
     @State private var saveError: String?
     @State private var confirmsDiscard = false
+    /// 保存成功后的短暂反馈；保存本身不改 `isDirty` 的判据（它始终由草稿与基线比较得出）。
+    @State private var savedFlash = false
+    @State private var savedFlashTask: Task<Void, Never>?
 
     private var current: Snapshot {
         Snapshot(title: title, engine: engine, gameArgs: gameArgs, meta: metaDraft)
@@ -51,6 +54,12 @@ struct GameEditView: View {
     private var isDirty: Bool {
         guard let original else { return false }
         return current != original
+    }
+
+    /// 左上角按钮文案：没有未保存改动时是「关闭」，有改动时是「取消」。
+    /// 两件事的心智不同 —— 没改却写「完成」会让人以为有东西要提交，改了点「完成」又弹出放弃警告更割裂。
+    static func dismissTitle(isDirty: Bool) -> String {
+        isDirty ? L("取消") : L("关闭")
     }
 
     var body: some View {
@@ -82,6 +91,12 @@ struct GameEditView: View {
         .onChange(of: game.id) { _, _ in
             loadIfNeeded()
         }
+        .onDisappear {
+            // 视图走了还留着定时器，回来时会闪一个早已过期的「已保存」。
+            savedFlashTask?.cancel()
+            savedFlashTask = nil
+            savedFlash = false
+        }
     }
 
     // MARK: - 头部
@@ -92,7 +107,7 @@ struct GameEditView: View {
                 if isDirty { confirmsDiscard = true }
                 else { onDone() }
             } label: {
-                Text(L("完成"))
+                Text(Self.dismissTitle(isDirty: isDirty))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -112,6 +127,11 @@ struct GameEditView: View {
                 Text(L("有未保存的改动"))
                     .font(.caption)
                     .foregroundStyle(.orange)
+            } else if savedFlash {
+                Label(L("已保存"), systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                    .transition(.opacity)
             }
 
             if let saveError {
@@ -144,14 +164,12 @@ struct GameEditView: View {
             // 必须按 `localOpen` 显隐内容。只把 `isOpen` 传给 `headerRow` 换图标时，图标变了、内容却一直显示 ——
             // 那不是折叠，是假折叠按钮，静态截图还看不出来。
             if localOpen {
-            TextField(L("游戏名"), text: $title)
-                .textFieldStyle(.roundedBorder)
+            editFormRow(L("游戏名")) {
+                TextField("", text: $title)
+                    .formFieldStyle()
+            }
 
-            HStack(spacing: 10) {
-                Text(L("引擎"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
+            editFormRow(L("引擎")) {
                 Picker("", selection: Binding(
                     get: { engine },
                     set: { switchEngine(to: $0) }
@@ -164,11 +182,7 @@ struct GameEditView: View {
                 .labelsHidden()
             }
 
-            HStack(spacing: 10) {
-                Text(L("路径"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
+            editFormRow(L("路径")) {
                 Text(game.gamePath)
                     .font(.system(size: 11, design: .monospaced))
                     .textSelection(.enabled)
@@ -239,6 +253,10 @@ struct GameEditView: View {
         metaListText = [:]
         argsByEngine = [original.engine: original.gameArgs]
         saveError = nil
+        // 还原的语义是「回到基线」，此时不该再挂着上一次保存留下的提示。
+        savedFlashTask?.cancel()
+        savedFlashTask = nil
+        savedFlash = false
     }
 
     private func switchEngine(to newEngine: String) {
@@ -270,6 +288,18 @@ struct GameEditView: View {
         }
         original = current
         argsByEngine[engine] = gameArgs
+        flashSaved()
+    }
+
+    /// 保存成功后的短暂「已保存」提示：绿色对勾比「按钮变灰」更能说明写盘真的发生了。
+    private func flashSaved() {
+        savedFlashTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.15)) { savedFlash = true }
+        savedFlashTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1600))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.15)) { savedFlash = false }
+        }
     }
 }
 

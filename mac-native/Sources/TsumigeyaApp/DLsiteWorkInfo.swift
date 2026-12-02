@@ -61,9 +61,29 @@ private struct LongDescriptionView: NSViewRepresentable {
     }
 }
 
+/// 作品信息里保存的抓取时间（ISO 8601）转成当前界面 locale 的可读日期。
+/// 解析失败时回退原字符串：旧数据或手改过的值宁可原样显示，也不要显示成空白。
+enum MetadataTimestamp {
+    static func display(_ raw: String, locale: Locale) -> String {
+        guard !raw.isEmpty else { return raw }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var date = parser.date(from: raw)
+        if date == nil {
+            parser.formatOptions = [.withInternetDateTime]
+            date = parser.date(from: raw)
+        }
+        guard let date else { return raw }
+        return date.formatted(
+            Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale))
+    }
+}
+
 struct DLsiteWorkInfo: View {
     let work: DlsiteWork
     @State private var selectedImage: String?
+    /// 界面 locale：时间按当前界面语言格式化，而不是跟随系统。
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -121,7 +141,7 @@ struct DLsiteWorkInfo: View {
                     }
                 }
             }
-            Text(String(format: L("信息获取时间：%@"), "\(work.fetchedAt)"))
+            Text(String(format: L("信息获取时间：%@"), fetchTimeText(work.fetchedAt)))
                 .font(.caption2).foregroundStyle(.tertiary)
         }
         .sheet(isPresented: Binding(get: { selectedImage != nil }, set: { if !$0 { selectedImage = nil } })) {
@@ -145,6 +165,11 @@ struct DLsiteWorkInfo: View {
     private func typeName(_ code: String) -> String {
         if let normalized = GameWorkType.code(code), let name = GameWorkType.names[normalized] { return name }
         return code == "SOU" ? L("音声作品") : code
+    }
+
+    /// 抓取时间存的是 ISO 8601（`DLsiteService` 写入），直接显示会是一串 `2026-11-30T12:34:56Z`。
+    private func fetchTimeText(_ raw: String) -> String {
+        MetadataTimestamp.display(raw, locale: locale)
     }
 
     private func languageName(_ code: String) -> String {

@@ -44,7 +44,10 @@ struct MetadataCredentialView: View {
     private var endpoint: String { search ? store.metadataSearchSettings.effectiveEndpoint : store.metadataAPISettings.endpoint }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SecureField(search ? L("独立搜索密钥（不与模型共用）") : L("作品信息接口密钥（本机服务可留空）"), text: $key)
+            formRow(search ? L("独立搜索密钥（不与模型共用）") : L("作品信息接口密钥（本机服务可留空）")) {
+                SecureField("", text: $key)
+                    .formFieldStyle()
+            }
             Button(L("保存密钥")) {
                 do { try MetadataCredential.save(key, endpoint: endpoint, search: search); message = L("密钥已保存在系统钥匙串。") }
                 catch { message = error.localizedDescription }
@@ -100,7 +103,10 @@ struct MetadataSearchParametersEditor: View {
     @State private var error = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(L("自定义搜索附加参数（JSON）"), text: $draft)
+            formRow(L("自定义搜索附加参数（JSON）")) {
+                TextField("", text: $draft)
+                    .formFieldStyle()
+            }
             Button(L("保存非敏感参数")) {
                 guard draft.utf8.count <= 8000, let object = try? JSONDecoder().decode(JSONValue.self, from: Data(draft.utf8)).objectValue,
                       !MetadataSearchService.containsSecret(object) else { error = L("请输入不含密钥或令牌的 JSON 对象；未保存。"); return }

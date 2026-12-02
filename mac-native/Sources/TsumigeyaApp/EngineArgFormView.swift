@@ -61,7 +61,7 @@ struct EngineArgFormSection: View {
                 }
             } else if store.manifest(for: engine) == nil {
                 // 引擎没装时要明确说，不是显示空白：空白会被理解成「这个引擎没有参数」。
-                Label(L("这个引擎还没装，读不到参数定义。去「引擎」页装好后再回来。"),
+                Label(L("这个引擎还没装，读不到参数定义。去「引擎管理」页装好后再回来。"),
                       systemImage: "info.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -127,43 +127,41 @@ struct EngineArgRow: View {
         VStack(alignment: .leading, spacing: 4) {
             switch control {
             case .boolean:
-                Toggle(label, isOn: booleanBinding)
+                editFormRow(label) {
+                    Toggle("", isOn: booleanBinding).labelsHidden()
+                }
 
             case .text:
-                HStack(spacing: 10) {
-                    labelText
+                editFormRow(label) {
                     TextField("", text: Binding(
                         get: { value?.stringValue ?? "" },
                         set: { value = $0.isEmpty ? nil : .string($0) }
                     ))
-                    .textFieldStyle(.roundedBorder)
+                    .formFieldStyle()
                 }
 
             case .integer:
-                HStack(spacing: 10) {
-                    labelText
+                editFormRow(label) {
                     TextField("", value: Binding(
                         get: { value?.intValue ?? 0 },
                         set: { value = .int($0) }
                     ), format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 120)
+                    .formFieldStyle()
+                    .frame(width: 120, alignment: .leading)
                 }
 
             case .float:
-                HStack(spacing: 10) {
-                    labelText
+                editFormRow(label) {
                     TextField("", value: Binding(
                         get: { value?.doubleValue ?? 0 },
                         set: { value = .double($0) }
                     ), format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 120)
+                    .formFieldStyle()
+                    .frame(width: 120, alignment: .leading)
                 }
 
             case .dropdown(let options):
-                HStack(spacing: 10) {
-                    labelText
+                editFormRow(label) {
                     if let rich = EngineArgsOptions.options(engine: engine, key: name) {
                         Picker("", selection: Binding(
                             // 而 `JSONValue.int(0).stringValue` 是 nil → Picker 匹配不上任何 tag → 显示裸数字。
@@ -193,8 +191,7 @@ struct EngineArgRow: View {
                 }
 
             case .multiVersion(let versions):
-                HStack(spacing: 10) {
-                    labelText
+                editFormRow(label) {
                     if versions.isEmpty {
                         // 没有可选版本时明确说，不是画一个空下拉。
                         Text(L("磁盘上还没有可选版本"))
@@ -214,21 +211,21 @@ struct EngineArgRow: View {
             case .array:
                 // 必须可编辑：`RTP` 与 `arguments` 会被启动流程真的读走（`MkxpzConfig.resolveRtp` / `WineRuntime.plan`），
                 // 只画成只读文本等于这两个参数永远改不了。
-                VStack(alignment: .leading, spacing: 3) {
-                    labelText
-                    TextField("", text: arrayTextBinding, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(1...6)
-                        .font(.system(size: 11, design: .monospaced))
-                    Text(L("一行一项；留空表示不额外添加。"))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                editFormRow(label) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        TextField("", text: arrayTextBinding, axis: .vertical)
+                            .formFieldStyle()
+                            .lineLimit(1...6)
+                            .font(.system(size: 11, design: .monospaced))
+                        Text(L("一行一项；留空表示不额外添加。"))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
 
             case .unsupported(let type):
                 // 不静默跳过：跳过会让用户以为参数不存在。
-                HStack(spacing: 8) {
-                    labelText
+                editFormRow(label) {
                     Text(String(format: L("不支持的类型「%@」（只读）"), "\(type ?? "?")"))
                         .font(.caption)
                         .foregroundStyle(.orange)
@@ -250,11 +247,5 @@ struct EngineArgRow: View {
         // 必须走翻译层，不能直接用 `def.label`（那是英文）。退化顺序：中文表 → manifest 的英文 label → 键名，
         // 判据在 `EngineArgsLabels.label(...)`。
         EngineArgsLabels.label(engine: engine, key: name, manifestLabel: def.label)
-    }
-
-    private var labelText: some View {
-        Text(label)
-            .font(.system(size: 12))
-            .frame(width: 150, alignment: .leading)
     }
 }
