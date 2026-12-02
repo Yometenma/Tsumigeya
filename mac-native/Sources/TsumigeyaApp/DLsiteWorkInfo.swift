@@ -161,13 +161,6 @@ struct DLsiteWorkInfo: View {
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
             }
 
-            if !work.tags.isEmpty && compactHeader {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L("题材标签")).font(.system(size: 14, weight: .semibold))
-                    tagChips
-                }
-            }
-
             HStack(spacing: 12) {
                 if !work.rj.isEmpty {
                     Text(work.rj).font(.caption.monospaced()).foregroundStyle(.secondary)

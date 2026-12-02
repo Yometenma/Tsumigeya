@@ -208,177 +208,180 @@ struct GameDetailView: View {
         let title = store.displayTitle(for: game)
         let isRunning = store.runningGames[game.id] != nil
 
-        return ZStack(alignment: .bottomLeading) {
-            // 柔和模糊的氛围底图，平滑过渡到画布背景；无网络图时用纯中性微光，不偏蓝、不画占位文字。
-            ZStack {
-                RadialGradient(
-                    colors: [
-                        Color.primary.opacity(0.045),
-                        Color.clear,
-                    ],
-                    center: .topLeading,
-                    startRadius: 20,
-                    endRadius: 520
-                )
-                if let url = store.artworkURL(for: game, preferPreview: true) {
-                    CachedRemoteImage(
-                        url: url,
-                        contentMode: .fill,
-                        external: work?.isExternal == true,
-                        maxPixelSize: 640
-                    )
-                    .id(url)
-                    .blur(radius: 46)
-                    .scaleEffect(1.18)
-                    .opacity(0.24)
-                }
+        return HStack(alignment: .bottom, spacing: 22) {
+            GameArtwork(
+                source: ArtworkSource(
+                    url: store.artworkURL(for: game, preferPreview: false),
+                    external: work?.isExternal == true,
+                    title: title
+                ),
+                contentMode: .fill,
+                isBlurred: store.isCoverBlurEnabled,
+                showBlurBadge: true
+            )
+            .frame(width: 232, height: 174)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
 
-                LinearGradient(
-                    colors: [
-                        Color.tsumigeyaCanvas.opacity(0.06),
-                        Color.tsumigeyaCanvas.opacity(0.62),
-                        Color.tsumigeyaCanvas,
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .clipped()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(engineDisplayName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
 
-            HStack(alignment: .bottom, spacing: 22) {
-                GameArtwork(
-                    source: ArtworkSource(
-                        url: store.artworkURL(for: game, preferPreview: false),
-                        external: work?.isExternal == true,
-                        title: title
-                    ),
-                    contentMode: .fill,
-                    isBlurred: store.isCoverBlurEnabled,
-                    showBlurBadge: true
-                )
-                .frame(width: 232, height: 174)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Text(engineDisplayName)
-                            .font(.system(size: 11, weight: .semibold))
+                    if let rj = work?.rj ?? lookup.rj, !rj.isEmpty, work?.isExternal != true {
+                        Text(rj)
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
-
-                        if let rj = work?.rj ?? lookup.rj, !rj.isEmpty, work?.isExternal != true {
-                            Text(rj)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(.ultraThinMaterial, in: Capsule())
-                        }
-
-                        if isRunning {
-                            HStack(spacing: 5) {
-                                Circle().fill(Color.green).frame(width: 6, height: 6)
-                                Text(L("正在游玩"))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.green)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.green.opacity(0.14), in: Capsule())
-                        }
                     }
 
-                    Text(title)
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
-
-                    if let workTitle = work?.title, !workTitle.isEmpty, workTitle != title {
-                        Text(workTitle)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
+                    if isRunning {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.green).frame(width: 6, height: 6)
+                            Text(L("正在游玩"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.green)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.green.opacity(0.14), in: Capsule())
                     }
-
-                    HStack(spacing: 10) {
-                        if let circle = work?.circle, !circle.isEmpty {
-                            if let onFilterByKeyword {
-                                Button(circle) { onFilterByKeyword(circle) }
-                                    .buttonStyle(.plain)
-                                    .font(.callout.weight(.medium))
-                                    .foregroundStyle(Color.tsumigeyaLink)
-                                    .help(L("按社团筛选游戏库"))
-                            } else {
-                                Text(circle).font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                            }
-                        }
-                        if let release = work?.releaseDate, !release.isEmpty {
-                            Text("·").foregroundStyle(.tertiary)
-                            Text(release).font(.callout).foregroundStyle(.secondary)
-                        }
-                        if let langs = work?.languages, !langs.isEmpty {
-                            Text("·").foregroundStyle(.tertiary)
-                            Text(langs.map(shortLanguageName).joined(separator: " / "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if let tags = work?.tags, !tags.isEmpty {
-                        FlowLayout(spacing: 6, lineSpacing: 6) {
-                            ForEach(tags.prefix(6), id: \.self) { tag in
-                                Button {
-                                    onFilterByKeyword?(tag)
-                                } label: {
-                                    Text(tag)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(.ultraThinMaterial, in: Capsule())
-                                        .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(onFilterByKeyword == nil)
-                            }
-                        }
-                    }
-
-                    if let stats = store.playStats[game.id], stats.sessions > 0 || stats.totalSeconds > 0 {
-                        HStack(spacing: 8) {
-                            Label(
-                                String(format: L("已玩 %@"), PlayStatsStore.formatDuration(seconds: stats.totalSeconds)),
-                                systemImage: "clock"
-                            )
-                            if let lastPlayed = PlayStatsStore.formatLastPlayed(stats.lastPlayedAt, locale: locale) {
-                                Text("·").foregroundStyle(.tertiary)
-                                Text(String(format: L("上次游玩 %@"), lastPlayed))
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    heroActionRow
-                        .padding(.top, 2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(title)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+
+                if let workTitle = work?.title, !workTitle.isEmpty, workTitle != title {
+                    Text(workTitle)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+
+                HStack(spacing: 10) {
+                    if let circle = work?.circle, !circle.isEmpty {
+                        if let onFilterByKeyword {
+                            Button(circle) { onFilterByKeyword(circle) }
+                                .buttonStyle(.plain)
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(Color.tsumigeyaLink)
+                                .help(L("按社团筛选游戏库"))
+                        } else {
+                            Text(circle).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let release = work?.releaseDate, !release.isEmpty {
+                        Text("·").foregroundStyle(.tertiary)
+                        Text(release).font(.callout).foregroundStyle(.secondary)
+                    }
+                    if let langs = work?.languages, !langs.isEmpty {
+                        Text("·").foregroundStyle(.tertiary)
+                        Text(langs.map(shortLanguageName).joined(separator: " / "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let tags = work?.tags, !tags.isEmpty {
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                        ForEach(tags, id: \.self) { tag in
+                            Button {
+                                onFilterByKeyword?(tag)
+                            } label: {
+                                Text(tag)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(onFilterByKeyword == nil)
+                        }
+                    }
+                }
+
+                if let stats = store.playStats[game.id], stats.sessions > 0 || stats.totalSeconds > 0 {
+                    HStack(spacing: 8) {
+                        Label(
+                            String(format: L("已玩 %@"), PlayStatsStore.formatDuration(seconds: stats.totalSeconds)),
+                            systemImage: "clock"
+                        )
+                        if let lastPlayed = PlayStatsStore.formatLastPlayed(stats.lastPlayedAt, locale: locale) {
+                            Text("·").foregroundStyle(.tertiary)
+                            Text(String(format: L("上次游玩 %@"), lastPlayed))
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
+                heroActionRow
+                    .padding(.top, 2)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 22)
-            .padding(.bottom, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            // 放入 background + GeometryReader：模糊氛围图严格服从 Hero 内容高度，
+            // 不会在远程大图加载完成后把 Hero 撑高。
+            GeometryReader { geo in
+                ZStack {
+                    RadialGradient(
+                        colors: [
+                            Color.primary.opacity(0.045),
+                            Color.clear,
+                        ],
+                        center: .topLeading,
+                        startRadius: 20,
+                        endRadius: 520
+                    )
+                    if let url = store.artworkURL(for: game, preferPreview: true) {
+                        CachedRemoteImage(
+                            url: url,
+                            contentMode: .fill,
+                            external: work?.isExternal == true,
+                            maxPixelSize: 640
+                        )
+                        .id(url)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 46)
+                        .scaleEffect(1.18)
+                        .opacity(0.24)
+                    }
+                    LinearGradient(
+                        colors: [
+                            Color.tsumigeyaCanvas.opacity(0.06),
+                            Color.tsumigeyaCanvas.opacity(0.62),
+                            Color.tsumigeyaCanvas,
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+            }
+        }
     }
 
     private var heroActionRow: some View {
