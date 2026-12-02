@@ -53,6 +53,7 @@
 // 根本不会执行到那行检查，取消请求会被网络超时吞掉（用户点了取消还要再等 60 秒）。
 import Darwin
 import Foundation
+import Synchronization
 
 // MARK: - 架构
 
@@ -240,7 +241,7 @@ public protocol DownloadTransport: Sendable {
 /// 不是假实现里随手写的一句 throw。
 ///
 /// ⚠️ 系统代理：`URLSession` 默认就会读系统代理设置，不需要显式装配。
-public final class URLSessionTransport: DownloadTransport, @unchecked Sendable {
+public final class URLSessionTransport: DownloadTransport, Sendable {
 
     private let configuration: URLSessionConfiguration
 
@@ -289,10 +290,13 @@ public final class URLSessionTransport: DownloadTransport, @unchecked Sendable {
 
 /// 把 `URLSessionDataDelegate` 的回调桥成「一个头 + 一个块流」。
 ///
-/// 全部状态都在 `lock` 里读写：delegate 的回调来自 URLSession 的内部串行队列，
-/// 而 `open()` / `cancel()` 来自调用方的并发域 —— 没有锁的话，
+/// 全部状态在 `Mutex` 里读写：delegate 的回调来自 URLSession 的内部串行队列，
+/// 而 `open()` / `cancel()` 来自调用方的并发域 —— 不同步的话，
 /// 「取消」与「收到 response」会互相覆盖对方的 continuation（概率低，但一发生就是挂死）。
-final class BodyStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+///
+/// `NSObject` 的继承让它在 delegate 位置仍要标 `Sendable`；这里不是 `@unchecked` ——
+/// 所有可变状态都进了 `Mutex`，编译器能自己确认这一点。
+final class BodyStreamDelegate: NSObject, URLSessionDataDelegate, Sendable {
 
     /// `open()` 需要等到的响应头。
     struct Head: Sendable {
@@ -300,60 +304,59 @@ final class BodyStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sen
         let totalBytes: Int64?
     }
 
-    private let lock = NSLock()
-    private var headContinuation: CheckedContinuation<Head, any Error>?
-    private var chunkContinuation: AsyncThrowingStream<Data, any Error>.Continuation?
-    private var task: URLSessionTask?
-    private var session: URLSession?
-    private var didFinish = false
-    private var isCancelled = false
+    /// 一把锁包住的全部可变状态。
+    private struct State {
+        var headContinuation: CheckedContinuation<Head, any Error>?
+        var chunkContinuation: AsyncThrowingStream<Data, any Error>.Continuation?
+        var task: URLSessionTask?
+        var session: URLSession?
+        var didFinish = false
+        var isCancelled = false
+    }
+
+    private let state = Mutex(State())
 
     func attach(task: URLSessionTask, session: URLSession) {
-        lock.lock()
-        self.task = task
-        self.session = session
-        let alreadyCancelled = isCancelled
-        lock.unlock()
+        let alreadyCancelled = state.withLock { state -> Bool in
+            state.task = task
+            state.session = session
+            return state.isCancelled
+        }
         if alreadyCancelled { task.cancel() }
     }
 
     func attach(chunks: AsyncThrowingStream<Data, any Error>.Continuation) {
-        lock.lock()
-        chunkContinuation = chunks
-        lock.unlock()
+        state.withLock { $0.chunkContinuation = chunks }
     }
 
     func attach(head: CheckedContinuation<Head, any Error>) {
-        lock.lock()
-        if didFinish || isCancelled {
-            lock.unlock()
-            head.resume(throwing: DownloadError.cancelled)
-            return
+        let rejected = state.withLock { state -> Bool in
+            if state.didFinish || state.isCancelled { return true }
+            state.headContinuation = head
+            return false
         }
-        headContinuation = head
-        lock.unlock()
+        if rejected { head.resume(throwing: DownloadError.cancelled) }
     }
 
     /// 取消（幂等）。
     func cancel() {
-        lock.lock()
-        if isCancelled {
-            lock.unlock()
-            return
+        // 取出待办与「是不是第一个取消者」必须在**同一次**加锁里完成：
+        // 分两次的话，中间插进来的 `didCompleteWithError` 可能已经把 continuation
+        // 取走了，第二次加锁读到 nil 就会以为「没人等」，那条 continuation 永远不 resume。
+        let pending = state.withLock { state -> (head: CheckedContinuation<Head, any Error>?, chunks: AsyncThrowingStream<Data, any Error>.Continuation?, task: URLSessionTask?, session: URLSession?)? in
+            guard !state.isCancelled else { return nil }
+            state.isCancelled = true
+            let value = (state.headContinuation, state.chunkContinuation, state.task, state.session)
+            state.headContinuation = nil
+            state.chunkContinuation = nil
+            return value
         }
-        isCancelled = true
-        let pendingHead = headContinuation
-        let pendingChunks = chunkContinuation
-        headContinuation = nil
-        chunkContinuation = nil
-        let task = self.task
-        let session = self.session
-        lock.unlock()
+        guard let pending else { return }
 
-        task?.cancel()
-        pendingHead?.resume(throwing: DownloadError.cancelled)
-        pendingChunks?.finish(throwing: DownloadError.cancelled)
-        session?.invalidateAndCancel()
+        pending.task?.cancel()
+        pending.head?.resume(throwing: DownloadError.cancelled)
+        pending.chunks?.finish(throwing: DownloadError.cancelled)
+        pending.session?.invalidateAndCancel()
     }
 
     // MARK: URLSessionDataDelegate
@@ -368,42 +371,40 @@ final class BodyStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sen
             ? Int64(response.expectedContentLength)
             : nil
 
-        lock.lock()
-        let pendingHead = headContinuation
-        headContinuation = nil
-        let cancelled = isCancelled
-        lock.unlock()
+        let snapshot = state.withLock { state -> (CheckedContinuation<Head, any Error>?, Bool) in
+            let pendingHead = state.headContinuation
+            state.headContinuation = nil
+            return (pendingHead, state.isCancelled)
+        }
 
         // ⚠️ 非 2xx 也用 `.allow`：状态码由 Downloader 判定并抛错，
         //    这里若改成 `.cancel`，错误就会先变成「URLError.cancelled」，
         //    把「404」这个**真正的原因**盖掉。
-        pendingHead?.resume(returning: Head(statusCode: http?.statusCode ?? -1, totalBytes: total))
-        completionHandler(cancelled ? .cancel : .allow)
+        snapshot.0?.resume(returning: Head(statusCode: http?.statusCode ?? -1, totalBytes: total))
+        completionHandler(snapshot.1 ? .cancel : .allow)
     }
 
     func urlSession(
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data
     ) {
-        lock.lock()
-        let chunks = chunkContinuation
-        let cancelled = isCancelled
-        lock.unlock()
-        guard !cancelled else { return }
-        chunks?.yield(data)
+        let snapshot = state.withLock { state -> (AsyncThrowingStream<Data, any Error>.Continuation?, Bool) in
+            (state.chunkContinuation, state.isCancelled)
+        }
+        guard !snapshot.1 else { return }
+        snapshot.0?.yield(data)
     }
 
     func urlSession(
         _ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?
     ) {
-        lock.lock()
-        didFinish = true
-        let pendingHead = headContinuation
-        let pendingChunks = chunkContinuation
-        headContinuation = nil
-        chunkContinuation = nil
-        let cancelled = isCancelled
-        let heldSession = self.session
-        lock.unlock()
+        let snapshot = state.withLock { state -> (CheckedContinuation<Head, any Error>?, AsyncThrowingStream<Data, any Error>.Continuation?, Bool, URLSession?) in
+            state.didFinish = true
+            let value = (state.headContinuation, state.chunkContinuation, state.isCancelled, state.session)
+            state.headContinuation = nil
+            state.chunkContinuation = nil
+            return value
+        }
+        let (pendingHead, pendingChunks, cancelled, heldSession) = snapshot
 
         // 没收到 response 就结束 = 连接层失败（DNS / TLS / 超时）
         if let pendingHead {
@@ -428,10 +429,10 @@ final class BodyStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sen
 
 /// 顺序写文件的小句柄。
 ///
-/// `@unchecked Sendable` 的理由：它只在**同一个** async 调用链里顺序使用（
-/// 一个下载一个 sink），没有并发写；锁会带来无意义的开销。
-/// 换成 `FileHandle` 直接跨 `await` 传是不行的 —— Swift 6 里它不是 `Sendable`。
-final class FileSink: @unchecked Sendable {
+/// 不是 `@unchecked`：字段全是 `let`，`FileHandle` 与 `String` 本身都是 `Sendable`，
+/// 编译器能自己确认。**约束仍在调用方**：一个下载一个 sink，只在**同一个** async
+/// 调用链里顺序使用（`FileSink` 内部不加锁，并发 `append` 会写坏文件）。
+final class FileSink: Sendable {
     private let path: String
     private let handle: FileHandle
 
@@ -654,19 +655,13 @@ extension InstallEnvironment {
 
 /// 「累计字节」的单次写入盒子（`InstallEnvironment.download` 要求返回 `Int64`）。
 ///
-/// `@unchecked Sendable` 的理由与 `FileSink` 相同：只在一次下载的生命周期内使用，
-/// 写入发生在 `Downloader` 的顺序回调里，读取发生在它返回之后 —— 没有并发竞争。
-private final class FinalBytes: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Int64 = 0
+/// `Mutex` 而不是 `@unchecked Sendable`：写入发生在 `Downloader` 的顺序回调里，
+/// 读取发生在它返回之后 —— 本可以断言「没有并发」，但这里加锁的代价可以忽略，
+/// 换来编译器自己认的 `Sendable`，将来回调换成并发投递也不会静默写坏。
+private final class FinalBytes: Sendable {
+    private let stored = Mutex<Int64>(0)
 
-    var value: Int64 {
-        lock.lock(); defer { lock.unlock() }
-        return stored
-    }
+    var value: Int64 { stored.withLock { $0 } }
 
-    func set(_ bytes: Int64) {
-        lock.lock(); defer { lock.unlock() }
-        stored = bytes
-    }
+    func set(_ bytes: Int64) { stored.withLock { $0 = bytes } }
 }

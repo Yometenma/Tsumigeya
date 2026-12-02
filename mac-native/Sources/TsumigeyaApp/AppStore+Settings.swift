@@ -17,14 +17,29 @@ extension AppStore {
     }
 
     /// 读设置。
+    ///
+    /// ⚠️ **同步读盘**：冷启动那条路（`AppStore.load()`）不调这里 ——
+    ///    它在后台用 `readSettings(dataDir:)` 读完、回主线程 `applySettings(_:)`。
+    ///    这个入口留给快照验收这类「已经站在主线程、只要一份当前设置」的场景。
     func loadSettings() {
-        if case .loaded(let map) = JSONStore.load([String: JSONValue].self, from: settingsURL, quarantineCorrupt: false) {
-            settings = map
-        } else {
-            // 没有 / 损坏 → 空字典（所有项回落到默认值）
-            settings = [:]
+        applySettings(Self.readSettings(dataDir: dataDir))
+    }
+
+    /// 读 `global-settings.json`（**会读盘，不要在 `@MainActor` 上直接调**）。
+    ///
+    /// 没有文件或文件损坏 → 空字典（所有项回落到默认值）。
+    nonisolated static func readSettings(dataDir: String) -> [String: JSONValue] {
+        let url = URL(fileURLWithPath: dataDir).appendingPathComponent("global-settings.json")
+        if case .loaded(let map) = JSONStore.load([String: JSONValue].self, from: url, quarantineCorrupt: false) {
+            return map
         }
-        applyInterfaceLanguage(InterfaceLanguage.fromSetting(SettingsDefaults.string(.language, from: settings)))
+        return [:]
+    }
+
+    /// 把读好的设置装进状态，并立刻应用界面语言。
+    func applySettings(_ loaded: [String: JSONValue]) {
+        settings = loaded
+        applyInterfaceLanguage(InterfaceLanguage.fromSetting(SettingsDefaults.string(.language, from: loaded)))
     }
 
     /// 给 SwiftUI 用的 locale：切换语言后视图重算，`Text` 才会去新语言的表里取文案。

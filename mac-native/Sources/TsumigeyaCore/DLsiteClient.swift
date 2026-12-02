@@ -47,6 +47,12 @@ public struct DLsiteURLTransport: DLsiteTransport {
         }
         var request = URLRequest(url: parsed)
         request.timeoutInterval = timeout
+        // ⚠️ **不吃系统 `URLCache`**：本层已经有自己的缓存
+        //    （`<dataDir>/dlsite/<RJ>.json` + TTL + `refresh` 开关），
+        //    两套缓存叠在一起时，「强制刷新」这条用户指令会被 `URLSession.shared`
+        //    的默认 `.useProtocolCachePolicy` 吃掉 —— 磁盘缓存里那份旧 HTML
+        //    原样返回，页面看着「刷新了但内容没变」。
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         // ⚠️ 伪装成浏览器：DLsite 会对无 UA 的请求返回 403。
         //    这不是「绕过反爬」，而是**最基本的 HTTP 规范遵循**
         //    （默认的 URLSession UA 会被当作脚本）。

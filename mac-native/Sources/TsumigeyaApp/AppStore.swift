@@ -72,6 +72,14 @@ final class AppStore {
     var games: [GameRecord] { library.games }
     private(set) var dataDir: String = ""
     private(set) var isLoading = true
+
+    /// 当前这一轮 `load()` 的令牌。旧任务回来时对不上就整体丢弃。
+    ///
+    /// ⚠️ 只判 `dataDir` 是不够的：连续两次 `load()` 指向**同一个**目录时，
+    ///    先发起的那次若读盘更慢，会把它的旧快照覆盖到后一次的结果上
+    ///    （表现为「点了重新加载，看到的还是上一轮的内容」）。
+    @ObservationIgnored
+    private var loadToken = UUID()
     /// 加载失败的原因（有值 = 界面该显示错误，而不是空白）。
     var loadError: String? { library.loadError }
     /// 数据目录降级警告（有值 = 该提示用户 —— 静默降级是错的）。
@@ -134,6 +142,30 @@ final class AppStore {
 
     // MARK: - 加载
 
+    /// 后台读盘的结果（目录 + 快照 + 设置），一次性回主线程赋值。
+    private struct LoadPayload: Sendable {
+        let directory: String
+        let warning: DataDirResolution.DataDirWarning?
+        let snapshot: LibrarySnapshot
+        let settings: [String: JSONValue]
+    }
+
+    /// 冷启动读盘入口。默认实现就是真正读盘的那份；单测注入可控实现
+    /// 来复现「先发起的加载读得慢」这种顺序（否则这条判据没法稳定触发）。
+    ///
+    /// ⚠️ `@ObservationIgnored`：这两个闭包只被 `load()` 读一次，不是界面状态；
+    ///    进观察表只会让赋值多一次广播。
+    @ObservationIgnored
+    var loadSnapshot: @Sendable (String) async -> LibrarySnapshot = { dataDir in
+        await LibrarySnapshotLoader.loadInBackground(dataDir: dataDir)
+    }
+
+    /// 读设置的入口，同 `loadSnapshot`。
+    @ObservationIgnored
+    var loadSettingsFile: @Sendable (String) async -> [String: JSONValue] = { dataDir in
+        AppStore.readSettings(dataDir: dataDir)
+    }
+
     func load(dataDirectory: String? = nil) async {
         cancelBatchMeta()
         saveSessions.values.forEach { $0.invalidate() }
@@ -144,18 +176,58 @@ final class AppStore {
         offlineSessions.removeAll()
         isLoading = true
 
-        let resolution = DataDir.resolve()
-        dataDir = dataDirectory ?? resolution.path
-        dataDirWarning = dataDirectory == nil ? resolution.warning : nil
-        operationError = library.load(dataDirectory: dataDir)
-        metadata.reset(dataDirectory: dataDir)
+        // 这一轮加载的令牌：连点两次「重新加载」时，先发起的那个任务读盘更慢，
+        // 它回来时不能把后一轮的状态（可能是另一个数据目录）盖回旧结果。
+        let token = UUID()
+        loadToken = token
+
+        // 目录解析、三份读盘（games / library-meta / 旁挂元数据 + reconcile）与
+        // 设置读取全在后台完成：库大时它们会把冷启动首帧压住。
+        // 两个闭包在进后台之前取出值，不在读盘路径上再读界面属性。
+        let payload = await Self.readOffMainActor(
+            dataDirectory: dataDirectory,
+            loadSnapshot: loadSnapshot,
+            readSettings: loadSettingsFile)
+        guard loadToken == token else { return }
+
+        dataDir = payload.directory
+        dataDirWarning = dataDirectory == nil ? payload.warning : nil
+        metadata.reset(dataDirectory: payload.directory)
+
+        if let reconcileError = library.apply(payload.snapshot, dataDirectory: payload.directory) {
+            operationError = String(format: L("已有资料的自动分类未更新：%@"), "\(reconcileError)")
+        } else {
+            operationError = nil
+        }
 
         // 启动时读取设置并应用外观，不能等到打开设置页才生效。
-        loadSettings()
+        applySettings(payload.settings)
         applyAppearance()
 
         isLoading = false
         refreshRunning()
+    }
+
+    /// 后台那一步：解析目录 → 读三份数据 + 设置。**不碰任何界面状态。**
+    nonisolated private static func readOffMainActor(
+        dataDirectory: String?,
+        loadSnapshot: @Sendable (String) async -> LibrarySnapshot,
+        readSettings: @Sendable (String) async -> [String: JSONValue]
+    ) async -> LoadPayload {
+        // 目录解析也是同步文件操作（要 createDirectory），一并放到后台。
+        let resolved: (path: String, warning: DataDirResolution.DataDirWarning?) = await Task.detached(priority: .userInitiated) {
+            if let dataDirectory { return (dataDirectory, nil) }
+            let resolution = DataDir.resolve()
+            return (resolution.path, resolution.warning)
+        }.value
+
+        async let snapshot = loadSnapshot(resolved.path)
+        async let settings = readSettings(resolved.path)
+        return LoadPayload(
+            directory: resolved.path,
+            warning: resolved.warning,
+            snapshot: await snapshot,
+            settings: await settings)
     }
 
     // MARK: - 协调

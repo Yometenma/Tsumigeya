@@ -72,28 +72,54 @@ final class GameLibraryState {
         invalidateDerived()
     }
 
-    func load(dataDirectory: String) -> String? {
+    /// 把后台读完的快照一次性装进状态（**只在 `@MainActor` 上调**）。
+    ///
+    /// 冷启动的读盘在 `LibrarySnapshotLoader` 里完成，这里只做赋值：
+    /// 库里几千条时，`games.json` 解码、`library-meta.json` 解析、
+    /// `GameMetaStore.loadAll` 的逐条转码和 `reconcile` 的扫盘写盘
+    /// 都不再落在首帧上。
+    ///
+    /// - Returns: `reconcile` 失败的原始错误描述（`nil` = 自动分类已更新）。
+    ///   ⚠️ 这里返回**错误原文**而不是拼好的提示：那份文案 key 在 App 的 `.lproj` 里。
+    @discardableResult
+    func apply(_ snapshot: LibrarySnapshot, dataDirectory: String) -> String? {
         dataDir = dataDirectory
-        do { games = try file.read().ordered; loadError = nil }
-        catch { games = []; loadError = "\(error)" }
-        var warning: String?
-        if loadError == nil {
-            do { _ = try LibraryClassification.change(.reconcile(gameIDs: games.map(\.id)), dataDir: dataDir) }
-            catch { warning = String(format: L("已有资料的自动分类未更新：%@"), "\(error)") }
-        }
-        reloadRelatedData()
-        return warning
+        loadError = snapshot.loadError
+        games = snapshot.games
+        applyMeta(
+            categories: snapshot.categories,
+            assignments: snapshot.assignments,
+            overrides: snapshot.classificationOverrides,
+            metadata: snapshot.searchMetadata)
+        return snapshot.reconcileError
     }
 
     private func reloadRelatedData() {
         let loaded = LibraryMetaStore.load(dataDir: dataDir)
-        categories = loaded.meta.categories
-        assignments = loaded.meta.assignments
-        classificationOverrides = Dictionary(uniqueKeysWithValues: games.compactMap { game in
-            guard let state = loaded.raw[game.id]?.objectValue?["classification"] else { return nil }
-            return (game.id, state)
-        })
-        searchMetadata = GameMetaStore.loadAll(dataDir: dataDir)
+        var overrides: [String: JSONValue] = [:]
+        for game in games {
+            if let state = loaded.raw[game.id]?.objectValue?["classification"] {
+                overrides[game.id] = state
+            }
+        }
+        applyMeta(
+            categories: loaded.meta.categories,
+            assignments: loaded.meta.assignments,
+            overrides: overrides,
+            metadata: GameMetaStore.loadAll(dataDir: dataDir))
+    }
+
+    /// 分类、归属与旁挂元数据的唯一赋值入口（读盘路径与写回路径共用）。
+    private func applyMeta(
+        categories: CategoryDefs,
+        assignments: CategoryAssignments,
+        overrides: [String: JSONValue],
+        metadata: [String: GameDlsiteMeta]
+    ) {
+        self.categories = categories
+        self.assignments = assignments
+        self.classificationOverrides = overrides
+        self.searchMetadata = metadata
         if let activeCategory, categories[activeCategory] == nil { self.activeCategory = nil }
     }
 
