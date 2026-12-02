@@ -52,14 +52,15 @@ Add a game you have already downloaded and extracted to your library, and it ide
 
 ## ✦ Recent updates
 
-**v3.1.8**
+**v3.2.0**
 
-- Fixed the Translation tab for NScripter and RPG Maker 2000／2003 games, which always sat on "reading assistance config" — these engines have no injectable script layer, so there is no injection session at all, and the UI mistook that for still loading. Both tabs now open the offline editor directly.
-- Offline write-back now refuses while the game is running (a running engine rewrites the script from memory) and refuses stale game records, so it can't write into a reused game id. Previously only the button was disabled.
-- Backup files are now uniformly `.tsumigeya-bak`; the older `*.bak` names are still recognised so restoring and cleanup won't be blocked by "unrecognised files".
-- Filled in the missing English and Japanese strings for Ruby Marshal parsing, NScripter offline rewriting, the RPG Maker 2000／2003 database, offline saves, and the write-back guards.
+- **Launch check before starting**: the "diagnose before launch" switch now actually runs. When it finds a blocking problem (missing runtime, unreadable game folder) it stops the launch and says which item failed instead of failing later with a vague error.
+- **Scanning a folder now tells you what it skipped**: with the "recognise games whose engine isn't installed yet" switch off, bulk import only takes games that can start right now, and the result reports how many candidates were skipped — so a shorter list doesn't look like a failed scan.
+- **Other language versions are detected**: the detail page notices when the same work also exists as a `_CHN` / `_EN` / `_JP` variant, either as a subfolder or a sibling folder, and offers to switch. Folders without a recognisable suffix are never guessed at.
+- **Faster cold start and lighter redraws**: reading the library moved off the main thread, so a big library no longer stalls the first frame. Cover downloads reuse one connection, refreshing a single cover no longer clears the whole decoded cache, the detail page and sidebar stop touching the disk while drawing, and sidebar rows are built lazily.
+- **Settings and engine parameters**: empty setting rows and switches that did nothing are gone, and reinstalling an engine no longer silently discards the launch parameters you had filled in. Array parameters such as RTP folders and Wine arguments are editable line by line.
 
-[Download v3.1.8 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.1.8) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
+[Download v3.2.0 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.2.0) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
 
 <a id="features"></a>
 
