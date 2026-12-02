@@ -142,7 +142,7 @@ struct LibraryPresentationTests {
         let game = try #require(store.games.first)
         let view: AnyView
         switch surface {
-        case "侧边栏": view = AnyView(SidebarGameRow(game: game, isSelected: true, isRunning: false, action: {}))
+        case "侧边栏": view = AnyView(SidebarGameRow.make(store: store, game: game, isSelected: true, action: {}))
         case "详情": view = AnyView(RootView(selection: game.id, loadsOnAppear: false))
         case "编辑": view = AnyView(GameEditView(game: game))
         case "搜索结果": view = AnyView(DLsiteSearchResults(hits: [.init(rj: "RJ123456", title: game.gameTitle,

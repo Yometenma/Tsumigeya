@@ -124,6 +124,8 @@ final class AppStore: ObservableObject {
     typealias Group = GameLibraryState.Group
     var groups: [Group] { library.groups }
     var filteredGames: [GameRecord] { library.filteredGames }
+    /// 缓存过的筛选结果 id 列表（侧边栏 `onChange` 直接比较它，不每次重绘都新建数组）。
+    var filteredGameIDs: [String] { library.filteredGameIDs }
 
     /// 按 id 查一个游戏。
     func game(id: String) -> GameRecord? {
@@ -822,12 +824,6 @@ final class AppStore: ObservableObject {
             throw LibraryIntake.Failure(L("未识别出游戏引擎，请选择包含游戏资源的目录。"))
         }
         return result
-    }
-
-    func gameFolderExists(_ game: GameRecord) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: DetectPath.gameDirForFiles(game.gamePath),
-                                              isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     func addBatch(_ candidates: [LibraryIntake.Candidate]) -> Bool {

@@ -78,7 +78,7 @@ struct RootView: View {
             editingGameID = id
             _ = store.consumeEditRequest()
         }
-        .onChange(of: store.filteredGames.map(\.id)) { _, ids in
+        .onChange(of: store.filteredGameIDs) { _, ids in
             if let selection, !ids.contains(selection) { self.selection = nil }
         }
     }
@@ -151,16 +151,15 @@ struct RootView: View {
                 LazyVStack(alignment: .leading, spacing: 5) {
                     ForEach(store.groups) { group in
                         DisclosureGroup(isExpanded: groupExpansion(for: group.id)) {
-                            VStack(spacing: 2) {
+                            // ⚠️ 内层也必须是 `LazyVStack`：一个大分类展开时，
+                            //    `VStack` 会一次性实例化整组 `SidebarGameRow`（连同封面视图），
+                            //    外层 `LazyVStack` 只懒到「分组」这一层，管不到组内。
+                            LazyVStack(spacing: 2) {
                                 ForEach(group.games, id: \.id) { game in
-                                    SidebarGameRow(
-                                        game: game,
-                                        isSelected: selection == game.id,
-                                        isRunning: store.runningGames[game.id] != nil
-                                    ) {
-                                        page = .library
-                                        selection = game.id
-                                    }
+                                    sidebarRow(for: game)
+                                        // 行内容只在下面这几项变化时重绘；
+                                        // `store` 的任何其它变化（后台抓取、下载进度…）都不再穿透进来。
+                                        .equatable()
                                 }
                             }
                             .padding(.top, 2)
@@ -246,6 +245,14 @@ struct RootView: View {
         )
     }
 
+    /// 把一条游戏记录压成侧边栏一行（派生字段在 `SidebarGameRow.make` 里算一次）。
+    private func sidebarRow(for game: GameRecord) -> SidebarGameRow {
+        SidebarGameRow.make(store: store, game: game, isSelected: selection == game.id) {
+            page = .library
+            selection = game.id
+        }
+    }
+
     private func sidebarNavigationButton(_ target: AppPage, systemImage: String, title: String) -> some View {
         Button {
             page = target
@@ -297,28 +304,66 @@ struct RootView: View {
     }
 }
 
-struct SidebarGameRow: View {
-    let game: GameRecord
+struct SidebarGameRow: View, Equatable {
+    /// 行里只放**渲染所需的最小不可变字段**：不订阅 `AppStore`。
+    ///
+    /// ⚠️ 之前这里持有 `@EnvironmentObject store` 并直接读 `game`：
+    ///    任何一次 store 变更（后台抓取进度、封面缓存、运行状态…）都会把
+    ///    整个侧边栏每一行都标脏 —— 懒加载省下的实例化又被重绘吃掉。
+    ///    现在等值判据就是这几个字段，别的变化穿透不进来。
+    let artwork: ArtworkSource
+    let title: String
+    let engineLabel: String
     let isSelected: Bool
     let isRunning: Bool
+    let helpText: String
     let action: () -> Void
-    @EnvironmentObject private var store: AppStore
+
+    /// 闭包不参与比较：`action` 每次重绘都是新值，比较它等于永不命中缓存。
+    ///
+    /// ⚠️ 必须写 `nonisolated`：`Equatable` 的 `==` 是非隔离要求，
+    ///    而 `View` 里的闭包让这个类型默认落到了 main actor 上（Swift 6 会报错）。
+    nonisolated static func == (lhs: SidebarGameRow, rhs: SidebarGameRow) -> Bool {
+        lhs.artwork == rhs.artwork && lhs.title == rhs.title
+            && lhs.engineLabel == rhs.engineLabel && lhs.isSelected == rhs.isSelected
+            && lhs.isRunning == rhs.isRunning && lhs.helpText == rhs.helpText
+    }
+
+    /// 把一条游戏记录压成行所需的**最小不可变字段**（唯一一处派生点）。
+    ///
+    /// ⚠️ 派生字段（封面地址、作品名、引擎名）在这里算一次并作为值传下去，
+    ///    行本身不订阅 `AppStore`；配合 `Equatable`，无关状态变化不触发重绘。
+    @MainActor
+    static func make(store: AppStore, game: GameRecord, isSelected: Bool, action: @escaping () -> Void) -> SidebarGameRow {
+        let title = store.displayTitle(for: game)
+        return SidebarGameRow(
+            artwork: ArtworkSource(
+                url: store.artworkURL(for: game, preferPreview: false),
+                external: store.meta(for: game.id)?.work.isExternal == true,
+                title: title),
+            title: title,
+            engineLabel: EngineRegistry.find(folder: game.gameEngine)?.name ?? game.gameEngine,
+            isSelected: isSelected,
+            isRunning: store.runningGames[game.id] != nil,
+            helpText: game.gamePath,
+            action: action)
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                GameArtwork(game: game)
+                GameArtwork(source: artwork)
                     .frame(width: 34, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.displayTitle(for: game))
+                    Text(title)
                         .font(.system(size: 11.5, weight: .medium))
                         .lineLimit(1)
                     HStack(spacing: 4) {
                         Circle()
                             .fill(isRunning ? Color.green : Color.secondary.opacity(0.35))
                             .frame(width: 5, height: 5)
-                        Text(isRunning ? L("正在游玩") : (EngineRegistry.find(folder: game.gameEngine)?.name ?? game.gameEngine))
+                        Text(isRunning ? L("正在游玩") : engineLabel)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -335,7 +380,7 @@ struct SidebarGameRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .buttonStyle(.plain)
-        .help(game.gamePath)
+        .help(helpText)
     }
 }
 // MARK: - 搜索框

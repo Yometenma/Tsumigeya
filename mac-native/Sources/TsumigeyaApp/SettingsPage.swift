@@ -53,18 +53,12 @@ struct SettingsPage: View {
                             if group.keys.isEmpty {
                                 InfoRows()
                             } else {
-                                ForEach(group.keys.filter { SettingRow(key: $0).isAvailable }, id: \.self) { key in
-                                    SettingRow(key: key)
-                                }
-                                // 界面语言由 SettingRow 的 .language 分支渲染（唯一一处），
+                                // 顺序 = `SettingsGroups` 里的 `keys` 顺序，这里不再做任何筛选：
+                                // 分组里列出的每一项都有真实消费者与渲染分支（`noMissing` 那条测试守着完整性）。
+                                // 界面语言由 `SettingRow` 的 `.language` 分支渲染（唯一一处），
                                 // 这里不再重复放一行只读文案。
-                                let unavailable = group.keys.filter { !SettingRow(key: $0).isAvailable }
-                                if !unavailable.isEmpty {
-                                    DisclosureGroup(String(format: L("尚未提供的选项（%lld）"), unavailable.count)) {
-                                        ForEach(unavailable, id: \.self) { key in
-                                            SettingRow(key: key).disabled(true)
-                                        }
-                                    }
+                                ForEach(group.keys, id: \.self) { key in
+                                    SettingRow(key: key)
                                 }
                             }
                         } header: {
@@ -106,25 +100,6 @@ struct SettingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            // ⚠️ **还没接上的设置要标出来**。
-            //
-            //    表现：用户改了开关看不出变化，会怀疑软件坏了，
-            //    而不会想到「这功能还没做完」。
-            //    所以没实现的前面挂一个「尚未实现」标记，说清它现在没作用。
-            if let note = pendingNote {
-                HStack(spacing: 6) {
-                    Text(L("尚未实现"))
-                        .font(.system(size: 9, weight: .medium))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.secondary.opacity(0.15), in: Capsule())
-                        .foregroundStyle(.secondary)
-                    Text(note.text)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
             switch key {
             case .metadataPreferredLanguage, .metadataFallbackLanguage:
                 Picker(key == .metadataPreferredLanguage ? L("作品信息优先语言") : L("缺失时回退语言"), selection: Binding(
@@ -267,11 +242,6 @@ struct SettingRow: View {
         }
         }
 
-    /// 未实现的选项挂一句说明，避免用户把「还没做」当成「坏了」。
-    struct Note {
-        let text: String
-    }
-
     private func stringBinding(_ key: SettingsGroups.Key) -> Binding<String> {
         Binding(get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) })
     }
@@ -286,14 +256,6 @@ struct SettingRow: View {
         case .metadataSearchURLPath: L("结果链接路径")
         case .metadataSearchSummaryPath: L("结果摘要路径")
         default: L("附加参数（JSON，不含密钥）")
-        }
-    }
-    var isAvailable: Bool { pendingNote == nil }
-
-    private var pendingNote: Note? {
-        switch key {
-        case .nonInstalledAutodetect, .diagnoseBeforeLaunch, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt, .appearance, .language, .deletionConfirmation, .metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters:
-            return nil
         }
     }
 }

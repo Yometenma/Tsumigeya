@@ -3,14 +3,29 @@ import Combine
 import TsumigeyaCore
 
 /// 游戏库记录、分类和筛选的唯一状态所有者；不持有运行时或资料请求任务。
+///
+/// ⚠️ 侧边栏每次重绘都会读 `groups` / `filteredGames` / `game(id:)`。
+///    这三样原来一个是「每次访问都全量过滤 + 排序 + 分组」的计算属性、
+///    一个是线性扫描的 `first { }`；库大了之后每次绘制都在重算同一份结果。
+///    所以这里维护**索引与派生缓存**：源头变了才失效，读的时候才重建。
 @MainActor
 final class GameLibraryState: ObservableObject {
-    @Published private(set) var games: [GameRecord] = []
-    @Published private(set) var categories: CategoryDefs = [:]
-    @Published private(set) var assignments: CategoryAssignments = [:]
+    @Published private(set) var games: [GameRecord] = [] {
+        didSet { rebuildGamesIndex() }
+    }
+    @Published private(set) var categories: CategoryDefs = [:] {
+        didSet { invalidateDerived() }
+    }
+    @Published private(set) var assignments: CategoryAssignments = [:] {
+        didSet { invalidateDerived() }
+    }
     @Published private(set) var loadError: String?
-    @Published var searchText = ""
-    @Published var activeCategory: String?
+    @Published var searchText = "" {
+        didSet { invalidateDerived() }
+    }
+    @Published var activeCategory: String? {
+        didSet { invalidateDerived() }
+    }
     @Published private var classificationOverrides: [String: JSONValue] = [:]
     var manualClassificationGameIDs: Set<String> {
         Set(classificationOverrides.compactMap { id, value in
@@ -19,9 +34,42 @@ final class GameLibraryState: ObservableObject {
         })
     }
     private var dataDir = ""
-    @Published private var searchMetadata: [String: GameDlsiteMeta] = [:]
+    @Published private var searchMetadata: [String: GameDlsiteMeta] = [:] {
+        didSet { invalidateDerived() }
+    }
     var metadataByGameID: [String: GameDlsiteMeta] { searchMetadata }
     private var file: GameLibraryFile { GameLibraryFile(dataDir: dataDir) }
+
+    // MARK: - 索引与派生缓存
+
+    /// id → 记录。随 `games` 一起重建，`game(id:)` 从线性扫描变成查表。
+    private var gamesByID: [String: GameRecord] = [:]
+
+    /// 上次算出来的派生结果；`nil` = 还没算或已失效。
+    private var cachedFilteredGames: [GameRecord]?
+    private var cachedFilteredGameIDs: [String]?
+    private var cachedGroups: [Group]?
+
+    /// 分组标题里含界面文案（`未分类` / 分类显示名），缓存必须跟着界面语言一起作废。
+    private var cachedGroupsLanguage: InterfaceLanguage?
+
+    /// 派生结果实际重算的次数。只给单测用：没有这个计数，
+    /// 「重绘不再重算」这条契约就没有能失败的判据（去掉缓存也照样全绿）。
+    private(set) var derivedRebuildCount = 0
+
+    /// 源头一变就作废派生结果。**不在这里重算**：
+    /// 只改了个搜索词又没人读列表时，不该白算一遍。
+    private func invalidateDerived() {
+        cachedFilteredGames = nil
+        cachedFilteredGameIDs = nil
+        cachedGroups = nil
+        cachedGroupsLanguage = nil
+    }
+
+    private func rebuildGamesIndex() {
+        gamesByID = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        invalidateDerived()
+    }
 
     func load(dataDirectory: String) -> String? {
         dataDir = dataDirectory
@@ -59,7 +107,8 @@ final class GameLibraryState: ObservableObject {
 
     func metadata(for gameId: String) -> GameDlsiteMeta? { searchMetadata[gameId] }
 
-    func game(id: String) -> GameRecord? { games.first { $0.id == id } }
+    /// 按 id 查一个游戏（查表，不再每次都扫整表）。
+    func game(id: String) -> GameRecord? { gamesByID[id] }
 
     private func perform(_ operation: (GameLibraryFile) throws -> GameMap) throws {
         guard loadError == nil else { throw LibraryIntake.Failure(L("游戏库加载失败，请先处理读取错误。")) }
@@ -107,7 +156,19 @@ final class GameLibraryState: ObservableObject {
     ///  ① **多归属**：一个游戏可以出现在**多个**分组里（与标签一致）
     ///  ② **未归类放最后**，且**不能藏起来**（藏了用户以为游戏丢了）
     ///  ③ 搜索/筛选后为空的组**不显示**（否则一堆空标题）
+    ///
+    /// 结果缓存在 `cachedGroups`，只随源头（含界面语言）失效 —— 侧边栏重绘不再重算分组。
     var groups: [Group] {
+        let language = InterfaceLanguageStore.shared.language
+        if let cachedGroups, cachedGroupsLanguage == language { return cachedGroups }
+        let computed = computeGroups()
+        cachedGroups = computed
+        cachedGroupsLanguage = language
+        return computed
+    }
+
+    private func computeGroups() -> [Group] {
+        derivedRebuildCount += 1
         let filtered = filteredGames
 
         // 分类顺序（按 order，相同 order 按 id —— 保证稳定）
@@ -147,6 +208,8 @@ final class GameLibraryState: ObservableObject {
     ///
     /// ⚠️ 判据**不要**写在 View 里（踩过：画错不报错，只能靠单测钉）。
     var filteredGames: [GameRecord] {
+        if let cachedFilteredGames { return cachedFilteredGames }
+        derivedRebuildCount += 1
         var result = LibraryFilter.apply(
             games: games,
             searchText: searchText,
@@ -159,7 +222,19 @@ final class GameLibraryState: ObservableObject {
                 (assignments[game.id] ?? []).contains(activeCategory)
             }
         }
+        cachedFilteredGames = result
         return result
     }
 
+    /// 过滤结果的 id 列表（侧边栏 `onChange` 的判据）。
+    ///
+    /// ⚠️ 不要在 View 里写 `store.filteredGames.map(\.id)`：那是**每次重绘**都新建
+    ///    一个 `[String]`，再拿去做等值比较 —— 一次绘制 O(n) 分配 + O(n) 比较。
+    ///    这里跟着 `cachedFilteredGames` 一起缓存，重绘只是读一个数组。
+    var filteredGameIDs: [String] {
+        if let cachedFilteredGameIDs { return cachedFilteredGameIDs }
+        let ids = filteredGames.map(\.id)
+        cachedFilteredGameIDs = ids
+        return ids
+    }
 }

@@ -29,6 +29,22 @@ struct GameDetailView: View {
     @State private var tab: DetailTab
     @StateObject private var lookup = GameDetailLookup()
 
+    /// 目录存在性与语言版本事实（`.task` 里算一次，`body` 只读）。
+    ///
+    /// ⚠️ `body` 会在 `AppStore` **任意** `@Published` 变化时重算
+    ///    （运行状态轮询、搜索框输入、资料刷新…）。把
+    ///    `contentsOfDirectory` / `fileExists` 留在 `body` 里，等于每次重绘都在
+    ///    主线程扫一遍游戏目录。所以扫描结果存这里，`body` 不碰文件系统。
+    @State private var folderFacts: GameFolderFacts?
+
+    /// 触发重新扫描的键：换游戏、目录被重新定位、改语言偏好都要重算。
+    private var folderFactsKey: String {
+        [game.id, game.gamePath,
+         store.settingString(.preferredLanguage),
+         store.settingString(.fallbackLanguage)]
+            .joined(separator: "\u{1F}")
+    }
+
     init(game: GameRecord, onEdit: (() -> Void)? = nil,
          onManageEngines: (() -> Void)? = nil, initialTab: DetailTab = .overview) {
         self.game = game
@@ -84,6 +100,17 @@ struct GameDetailView: View {
             guard store.meta(for: game.id) == nil else { return }
             await lookup.load(game: game)
         }
+        .task(id: folderFactsKey) {
+            let path = game.gamePath
+            let preferred = store.settingString(.preferredLanguage)
+            let fallback = store.settingString(.fallbackLanguage)
+            let facts = await Task.detached(priority: .utility) {
+                GameFolderProbe.facts(gamePath: path, preferred: preferred, fallback: fallback)
+            }.value
+            // 换游戏或目录后又回来的旧结果不能盖掉新一轮的事实。
+            guard !Task.isCancelled else { return }
+            folderFacts = facts
+        }
         .scrollIndicators(.automatic)
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showsDiagnostics) {
@@ -93,7 +120,7 @@ struct GameDetailView: View {
     }
 
     private var header: some View {
-        return GameArtwork(game: game, contentMode: .fit, preferPreview: true)
+        return GameArtwork(source: artworkSource, contentMode: .fit, preferPreview: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .aspectRatio(16 / 9, contentMode: .fit)
             .background(Color(nsColor: .controlBackgroundColor))
@@ -178,12 +205,6 @@ struct GameDetailView: View {
             Button(L("查找作品…")) { store.beginManualRJ(gameId: game.id) }
                 .controlSize(.small).disabled(busy)
         }
-    }
-
-    /// 游戏目录名（父目录的最后一段）。
-    private var folderHint: String {
-        let dir = DetectPath.gameDirForFiles(game.gamePath)
-        return (dir as NSString).lastPathComponent
     }
 
     // MARK: - 信息区
@@ -309,20 +330,20 @@ struct GameDetailView: View {
     /// 只在三件事同时成立时出现：设置里开了提示、目录名认得出语言、
     /// 且这一版不是首选也不是次选。**不提示**认不出的目录 —— 那占绝大多数，
     /// 提示它们只是噪音。
+    ///
+    /// ⚠️ 判据（`GameFolderProbe` / `LanguageVariant`）已在 `.task` 里算好并存进
+    ///    `folderFacts`；这里**只读结果**，绝不在绘制期间碰文件系统。
     @ViewBuilder
     private var languageVariantHint: some View {
-        let folder = DetectPath.gameDirForFiles(game.gamePath)
         if store.settingBool(.languageSwitchPrompt),
-           LanguageVariant.preferenceMismatch(
-                gameFolder: folder,
-                preferred: store.settingString(.preferredLanguage),
-                fallback: store.settingString(.fallbackLanguage)) == true {
-            let others = LanguageVariant.siblings(of: folder)
+           let facts = folderFacts,
+           facts.preferenceMismatch == true {
+            let others = facts.siblings
             VStack(alignment: .leading, spacing: 6) {
                 Label(
                     String(format: L("这一版不是你的偏好语言（%@）。"),
                            LanguageVariant.languageName(
-                            of: (folder as NSString).lastPathComponent)),
+                            of: (facts.folder as NSString).lastPathComponent)),
                     systemImage: "character.bubble")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -378,7 +399,8 @@ struct GameDetailView: View {
     private var infoRows: some View {
         VStack(alignment: .leading, spacing: 10) {
             infoRow(L("路径"), game.gamePath, mono: true)
-            if !store.gameFolderExists(game) {
+            // 「目录不存在」同样只读 `.task` 的结果：绘制期间不做 `fileExists`。
+            if folderFacts?.exists == false {
                 Label(L("游戏目录不存在，请从更多菜单重新定位。"), systemImage: "folder.badge.questionmark")
                     .foregroundStyle(.orange)
             }
@@ -460,5 +482,13 @@ struct GameDetailView: View {
 
     private var engineDisplayName: String {
         EngineRegistry.find(folder: game.gameEngine)?.name ?? game.gameEngine
+    }
+
+    /// 详情页头图用的作品图来源（同样是值，不让 `GameArtwork` 自己订阅 store）。
+    private var artworkSource: ArtworkSource {
+        ArtworkSource(
+            url: store.artworkURL(for: game, preferPreview: true),
+            external: store.meta(for: game.id)?.work.isExternal == true,
+            title: store.displayTitle(for: game))
     }
 }

@@ -293,7 +293,6 @@
 "尚未保存的信息会丢失。分类归属为即时保存，不会撤销。" = "Unsaved changes will be lost. Category assignments are saved immediately and are not undone.";
 "尚未翻译" = "Not translated yet";
 "尚未确定目录" = "Folder not set yet";
-"尚未实现" = "Not Implemented";
 "尚无候选游戏" = "No candidate games";
 "设置" = "Settings";
 "设置分组" = "Settings Group";
@@ -575,7 +574,6 @@
 "Wine 正在安装，请等待安装结束后再打开环境设置。" = "Wine is installing; wait for it to finish before opening environment settings.";
 "Wine 正在安装，请等待安装结束后再启动。" = "Wine is installing; wait for it to finish before launching.";
 "默认跟随系统语言；系统语言不是中文、英文或日文时显示英文。切换后界面立即更新。" = "Follows the system language by default; if it is not Chinese, English or Japanese, English is used. The interface updates immediately.";
-"尚未提供的选项（%lld）" = "Options not available yet (%lld)";
 
 /* 插值句（%@ 为占位符） */
 "%@  已下载 %@" = "%@  downloaded %@";
