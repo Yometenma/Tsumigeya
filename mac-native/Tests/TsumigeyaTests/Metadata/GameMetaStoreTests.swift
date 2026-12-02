@@ -7,18 +7,11 @@ import Testing
 @Suite("游戏元数据读写")
 struct GameMetaStoreTests {
 
-    /// 造一个**唯一**的临时数据目录。
+    /// 造一个唯一的临时数据目录。
     ///
-    /// ⚠️⚠️ **不能用固定路径**（本鱼实测踩到）。
-    ///
-    ///    Swift Testing 的测试**默认并行执行**，而同一批测试用同一个固定目录
-    ///    （`.../meta-store`）会互相覆盖：
-    ///      · 测试 A 刚写 `gameId 1`，测试 B 的 `defer` 就把整个目录删了
-    ///      · 表现是**随机几条失败**，重跑可能又过
-    ///
-    ///    ⚠️ 这与「DlsiteService 的缓存目录」那条是同一类：
-    ///       固定共享资源 + 并行 = 间歇性失败。间歇性失败比稳定失败更糟
-    ///       （本鱼会以为是别的原因，重跑一次又过了，然后当没事）。
+    /// 不能用固定路径：Swift Testing 默认并行执行，同一批测试用同一个固定目录会互相覆盖 ——
+    /// 一边刚写入、另一边的 `defer` 就把整个目录删了，表现是随机几条失败、重跑可能又过。
+    /// 与 DlsiteService 缓存目录那条同类：固定共享资源加并行等于间歇性失败，而间歇性失败比稳定失败更糟。
     func makeDataDir() -> String {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("meta-store-\(UUID().uuidString)")
@@ -51,9 +44,7 @@ struct GameMetaStoreTests {
         #expect(loaded.work.coverUrl == "https://img.dlsite.jp/a.jpg")
     }
 
-    /// ⚠️⚠️ **本文件最重要的一条**：保存元数据时分类必须还在。
-    ///
-    /// 守的是：一次改 DLsite 信息就把用户的分类全抹了（S7 的真 bug）。
+    /// 保存元数据时分类必须还在：一次改 DLsite 信息不能把用户的分类抹掉。
     @Test("不抹掉分类")
     func doesNotWipeCategories() throws {
         let dataDir = makeDataDir()

@@ -13,13 +13,8 @@ struct AppStoreReliabilityTests {
         return url
     }
 
-    /// ⚠️ **「自动识别未装引擎的游戏」必须真的影响批量扫描**。
-    ///
-    /// 守的是：这个开关曾经完全没有消费者，界面能改、结果不变。
-    /// 现在关掉时 `scanGames` 会滤掉引擎未就绪的候选，并把跳过数量报给界面。
-    ///
-    /// 夹具：一个 `kirikiri` 目录（数据目录里没有它的运行时）+
-    /// 一个 `wine` 目录（Wine 由系统运行时兜底判定，这里只关心 kirikiri 被滤掉）。
+    /// 「自动识别未装引擎的游戏」必须真的影响批量扫描：关掉时 `scanGames` 会滤掉引擎未就绪的候选，并把跳过数量报给界面。
+    /// 夹具：一个 `kirikiri` 目录（数据目录里没有它的运行时）加一个 `wine` 目录（由系统运行时兜底判定，这里只关心 kirikiri 被滤掉）。
     @Test("关掉未装引擎识别时批量扫描跳过这些候选并计数")
     func scanSkipsUninstalledWhenDisabled() async throws {
         let dir = try directory()

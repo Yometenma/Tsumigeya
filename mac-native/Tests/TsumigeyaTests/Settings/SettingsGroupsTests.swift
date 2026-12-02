@@ -9,9 +9,8 @@ import Testing
 @Suite("设置分组完整性")
 struct SettingsGroupsIntegrityTests {
 
-    /// ⚠️ **本文件最重要的一条**：每个设置项都恰好被某个分组列一次。
-    ///
-    /// 守的是：搬家时漏一项 → 用户找不到那个开关，而且**没有任何东西会报错**。
+    /// 每个设置项都恰好被某个分组列一次。
+    /// 搬家时漏一项时用户找不到那个开关，而且没有任何东西会报错。
     @Test("没有漏掉的设置项")
     func noMissing() {
         let missing = SettingsGroups.missingSettings()
@@ -58,23 +57,18 @@ struct SettingsGroupsIntegrityTests {
 @Suite("分组归类")
 struct SettingsGroupSemanticsTests {
 
-    /// 语言组：界面语言 + 多语言版本偏好三项。
-    ///
-    /// ⚠️ 这三项（首选／次选语言、非偏好语言版提示）曾被当作「有默认值、
-    ///    无消费者」摘除过一次。现在它们有真实消费者：
-    ///    `LanguageVariant` 按目录名后缀识别版本，详情页按设置出提示。
-    ///    这条测试守住「它们必须留在 language 组里」——拆开会让用户在两处找。
+    /// 语言组：界面语言加多语言版本偏好三项。
+    /// 这三项（首选 / 次选语言、非偏好语言版提示）有真实消费者：`LanguageVariant` 按目录名后缀识别版本，
+    /// 详情页按设置出提示。它们必须留在 language 组里，拆开会让用户在两处找。
     @Test("语言组")
     func languageGroup() {
         let keys = SettingsGroups.group(.language)?.keys ?? []
         #expect(keys == [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt])
     }
 
-    /// ⚠️ 两个「影响这次启动」的开关同组。
-    ///
-    /// ⚠️ 曾经的 `checkModuleUpdatesOnStartup`（启动时检查引擎更新）已摘除：
-    ///    整条更新检查链从未实现，它唯一依赖的 `hasUpdate` 在生产代码里零调用。
-    ///    不把无效开关显示为可用。
+    /// 两个「影响这次启动」的开关同组。
+    /// `checkModuleUpdatesOnStartup`（启动时检查引擎更新）已摘除：整条更新检查链从未实现，它依赖的 `hasUpdate` 零调用。
+    /// 不把无效开关显示为可用。
     @Test("启动相关开关同组")
     func launchKeysTogether() {
         let keys = SettingsGroups.group(.launch)?.keys ?? []
@@ -82,10 +76,7 @@ struct SettingsGroupSemanticsTests {
         #expect(SettingsGroups.Key(rawValue: "checkModuleUpdatesOnStartup") == nil)
     }
 
-    /// ⚠️ **`data` 组没有设置项**（只放只读信息）。
-    ///
-    /// 这条是**刻意的空**，不是漏项 —— 它解释为什么 `missingSettings()` 里
-    /// 不该出现 data 组的成员（它本来就没有）。
+    /// `data` 组没有设置项，只放只读信息。这是刻意的空，不是漏项；`missingSettings()` 不应要求它有成员。
     @Test("data 组只放只读信息")
     func dataGroupIsInfoOnly() {
         #expect(SettingsGroups.group(.data)?.keys.isEmpty == true)
@@ -102,9 +93,7 @@ struct SettingsGroupSemanticsTests {
     }
 
     /// 游戏库组只放当前可用的删确认。
-    ///
-    /// ⚠️ 存档走游戏详情「存档」页的手动导入导出，本就不需要设置项；
-    ///    曾经的 `saveSyncMode` 只存了一个从不被读取的 `none`，已摘除。
+    /// 存档走游戏详情「存档」页的手动导入导出；`saveSyncMode` 只存了一个从不被读取的 `none`，已摘除。
     @Test("游戏库组")
     func libraryGroup() {
         let keys = SettingsGroups.group(.library)?.keys ?? []
@@ -118,11 +107,9 @@ struct SettingsGroupSemanticsTests {
 @Suite("设置默认值")
 struct SettingsDefaultsTests {
 
-    /// ⚠️ **所有布尔项只有一个默认值来源：`booleans` 表**。
-    ///
-    /// 守的是：曾经有过第二套「缺省当开」的机制（`defaultOn`），
-    /// 两套并存时「用户没设过」随时可能被读成「用户开了」或「用户关了」。
-    /// 那套机制的唯一消费者是已摘除的多语言偏好开关，现在不再存在。
+    /// 所有布尔项只有一个默认值来源：`booleans` 表。
+    /// 曾有第二套「缺省当开」的机制（`defaultOn`），两套并存时「用户没设过」随时可能被读成开或关；
+    /// 那套机制的唯一消费者是已摘除的多语言偏好开关。
     @Test("没有第二套布尔默认值机制")
     func singleBooleanDefaultSource() {
         // 未在表里的键一律当关，不会被某个隐藏清单抬成开
@@ -139,7 +126,7 @@ struct SettingsDefaultsTests {
         let empty: [String: JSONValue] = [:]
         #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: empty) == false)
 
-        // ⚠️ **读不出类型时也当关**（不能因为值坏了就打开功能）
+        // 读不出类型时也当关，不能因为值坏了就打开功能。
         let garbage: [String: JSONValue] = ["diagnoseBeforeLaunch": .string("x")]
         #expect(SettingsDefaults.boolean(.diagnoseBeforeLaunch, from: garbage) == false)
 
@@ -169,7 +156,7 @@ struct SettingsDefaultsTests {
         #expect(SettingsDefaults.string(.language, from: empty) == "system")
     }
 
-    /// 空字符串**不能**当有效值（会回落到默认）。
+    /// 空字符串不能当有效值（会回落到默认）。
     @Test("空字符串回落默认值")
     func emptyStringFallsBack() {
         let blank: [String: JSONValue] = ["appearance": .string("")]

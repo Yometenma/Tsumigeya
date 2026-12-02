@@ -7,7 +7,7 @@ import Testing
 @Suite("DLsite 查找决策")
 struct DlsiteLookupPlanTests {
 
-    /// ⚠️ **路径里有 RJ → 直接用 RJ**（用户明确要求）。
+    /// 路径里有 RJ 时直接用 RJ。
     @Test("有 RJ 就用 RJ")
     func prefersRJ() throws {
         let dir = FileManager.default.temporaryDirectory
@@ -57,7 +57,7 @@ struct DlsiteLookupPlanTests {
 @Suite("搜索关键词清洗")
 struct SearchKeywordTests {
 
-    /// ⚠️ **去掉末尾的版本号**（`Ver.1.0.10` 带着搜会搜不到）。
+    /// 去掉末尾的版本号：`Ver.1.0.10` 带着搜会搜不到。
     @Test("去掉版本号")
     func stripsVersion() {
         #expect(DlsiteLookup.searchKeyword(from: "Unholy maiden Ver.1.0.10") == "Unholy maiden")
@@ -65,7 +65,7 @@ struct SearchKeywordTests {
         #expect(DlsiteLookup.searchKeyword(from: "游戏名 Ver1.0") == "游戏名")
     }
 
-    /// ⚠️ **只删「像版本标注」的末尾括号**。
+    /// 只删「像版本标注」的末尾括号。
     @Test("删版本标注括号")
     func stripsVersionBracket() {
         #expect(DlsiteLookup.searchKeyword(
@@ -74,9 +74,8 @@ struct SearchKeywordTests {
             from: "某游戏（汉化版）") == "某游戏")
     }
 
-    /// ⚠️⚠️ **不能删主标题里的括号**（那是标题的一部分）。
-    ///
-    /// 守的是：洗过头就搜不到。`□■魔法少女□■` 这种括号是作品名的一部分。
+    /// 不能删主标题里的括号（那是标题的一部分）：洗过头就搜不到。
+    /// `□■魔法少女□■` 这种括号是作品名的一部分。
     @Test("保留主标题括号")
     func keepsTitleBrackets() {
         // 括号里没有版本标记 → 保留
@@ -97,8 +96,7 @@ struct SearchKeywordTests {
         #expect(DlsiteLookup.searchKeyword(from: "   ") == "")
     }
 
-    /// ⚠️ **清洗结果不能是空的**（否则搜不到）。
-    /// 即使原标题全是版本号，也要留点东西。
+    /// 清洗结果不能为空，否则搜不到：即使原标题全是版本号，也要留点东西。
     @Test("不会洗成空")
     func neverEmpty() {
         // `Ver.1.0` 单独一个 → 洗完是空 → 调用方会走 manual，那是合理的
@@ -107,10 +105,8 @@ struct SearchKeywordTests {
     }
 
     /// 从路径兜底推断关键词。
-    ///
-    /// ⚠️ 注意 `DetectPath.gameDirForFiles` 对**目录**会退到**父目录**
-    ///    （它假设传的是文件）。所以这里要传「目录里的一个文件」的路径，
-    ///    才能得到那个目录本身。本鱼第一版直接传目录 → 得到父目录 → 断言失败。
+    /// 注意 `DetectPath.gameDirForFiles` 对目录会退到父目录（它假设传的是文件），
+    /// 所以这里要传「目录里的一个文件」的路径，才能得到那个目录本身。
     @Test("从路径推断")
     func fromPath() throws {
         let dir = FileManager.default.temporaryDirectory
@@ -118,7 +114,7 @@ struct SearchKeywordTests {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        // 传目录**里的一个文件**（`Game.exe`），这样 gameDirForFiles 得到的是这个目录
+        // 传目录里的一个文件（`Game.exe`），这样 gameDirForFiles 得到的是这个目录。
         let gamePath = (dir.path as NSString).appendingPathComponent("Game.exe")
         let kw = DlsiteLookup.fallbackKeyword(fromPath: gamePath)
         #expect(kw.contains("Unholy"), "实际: \(kw)")
@@ -138,10 +134,8 @@ struct DlsiteSearchParseTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    /// ⚠️ **真实搜索页解析出 4 条**（正片 + 3 DLC）。
-    ///
-    /// 这个数字本身就是判据：DLsite 的搜索结果**会混进 DLC / 续作**，
-    /// 所以绝不能自动选第一条。
+    /// 真实搜索页解析出 4 条（正片 + 3 DLC）。
+    /// 这个数字本身就是判据：DLsite 的搜索结果会混进 DLC 与续作，所以不能自动选第一条。
     @Test("解析出正片与 DLC")
     func parsesAllHits() throws {
         let html = try fixture()
@@ -155,20 +149,14 @@ struct DlsiteSearchParseTests {
         #expect(hits.dropFirst().allSatisfy { $0.title.contains("DLC") })
     }
 
-    /// ⚠️ **社团名不能混进 HTML 标签**（本鱼实测踩到的 bug）。
+    /// 社团名不能混进 HTML 标签。
     @Test("社团名干净")
     func circleIsClean() throws {
         let html = try fixture()
         let hits = DLsiteSearch.parse(html)
-        // ⚠️ **只断言「拿到的 circle 是干净的」，不要求每条都有**。
-        //
-        //    本鱼第一版用 `#require` 要求**每条**都有 circle，结果第 4 条
-        //    （最后一条记录）返回 nil 就红了。
-        //
-        //    ⚠️ 那条为什么 nil 本鱼没查清（chunk 边界 / 结构镜像），
-        //    但**关键判据是「不为 nil 时是否干净」** —— 那才是那个 bug（混进标签）。
-        //    强求每条都有是**过度约束**，它会因为无关的原因红，
-        //    而红了之后本鱼会去查错方向。
+        // 只断言「拿到的 circle 是干净的」，不要求每条都有。
+        // 用 `#require` 要求每条都有会因最后一条记录返回 nil 而红，而关键判据是「不为 nil 时是否干净」；
+        // 强求每条都有属过度约束，红了之后会去查错方向。
         var cleanCount = 0
         for hit in hits {
             guard let circle = hit.circle else { continue }
@@ -193,7 +181,7 @@ struct DlsiteSearchParseTests {
         }
     }
 
-    /// ⚠️ **按 RJ 去重**（每个 RJ 在记录里重复 5 次）。
+    /// 按 RJ 去重（每个 RJ 在记录里重复 5 次）。
     @Test("无重复 RJ")
     func noDuplicates() throws {
         let html = try fixture()
@@ -202,7 +190,7 @@ struct DlsiteSearchParseTests {
         #expect(Set(rjs).count == rjs.count, "有重复 RJ")
     }
 
-    /// **保持页面顺序**（DLsite 的相关性排序有意义）。
+    /// 保持页面顺序：DLsite 的相关性排序有意义。
     @Test("保持顺序")
     func keepsOrder() throws {
         let html = try fixture()
@@ -217,13 +205,13 @@ struct DlsiteSearchParseTests {
         #expect(DLsiteSearch.isResultPage(html))
     }
 
-    /// ⚠️ **非结果页 → 返回 false**（搜不到时 DLsite 返回普通页）。
+    /// 非结果页返回 false：搜不到时 DLsite 返回普通页。
     @Test("非结果页")
     func notResultPage() {
         #expect(!DLsiteSearch.isResultPage("<html><title>DLsite 首页</title></html>"))
     }
 
-    /// ⚠️ **没有结构化锚点 → 返回空**（不退回宽松模式）。
+    /// 没有结构化锚点返回空，不退回宽松模式。
     @Test("无锚点返回空")
     func noAnchors() {
         // 只有 href，没有 data-list_item_product_id
@@ -243,7 +231,7 @@ struct DlsiteSearchParseTests {
         #expect(ja?.contains("%") == true, "日文关键词必须编码")
     }
 
-    /// ⚠️ 非法 category 回落 maniax（防注入）。
+    /// 非法 category 回落 maniax（防注入）。
     @Test("category 校验")
     func categoryValidation() {
         let url = DLsiteSearch.searchURL(

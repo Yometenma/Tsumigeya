@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - 测试用工具
 
-/// 测试临时目录（与 P0-P2 的写法一致：`temporaryDirectory` + UUID，用完删）。
+/// 测试临时目录：`temporaryDirectory` 加 UUID，用完删。
 struct TempDir {
     let url: URL
 
@@ -51,10 +51,8 @@ struct TarRun {
     let status: Int32
 }
 
-/// 在**指定的环境**里跑一次 tar（测试专用，生产走 `Extract.extractArchive`）。
-///
-/// - Parameter env: 要用的完整环境字典。传 `Extract.tarEnv(base: ...)` = 生产口径；
-///   传裸的病态字典 = 复现故障。
+/// 在指定的环境里跑一次 tar（测试专用，生产走 `Extract.extractArchive`）。
+/// `env` 传 `Extract.tarEnv(base: ...)` 是生产口径，传裸的病态字典用于复现故障。
 func runTar(_ args: [String], env: [String: String]) -> TarRun {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: Extract.tarPath)
@@ -82,15 +80,12 @@ func runTar(_ args: [String], env: [String: String]) -> TarRun {
                   status: process.terminationStatus)
 }
 
-/// 手工搓一个 ustar 归档（测试用）。
+/// 手工构造一个 ustar 归档（测试用）。
 ///
-/// 为什么要手搓而不是 `tar -cf`：
-///   ① `tar -cf` **造不出**带 `../` 的条目（它会拒绝/找不到那个路径，实测 `-cfP ../evil.txt`
-///      直接 `Cannot stat`）→ 「拒绝不安全包」那条测试就没法用真包做原料。
-///   ② 手搓可以把「名字里带换行」「名字里带 `..` 段」这类边界精确放进去。
-/// 实测 bsdtar 3.5.3 能正常读这种头（`-tf` 列出 `../evil.txt` / `ok.txt`，退出码 0）。
-///
-/// ⚠️ 这是**测试夹具**，不参与生产逻辑；生产路径只认 `Extract` 那一份实现。
+/// 不用 `tar -cf`：它造不出带 `../` 的条目（`-cfP ../evil.txt` 直接 `Cannot stat`），
+/// 「拒绝不安全包」那条测试就没有真包做原料；手搓还能把「名字里带换行」「名字里带 `..` 段」精确放进去。
+/// bsdtar 3.5.3 能正常读这种头（`-tf` 列出 `../evil.txt` / `ok.txt`，退出码 0）。
+/// 这是测试夹具，不参与生产逻辑；生产路径只认 `Extract`。
 struct UstarFixture {
 
     struct Entry {
@@ -156,7 +151,7 @@ struct UstarFixture {
     }
 }
 
-/// 断言某条路径被当作**不安全**拒绝（且是 `.unsafeArchive`，不是别的错误）。
+/// 断言某条路径被当作不安全拒绝，且错误是 `.unsafeArchive` 而不是别的。
 func expectUnsafe(_ entry: String, sourceLocation: SourceLocation = #_sourceLocation) {
     do {
         try Extract.assertSafeEntry(entry)
@@ -171,7 +166,7 @@ func expectUnsafe(_ entry: String, sourceLocation: SourceLocation = #_sourceLoca
     }
 }
 
-/// 断言某条路径**放行**。
+/// 断言某条路径放行。
 func expectSafe(_ entry: String, sourceLocation: SourceLocation = #_sourceLocation) {
     do {
         try Extract.assertSafeEntry(entry)
@@ -225,9 +220,8 @@ struct AssertSafeEntryRejectTests {
     func backslash() {
         expectUnsafe("a\\b")
         expectUnsafe("..\\x")
-        // ⚠️ 这条同时是「tar 八进制转义产物」的形状：
-        //    bsdtar 在无 LANG 时输出 `./\344\270\255...`，正是靠这条判据被拦下的。
-        //    所以**绝对不能**为了迁就转义输出而放行反斜杠 —— 那是安全判据（见文件头）。
+        // 这条同时是 tar 八进制转义产物的形状：bsdtar 在无 LANG 时输出 `./\344\270\255...`，正是靠这条判据被拦下的。
+        // 不能为了迁就转义输出而放行反斜杠 —— 那是安全判据（见文件头）。
         expectUnsafe("./\\344\\270\\255\\346\\226\\207.txt")
     }
 
@@ -241,12 +235,10 @@ struct AssertSafeEntryRejectTests {
         expectUnsafe("\u{001f}")
     }
 
-    /// ⚠️ **记录真实行为**：判据只覆盖 `U+0000-U+001F` 与 `U+007F`，
-    /// **不覆盖** `U+0080-U+009F`（C1 控制区）和 `U+2028`（行分隔符）。
+    /// 记录真实行为：判据只覆盖 `U+0000-U+001F` 与 `U+007F`，不覆盖 `U+0080-U+009F`（C1 控制区）和 `U+2028`。
     ///
-    /// 为什么不用 `CharacterSet.controlCharacters`：那个集合**比这 6 条宽**
-    /// （含 C1 区与 U+2028 等），会拒掉一些合法路径 → 与契约判据不一致。
-    /// 「照抄那 6 条」的意思是**不擅自加严也不放宽**，所以这里如实记录边界。
+    /// 不用 `CharacterSet.controlCharacters`：那个集合比这 6 条宽（含 C1 区与 U+2028 等），会拒掉合法路径、
+    /// 与契约判据不一致。照抄那 6 条的意思是不擅自加严也不放宽。
     @Test("C1 控制区不在判据范围内（真实行为）")
     func c1ControlCharactersAreAccepted() {
         expectSafe("a\u{0085}b")
@@ -258,13 +250,9 @@ struct AssertSafeEntryRejectTests {
         expectUnsafe("")
     }
 
-    /// 按**字节**判据的理由：组合标记能把 `\` 「粘」进一个更大的字素簇，
-    /// 让 `String.contains("\\")` **静默失效**（与 GameIni 的 CRLF 是同一类病：
-    /// Swift 的 String 方法按 Character 比较，而字素簇可以吃掉后面的组合标记）。
-    ///
-    /// 这条测试同时钉两件事：
-    ///   ① 我们的判据（字节级）**能**拦住它；
-    ///   ② Character 级判据**拦不住** —— 所以为什么不写成 `entry.contains("\\")`。
+    /// 按字节判据的理由：组合标记能把 `\` 粘进一个更大的字素簇，让 `String.contains("\\")` 静默失效。
+    /// Swift 的 String 方法按 Character 比较，而字素簇可以吃掉后面的组合标记（与 GameIni 的 CRLF 是同一类问题）。
+    /// 这条测试同时钉两件事：字节级判据能拦住它，Character 级判据拦不住。
     @Test("反斜杠被组合标记粘住：字节级能拒，Character 级会漏")
     func backslashWithCombiningMark() {
         // `\` + U+0301（组合尖音符）：一个 Character，字节层面是 0x5C + 0xCC 0x81
@@ -286,12 +274,9 @@ struct AssertSafeEntryRejectTests {
         expectUnsafe("c/d/../../e")
     }
 
-    /// ⚠️ **记录真实行为**（不是期望行为）：`..` 后面粘了组合标记，**不是**路径穿越。
-    ///
-    /// `"..\u{0301}"` 在文件系统里是一个名字叫「两个点加点符号」的**普通文件**，
-    /// 不等于 `..`（内核按字节比较路径段，不会把它规范化成父目录）。
-    /// 所以按字节判据（段长 ≠ 2）与 Character 级判据（`.` 后面那个不是纯 `.`）
-    /// **都不拒绝** —— 这是对的，不是漏。
+    /// 记录真实行为：`..` 后面粘了组合标记不是路径穿越。
+    /// `"..\u{0301}"` 在文件系统里是一个普通文件名，不等于 `..`（内核按字节比较路径段，不会规范化成父目录）。
+    /// 所以按字节判据（段长 ≠ 2）与 Character 级判据都不拒绝，这是对的，不是漏。
     @Test("`..` 粘组合标记不算穿越（真实行为）")
     func dottedWithCombiningMarkIsNotTraversal() {
         expectSafe("..\u{0301}/x")
@@ -313,9 +298,9 @@ struct AssertSafeEntryAcceptTests {
         expectSafe("./")
         expectSafe(".")
     }
-    /// ⚠️ **这一条是本文件最重要的放行测试**：中文名绝不能被判成不安全。
-    /// 它守着的是「不要为了 tar 的转义输出而放宽反斜杠判据」这个方向的反面 ——
-    /// 正常中文名必须一路绿灯（至于解压链路里怎么保证它不被转义，看下面的往返测试）。
+    /// 中文名绝不能被判成不安全。
+    /// 它与「不要为了 tar 的转义输出而放宽反斜杠判据」是同一件事的两面：正常中文名必须一路绿灯
+    /// （解压链路里怎么保证它不被转义见下面的往返测试）。
     @Test("中文名与空格")
     func unicodeAndSpaces() {
         expectSafe("游戏目录/启动器.exe")
@@ -353,8 +338,8 @@ struct TarEnvTests {
         #expect(env["LC_CTYPE"] == "en_US.UTF-8")
     }
 
-    /// 父环境必须**整体保留**：`Process.environment` 是整体替换，
-    /// 只装 LANG 的字典会把 PATH/HOME 一起丢掉（tar 在 mac 上会因此找不到东西）。
+    /// 父环境必须整体保留：`Process.environment` 是整体替换，只装 LANG 的字典会把 PATH / HOME 一起丢掉
+    /// （tar 在 mac 上因此找不到东西）。
     @Test("父环境原样保留")
     func basePreserved() {
         let env = Extract.tarEnv(base: ["PATH": "/usr/bin:/bin", "HOME": "/Users/x", "FOO": "bar"])
@@ -371,10 +356,8 @@ struct TarEnvTests {
         #expect(env["LANG"] == "en_US.UTF-8")
     }
 
-    /// ⚠️ **locale 必须无条件覆盖**：`LC_ALL` 的优先级**高于** `LANG`，
-    /// 尊重外部值（`LC_ALL ?? "en_US.UTF-8"`）时，
-    /// 外部只要有一个 `LC_ALL=C`，塞 UTF-8 的 `LANG` 也救不回来（实测八进制转义）。
-    /// 所以 Swift 版**无条件覆盖**。这条测试就是钉这个偏离。
+    /// locale 必须无条件覆盖：`LC_ALL` 的优先级高于 `LANG`，外部只要有一个 `LC_ALL=C`，
+    /// 塞 UTF-8 的 `LANG` 也救不回来（会得到八进制转义）。所以 `LC_ALL ?? "en_US.UTF-8"` 这种尊重外部值的写法不可用。
     @Test("宿主有 LC_ALL=C 也必须被覆盖")
     func overridesHostLocale() {
         let env = Extract.tarEnv(base: ["LANG": "C", "LC_ALL": "C", "LC_CTYPE": "C"])
@@ -410,8 +393,8 @@ struct ListingEntriesTests {
         #expect(entries == ["./a.txt", "./b/c.txt"])
     }
 
-    /// ⚠️ CRLF 必须正确切行。`split(separator: "\n")` 对 CRLF **只切出 1 行**
-    /// （`\r\n` 是一个 Character），这是 `GameIni.swift` 踩过的同一个坑。
+    /// CRLF 必须正确切行：`split(separator: "\n")` 对 CRLF 只切出 1 行（`\r\n` 是一个 Character），
+    /// 与 `GameIni.swift` 是同一个问题。
     @Test("CRLF 输出")
     func crlf() {
         let entries = Extract.listingEntries(from: "./a.txt\r\n./b.txt\r\n")
@@ -437,10 +420,8 @@ struct ListingEntriesTests {
 struct ExtractRoundTripTests {
 
     /// 造一个带中文名的源目录，打成归档。
-    ///
-    /// - Parameter env: 跑 `tar -cf` 用的环境。**故意也允许传病态环境** ——
-    ///   `-cf` 不受 LANG 影响（实测：包里存的名字始终是原文，用 UTF-8 环境读出来一模一样），
-    ///   但这让测试能覆盖「包是别的机器/别的环境打的」这种真实场景。
+    /// `env` 故意也允许传病态环境：`-cf` 不受 LANG 影响（包里存的名字始终是原文），
+    /// 但这让测试能覆盖「包是别的机器或别的环境打的」这种真实场景。
     private func makeArchive(in tmp: TempDir, env: [String: String]) throws -> String {
         try tmp.write("src/Game.exe", "binary-ish-content")
         try tmp.write("src/data/System.rvdata2", "data-content")
@@ -453,14 +434,12 @@ struct ExtractRoundTripTests {
         return archive
     }
 
-    /// ⚠️⚠️ **负对照：先证明「LANG 为空 → 中文名变八进制」这个坑真的在这台机器上。**
+    /// 负对照：先证明「LANG 为空 → 中文名变八进制」在本机确实存在。
     ///
-    /// 没有这一条，下面的往返测试就可能是「这台机器恰好有 LANG」而假绿 ——
-    /// 而这个坑最要命的地方正是「在别的机器/别的启动方式下才出现」。
-    ///
-    /// 本机实测（macOS 26.6.2 / bsdtar 3.5.3）：
-    ///   · 无 LANG/LC_ALL → `./\344\270\255\346\226\207 \346\226\207\344\273\266\345\220\215.txt`
-    ///   · `LANG=en_US.UTF-8` → `./中文 文件名.txt`
+    /// 没有这一条，下面的往返测试可能是「这台机器恰好有 LANG」而假绿，
+    /// 而这个问题的要害正是「在别的机器或别的启动方式下才出现」。
+    /// macOS 26.6.2 / bsdtar 3.5.3 的表现：无 LANG / LC_ALL 时输出 `./\344\270\255\346\226\207 ...`，
+    /// `LANG=en_US.UTF-8` 时输出 `./中文 文件名.txt`。
     @Test("负对照：LANG 为空时中文名确实会变成八进制转义")
     func bsdtarOctalEscapeReproduced() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -474,7 +453,7 @@ struct ExtractRoundTripTests {
         let raw = runTar(["-tf", archive], env: hostile)
         #expect(raw.status == 0, "tar -tf 失败：\(raw.stderr)")
 
-        // 转义输出的形状是 `./\344\270\255...`：**含反斜杠**，且中文名不见了
+        // 转义输出的形状是 `./\344\270\255...`：含反斜杠，且中文名不见了。
         let hasBackslash = raw.stdout.contains("\\")
         let hasRealChinese = raw.stdout.contains("中文 文件名.txt")
         #expect(hasBackslash, "预期无 LANG 时输出八进制转义（含反斜杠），实际：\(raw.stdout)")
@@ -488,10 +467,8 @@ struct ExtractRoundTripTests {
         #expect(!rejected.isEmpty, "预期转义条目被安全判据拒绝（这是老坑的症状）")
     }
 
-    /// **正向：同一套病态环境 + `Extract.tarEnv()` → 中文名完整往返。**
-    ///
-    /// 这条测试的判据是「文件名正确 + 内容正确」，不是「没抛错」——
-    /// 因为老坑的表现是「抛错」，修坏了的表现可能是「不抛错但名字是转义产物」。
+    /// 正向：同一套病态环境加 `Extract.tarEnv()` → 中文名完整往返。
+    /// 判据是「文件名正确 + 内容正确」，不是「没抛错」：问题表现为抛错，修坏了则可能不抛错但名字是转义产物。
     @Test("LANG 为空时，靠 tarEnv 也能完整往返（含中文名）")
     func roundTripWithChineseNamesUnderEmptyLang() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -506,7 +483,7 @@ struct ExtractRoundTripTests {
         try Extract.extractArchive(archive: archive, to: destination)
 
         let fm = FileManager.default
-        // 文件名必须**原文**（不是 `\344\270\255...` 那种转义产物）
+        // 文件名必须原文，不是 `\344\270\255...` 那种转义产物。
         let chinesePath = (destination as NSString).appendingPathComponent("中文 文件名.txt")
         #expect(fm.fileExists(atPath: chinesePath), "中文文件名必须原样落地")
         #expect(try String(contentsOfFile: chinesePath, encoding: .utf8) == "unicode content")
@@ -526,8 +503,7 @@ struct ExtractRoundTripTests {
         #expect(!all.contains { $0.contains("\\344") })
     }
 
-    /// 不传 locale 的对照组：说明「为什么必须走 tarEnv」——
-    /// 这一条**断言失败**是有意义的，它证明修复不可省。
+    /// 不传 locale 的对照组：说明为什么必须走 tarEnv。这一条断言失败是有意义的，它证明修复不可省。
     @Test("对照：不走 tarEnv 时含中文名的包会被判不安全")
     func withoutTarEnvChineseArchiveRejected() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -574,13 +550,11 @@ struct ExtractRoundTripTests {
 @Suite("不安全归档必须整包拒绝")
 struct UnsafeArchiveTests {
 
-    /// 含 `../evil.txt` 的包 → 拒绝，且**目标目录里一个文件都不该出现**。
+    /// 含 `../evil.txt` 的包 → 拒绝，且目标目录里一个文件都不该出现。
     ///
-    /// 为什么「一个文件都不该出现」是硬判据而不是洁癖：
-    ///   bsdtar 自己也拦路径穿越（实测报 `Path contains '..'`），
-    ///   但它**在已经写出包内其它文件之后**才拦（实测同一包里的 `ok.txt` 落进了 dest）。
-    ///   用户的游戏目录被半截写入 = 打包失败、目录被污染、下次添加游戏认错引擎。
-    ///   所以流程必须是「**先列全量条目 → 全部校验 → 才动手**」（见 Extract.extractArchive）。
+    /// bsdtar 自己也拦路径穿越（报 `Path contains '..'`），但它是在已经写出包内其它文件之后才拦
+    /// （同一包里的 `ok.txt` 会落进 dest）。游戏目录被半截写入等于打包失败、目录被污染、下次添加游戏认错引擎。
+    /// 所以流程必须是「先列全量条目 → 全部校验 → 才动手」（见 `Extract.extractArchive`）。
     @Test("含 ../ 的包被拒，且目标目录不出现任何文件")
     func traversalArchiveRejected() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -610,7 +584,7 @@ struct UnsafeArchiveTests {
             }
         }
 
-        // ① 目标目录必须**不存在**（校验在 mkdir 之前，恶意包连空目录都不留）
+        // ① 目标目录必须不存在（校验在 mkdir 之前，恶意包连空目录都不留）。
         #expect(!FileManager.default.fileExists(atPath: destination),
                 "拒绝路径上不该创建目标目录")
 
@@ -625,7 +599,7 @@ struct UnsafeArchiveTests {
                 "../evil.txt 不该写到目标目录之外")
     }
 
-    /// 目标目录**已存在**且里有旧文件时，恶意包也不能动它们。
+    /// 目标目录已存在且里面有旧文件时，恶意包也不能动它们。
     @Test("已存在的目标目录不被污染")
     func existingDestinationUntouched() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -685,23 +659,14 @@ struct UnsafeArchiveTests {
         #expect(!FileManager.default.fileExists(atPath: tmp.path("out")))
     }
 
-    /// ⚠️ **记录真实行为，不是期望行为**：名字里含**字面换行**的条目，
-    /// bsdtar 的 `-tf` 会把它输出成 **`\n` 两个字符**（反斜杠 + n），不是真换行。
+    /// 记录真实行为：名字里含字面换行的条目，bsdtar 的 `-tf` 会输出成 `\n` 两个字符（反斜杠加 n），不是真换行。
     ///
-    /// 实测（od -c，本机 bsdtar 3.5.3）：
-    ///     头里的名字是 `61 0a 62 2e 74 78 74`（真的 0x0A）
-    ///     `-tf` 输出却是 `a \ n b . t x t \n` —— 中间那个 `\n` 是**转义文本**，不是换行
-    ///
-    /// 这跟「LANG 为空时的八进制转义」是**同一条机制**：bsdtar 对**所有不可打印字符**
-    /// （非 ASCII 名、换行、控制字符）统一输出反斜杠转义。
-    /// 于是：
-    ///   · 好处 —— 「拒绝反斜杠」判据**顺带**挡住了「靠换行把恶意路径藏进文件名」这条路；
-    ///   · 代价 —— 名字里真有换行的**合法**条目也会被拒（本层接受这个代价：
-    ///     游戏包里带换行文件名是极端罕见，而放宽判据等于给路径穿越开门）。
-    ///
-    /// ⚠️ 与「按 `\n` 切行」的实际差别：`listingEntries` 是**按字节切行**的（能吃 CRLF），
-    ///    所以文件名里那种 `\n` **会**落地成一个真正的换行字符；如果这个名字里还有反斜杠
-    ///    （换行名经 tar 转义必然带反斜杠），就会被判 unsafe。
+    /// 头里的名字是真的 0x0A，而 `-tf` 输出是 `a \n b . t x t`。这与「LANG 为空时的八进制转义」是同一条机制：
+    /// bsdtar 对所有不可打印字符（非 ASCII 名、换行、控制字符）统一输出反斜杠转义。
+    /// 好处是「拒绝反斜杠」判据顺带挡住了「靠换行把恶意路径藏进文件名」；代价是名字里真有换行的合法条目也被拒
+    /// （接受这个代价：游戏包里带换行文件名极端罕见，而放宽判据等于给路径穿越开门）。
+    /// `listingEntries` 是按字节切行的（能吃 CRLF），所以文件名里那种 `\n` 会落地成真正的换行；
+    /// 若名字里还有反斜杠，就会判 unsafe。
     @Test("名字里的字面换行会被 tar 转义成反斜杠+n，于是整条被拒（真实行为）")
     func newlineNameIsEscapedThenRejected() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -724,7 +689,7 @@ struct UnsafeArchiveTests {
                 "换行被转义成字面 `\\n` 两个字符，实际：\(entries[0])")
         #expect(!entries[0].contains("\n"), "输出里不该有真正的换行")
 
-        // 关键结论：转义产物**含反斜杠** → 被安全判据拒（整包拒）
+        // 关键结论：转义产物含反斜杠 → 被安全判据拒（整包拒）。
         do {
             try Extract.extractArchive(archive: archive, to: tmp.path("out"))
             Issue.record("含换行名的包实测会被判不安全，却解压成功了")
@@ -789,8 +754,8 @@ struct ExtractFailureTests {
         }
     }
 
-    /// 不是 tar 的文件 → `extractFailed`（带 tar 的原话），**不是** unsafeArchive。
-    /// 两者处境不同：前者「这个文件坏了」，后者「这个包想动我的文件」。
+    /// 不是 tar 的文件 → `extractFailed`（带 tar 的原话），不是 `unsafeArchive`。
+    /// 两者处境不同：前者是「这个文件坏了」，后者是「这个包想动我的文件」。
     @Test("不是归档 → extractFailed，且带上 tar 的原话")
     func notAnArchive() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")

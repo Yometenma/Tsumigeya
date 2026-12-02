@@ -38,8 +38,7 @@ struct GameFolderProbeTests {
             listDir: list, isDirectory: isDir)
         #expect(facts.exists)
         #expect(facts.preferenceMismatch == true)
-        // ⚠️ `LanguageVariant.siblings` 只列**带语言后缀**的目录，
-        //    所以从 `_EN` 出发时原版（无后缀）不会被列进来 —— 这是既有语义，不改。
+        // `LanguageVariant.siblings` 只列带语言后缀的目录，所以从 `_EN` 出发时原版（无后缀）不会被列进来。这是既有语义，不改。
         #expect(facts.siblings.isEmpty)
     }
 
@@ -53,8 +52,7 @@ struct GameFolderProbeTests {
         #expect(facts.exists)
     }
 
-    /// ⚠️ 目录不在时**不列**语言版本，也不给偏好判定：
-    ///    这时界面该说的是「请重新定位」，在缺失目录旁边列版本是噪音。
+    /// 目录不在时不列语言版本，也不给偏好判定：这时界面该说的是「请重新定位」，在缺失目录旁边列版本是噪音。
     @Test("目录不存在时不给语言版本事实")
     func missingFolder() {
         let facts = GameFolderProbe.facts(

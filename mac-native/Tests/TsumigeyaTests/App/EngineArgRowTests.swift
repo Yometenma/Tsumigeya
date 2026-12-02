@@ -49,12 +49,8 @@ struct EngineArgRowTests {
         #expect(versionRow.control == .multiVersion(versions))
     }
 
-    /// ⚠️ **控件与 Core 必须是同一套判据**。
-    ///
-    /// 守的是：布尔取值曾有两份实现（Core 一份、`EngineArgRow` 一份），
-    /// 两边各改一边时「界面显示的开关」和「实际写进 gameArgs 的值」会分叉。
-    /// 现两侧都按「显式值优先、否则回落 schema 的 default、再否则 false」，
-    /// 这条测试把三条分支逐一钉住。
+    /// 控件与 Core 必须用同一套判据：布尔取值两侧各写一份时，「界面显示的开关」与「实际写进 gameArgs 的值」会分叉。
+    /// 两侧都按「显式值优先、否则回落 schema 的 default、再否则 false」，这条测试把三条分支逐一钉住。
     @Test("控件布尔值与 Core 判据一致")
     func rowBooleanMatchesCoreSemantics() {
         let cases: [(draft: JSONValue?, fallback: JSONValue?)] = [
@@ -76,12 +72,8 @@ struct EngineArgRowTests {
         }
     }
 
-    /// ⚠️ **数组参数必须可编辑，且按行解析**。
-    ///
-    /// 守的是：`RTP`（mkxp-z 额外归档目录）与 `arguments`（Wine 启动参数）
-    /// 都会被启动流程真的读走。它们曾是只读行，用户永远改不了。
-    ///
-    /// 每行一项而不是逗号分隔：路径里可能有空格与逗号。
+    /// 数组参数必须可编辑，且按行解析：`RTP`（mkxp-z 额外归档目录）与 `arguments`（Wine 启动参数）都会被启动流程读走。
+    /// 每行一项而不是逗号分隔，因为路径里可能有空格与逗号。
     @Test("数组参数按行编辑，空行与首尾空白被丢弃")
     func arrayBindingRoundTrips() {
         let draft = Draft()

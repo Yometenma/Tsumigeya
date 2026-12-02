@@ -4,18 +4,15 @@ import Testing
 
 @testable import TsumigeyaCore
 
-// MARK: - nwjs（D85）
+// MARK: - nwjs
 
 @Suite("nwjs 存档位置")
 struct NwjsSaveLocateTests {
 
-    /// ⚠️⚠️ **本文件最重要的一条**：`main = www/index.html` 时，
-    /// 即使**根目录有残留的 `.rpgsave`**，也必须指向 `www/save`。
+    /// `main = www/index.html` 时，即使根目录有残留的 `.rpgsave`，也必须指向 `www/save`。
     ///
-    /// 守的是 2026-11-05 那个真 bug：用户真机上 `苍蓝星/save/` 里有 5 个旧档
-    /// （作者打包时塞的，2022 年时间戳），本鱼据此判成「存档在根 save/」——
-    /// 后果是**用户真存了档（写到 www/save）之后，界面仍显示别人的旧档**，
-    /// 他自己的一个都看不到 → 以为档丢了。
+    /// 作者打包时塞进 `save/` 的旧档会让人误判「存档在根 save/」；后果是用户真的存了档（写到 `www/save`）之后，
+    /// 界面仍显示别人的旧档，他自己的一条都看不到。
     @Test("main 在 www 时指向 www/save，不看根目录残留")
     func mainInWwwIgnoresRootSaves() {
         let loc = SaveLocate.detect(
@@ -52,9 +49,7 @@ struct NwjsSaveLocateTests {
         #expect(loc?.dir == "/games/X/www/save")
     }
 
-    /// ⚠️ **即使 `www/save` 还没创建（entries 为空），也要指向它**。
-    ///
-    /// 那是「用户还没存过档」—— 与「不知道在哪」是两件事。
+    /// 即使 `www/save` 还没创建（entries 为空），也要指向它：那是用户还没存过档，与「不知道在哪」是两件事。
     @Test("www/save 不存在也指向它")
     func pointsToMissingWwwSave() {
         // ① 目录成立（但空）
@@ -65,11 +60,8 @@ struct NwjsSaveLocateTests {
         )
         #expect(loc1?.dir == "/games/苍蓝星/www/save")
 
-        // ② 目录**根本不存在** → 用 gameRoot 拼出完整路径
-        //
-        // ⚠️ 这条是本鱼改了语义才补上的：第一版在目录不存在时返回字面量
-        //    `"www/save"`（相对路径），CLI 实测抓到了（id=1 显示 `目录: www/save`）。
-        //    相对路径对 UI 没用 ——「在访达中显示」会指向未知位置。
+        // ② 目录根本不存在 → 用 gameRoot 拼出完整路径。
+        // 返回字面量 `"www/save"`（相对路径）对 UI 没用：「在访达中显示」会指向未知位置。
         let loc2 = SaveLocate.detect(
             engine: "nwjs",
             wwwSave: nil,
@@ -93,7 +85,7 @@ struct NwjsSaveLocateTests {
         #expect(loc?.dir == "/games/Y/save")
     }
 
-    /// 什么都没有 → nil（**不知道在哪**）。
+    /// 什么都没有返回 nil（不知道在哪）。
     @Test("什么线索都没有时返回 nil")
     func noCluesReturnsNil() {
         let loc = SaveLocate.detect(engine: "nwjs", packageMain: nil)
@@ -151,7 +143,7 @@ struct MkxpzSaveLocateTests {
         #expect(loc?.dir == "/games/X/Data", "Data 优先")
     }
 
-    /// ⚠️ VX / XP 的扩展名也要认（不只是 rvdata2）。
+    /// VX / XP 的扩展名也要认，不只是 rvdata2。
     @Test("三种 RGSS 扩展名都认")
     func allRgssExtensions() {
         for ext in ["rvdata2", "rvdata", "rxdata"] {
@@ -169,10 +161,8 @@ struct MkxpzSaveLocateTests {
 @Suite("不猜位置的引擎")
 struct UnknownSaveLocateTests {
 
-    /// ⚠️ Tyrano / 吉里吉里**故意返回 nil**。
-    ///
-    /// 守的是：它们的存档位置还没实测，而**猜错的代价比「不知道」大得多**
-    /// （猜错会让用户看到别人的档，以为自己的丢了 —— D85 的同一个坑）。
+    /// Tyrano / 吉里吉里故意返回 nil：它们的存档位置还没实测，猜错的代价比「不知道」大得多
+    /// （猜错会让用户看到别人的档，以为自己的丢了）。
     @Test("Tyrano 与吉里吉里返回 nil")
     func unknownEngines() {
         #expect(SaveLocate.detect(engine: "tyrano") == nil)
@@ -186,15 +176,14 @@ struct UnknownSaveLocateTests {
     }
 }
 
-// MARK: - 条目分类（D86）
+// MARK: - 条目分类
 
 @Suite("存档条目分类")
 struct SaveEntriesTests {
 
-    /// ⚠️ **点开头的系统噪音一律跳过**（D86）。
-    ///
-    /// `._file1.rpgsave` 是 macOS 的 AppleDouble（163 字节元数据镜像）。
-    /// 它会**命中**「任意 .rpgsave」的槽判据 → 列表里多一个幽灵存档。
+    /// 点开头的系统噪音一律跳过。
+    /// `._file1.rpgsave` 是 macOS 的 AppleDouble（163 字节元数据镜像），会命中「任意 .rpgsave」的槽判据，
+    /// 在列表里多出一个幽灵存档。
     @Test("点开头文件被跳过")
     func skipsDotFiles() {
         let result = SaveEntries.classify(
@@ -205,8 +194,7 @@ struct SaveEntriesTests {
         #expect(!result.slots.contains("._file1.rpgsave"))
     }
 
-    /// ⚠️ **先判 config 再判 slot**：
-    /// 顺序反了 `config.rpgsave` 会被匹配成槽（用户以为它是第 0 号档）。
+    /// 先判 config 再判 slot：顺序反了 `config.rpgsave` 会被匹配成槽（用户以为它是第 0 号档）。
     @Test("config 不会被当成槽")
     func configNotSlot() {
         let result = SaveEntries.classify(
@@ -217,8 +205,7 @@ struct SaveEntriesTests {
         #expect(result.configs.sorted() == ["config.rpgsave", "global.rpgsave"])
     }
 
-    /// ⚠️ **自然排序**：`file10` 必须在 `file2` **后面**。
-    /// 字符串排序会让用户的槽顺序乱掉。
+    /// 自然排序：`file10` 必须在 `file2` 后面。字符串排序会让用户的槽顺序乱掉。
     @Test("按数字自然排序")
     func naturalOrdering() {
         let result = SaveEntries.classify(

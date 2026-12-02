@@ -76,9 +76,8 @@ struct NwjsVersionsSheetTests {
             }
         }
 
-        // ⚠️ 不拿版本号做断言：OCR 会把 `v0.106.1` 读成 `VO.106.I` 之类，
-        //    断言会脆在识别瑕疵上而不是界面问题上。
-        //    改判「候选行数」——每个候选版本都会显示一行「Apple 芯片原生」。
+        // 不拿版本号做断言：OCR 会把 `v0.106.1` 读成 `VO.106.I` 之类，断言会脆在识别瑕疵上而不是界面问题上。
+        // 改判候选行数 —— 每个候选版本都会显示一行「Apple 芯片原生」。
         let candidateRows = text.components(separatedBy: "Apple 芯片原生").count - 1
         #expect(candidateRows >= EngineDependencies.nwjsRuntimeChoices.count,
                 "候选版本行数不足（\(candidateRows)）：\(text)")

@@ -9,11 +9,8 @@ import Testing
 @Suite("KiriKiri 路径")
 struct KirikiriPathTests {
 
-    /// 实测结构：包解开是**单个裸二进制** `krkrsdl2`，没有 .app。
-    /// ⚠️ 守的是：别套用 `.app` 的拼法（那会拼出不存在的路径）。
-    ///
-    /// ⚠️ 也守「两种落点都要兜住」：依赖名叫 `krkrsdl2`，
-    /// 所以二进制可能在 `deps/krkr*/krkrsdl2`（子目录）或 `deps/krkrsdl2`（根）。
+    /// 结构：包解开是单个裸二进制 `krkrsdl2`，没有 `.app`，不能套用 `.app` 的拼法。
+    /// 依赖名是 `krkrsdl2`，二进制可能在 `deps/krkr*/krkrsdl2`（子目录）或 `deps/krkrsdl2`（根），两种落点都要兜住。
     @Test("二进制是 deps 下的裸 krkrsdl2")
     func binaryIsBareFile() {
         // 落点 ①：deps 根（依赖名不带子目录）
@@ -58,10 +55,9 @@ struct NScripterPathTests {
         #expect(p == binPath, "必须返回目录里的二进制，而不是目录本身")
     }
 
-    /// 打包结构：`onsyuri` + `lib/*.dylib`（动态库由我方打包，见依赖表）。
-    ///
-    /// ⚠️ 旧实现取的是 tmkk 包里的 `onscripter`（ppc + i386），现代 macOS 直接
-    ///    `bad CPU type`，且 sdl2 版也没有 GBK 支持。这里钉死「必须是 onsyuri」。
+    /// 打包结构：`onsyuri` 加 `lib/*.dylib`（动态库由本程序打包，见依赖表）。
+    /// tmkk 包里的 `onscripter` 是 ppc + i386，现代 macOS 直接 `bad CPU type`，sdl2 版也没有 GBK 支持。
+    /// 所以二进制名必须是 `onsyuri`。
     @Test("二进制是 deps/onsyuri 下的 onsyuri")
     func binaryIsOnsYuri() {
         let binary = "/data/modules/nscripter/deps/onsyuri/onsyuri"
@@ -84,12 +80,9 @@ struct NScripterPathTests {
 @Suite("Siglus 路径")
 struct SiglusPathTests {
 
-    /// 实测结构：`Siglus-arm64.app/Contents/MacOS/Siglus`。
-    ///
-    /// ⚠️ **app 名带架构后缀**（`-arm64` / `-x86_64`），所以不能写死名字 —— 要扫目录。
-    ///
-    /// ⚠️ **落地位置多一层**（真装才发现）：依赖名 `siglus_rs` 当子目录，
-    /// 所以实际是 `deps/siglus_rs/Siglus-arm64.app/...`。
+    /// 结构：`Siglus-arm64.app/Contents/MacOS/Siglus`。
+    /// app 名带架构后缀（`-arm64` / `-x86_64`），不能写死名字，要扫目录。
+    /// 依赖名 `siglus_rs` 会当子目录，实际落地是 `deps/siglus_rs/Siglus-arm64.app/...`。
     @Test("能扫到带架构后缀的 .app（子目录落点，实测）")
     func findsArchSuffixedApp() {
         let sub = "/data/modules/siglus/deps/siglus_rs"
@@ -143,8 +136,7 @@ struct SiglusPathTests {
 @Suite("Godot 路径")
 struct GodotPathTests {
 
-    /// Godot 的布局**本鱼没实测**（161MB 没下），所以路径是「扫 Godot*.app」的
-    /// 防御式写法：扫不到就返回 nil，不会拼出一个看似正确的错路径。
+    /// Godot 的布局未实测，所以用「扫 `Godot*.app`」的防御式写法：扫不到返回 nil，不拼出看似正确的错路径。
     @Test("能从 Godot*.app 扫出二进制")
     func findsGodotApp() {
         let deps = "/data/modules/godot/deps"
@@ -191,10 +183,8 @@ struct UnifiedBinaryTests {
         folder: "/games/x", gamePath: "/games/x/exe",
         gameArgs: [:], gameTitle: "x", dataDir: "/tempdata", arch: "arm64")
 
-    /// ⚠️ 守的是「9 个引擎都有路径实现」—— 少一个就是有点启动不了的引擎。
-    ///
-    /// 判据是**调用不报 `unsupportedEngine`**（报 `engineBinaryMissing` 是可接受的：
-    /// 那意味着「路径实现对了，只是没装」）。
+    /// 9 个引擎都要有路径实现，少一个就有引擎启动不了。
+    /// 判据是调用不报 `unsupportedEngine`；报 `engineBinaryMissing` 可接受（路径实现对了，只是没装）。
     @Test("9 个引擎都走到了路径实现（不再报 unsupported）")
     func allNineHaveImplementation() throws {
         let data = try makeTemp()
@@ -239,10 +229,8 @@ struct UnifiedBinaryTests {
         }
     }
 
-    /// 有二进制时，启动参数是**游戏目录**（三个引擎的共同约定）。
-    ///
-    /// ⚠️ ONS 不在这条约定里：它用 `-r` 显式给目录，还要按脚本判编码 ——
-    ///    见 `ONSLaunchTests`。
+    /// 有二进制时启动参数是游戏目录（三个引擎的共同约定）。
+    /// ONS 不在这条约定里：它用 `-r` 显式给目录，还要按脚本判编码，见 `ONSLaunchTests`。
     @Test("三个新引擎的参数是游戏目录")
     func newEnginesPassGameFolder() throws {
         let data = try makeTemp()

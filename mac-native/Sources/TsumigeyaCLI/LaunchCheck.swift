@@ -1,13 +1,7 @@
-// P2 启动层：用真实游戏验证。
+// 启动层验收：用真实游戏验证。
 //
-// 这是 P2 的硬判据，也是整个 SwiftUI 重写**成立与否的唯一硬判据**：
-// 不是「代码编译过了」，而是「它真的能把用户这 5 个游戏拉起来」。
-//
-// ⚠️ 真实流程验收（见 CONTRIBUTING.md）：
-//   · 启动前确认游戏进程**不是已经在跑**（否则测的是重复启动）
-//   · 启动后立刻记录 pid
-//   · 验证游戏进程确实在跑（不是 spawn 成功但立刻退了）
-//   · 验完**杀掉**测试进程（不能留在用户机器上）
+// 判据不是「代码编译过了」，而是「它真的能把这 5 个游戏拉起来」。
+// 流程：启动前确认进程没在跑 → 启动后记录 pid → 验证进程确实在跑（不是 spawn 成功即退）→ 验完杀掉测试进程。
 import Foundation
 import TsumigeyaCore
 
@@ -33,8 +27,7 @@ func runLaunchPlanPreview() -> Int {
     for game in map.ordered {
         print("id=\(game.id)  \(game.gameTitle)  [\(game.gameEngine)]")
 
-        // ⚠️ 与 launch 走**同一套** gameArgs 准备流程（补默认值 + 展开占位符）。
-        //    预览也要能看出「preloadScript 有没有补进来」—— 那正是上次崩掉的原因。
+        // 与 launch 走同一套 gameArgs 准备流程（补默认值 + 展开占位符），预览要看得出 `preloadScript` 有没有补进来。
         let preparedArgs = GameArgs.prepare(
             userArgs: game.gameArgs, dataDir: dir.path, engine: game.gameEngine)
         var gameArgs = preparedArgs
@@ -64,8 +57,7 @@ func runLaunchPlanPreview() -> Int {
             print("   参数  : \(plan.args.isEmpty ? "(无)" : plan.args.joined(separator: " "))")
             print("   cwd   : \(plan.cwd ?? "(不传)")")
 
-            // ⚠️ mkxp-z 要特别显示**关键参数有没有补进来**
-            // —— preloadScript 缺失就是上次崩掉的原因（kernel32 加载失败）。
+            // mkxp-z 要特别显示关键参数是否补进来：`preloadScript` 缺失会导致 `kernel32` 加载失败。
             if game.gameEngine == "mkxpz" {
                 let preload = gameArgs["preloadScript"]?.arrayValue?
                     .compactMap { $0.stringValue } ?? []
@@ -79,8 +71,7 @@ func runLaunchPlanPreview() -> Int {
                     print("   \(exists ? "✅" : "❌") preloadScript: \(preload.joined(separator: ", "))")
                     if !exists { failures += 1 }
                 }
-                // rgssVersion：启动时由 MkxpzConfig.resolveRtp 从 ini 推出来，
-                // 所以这里**不查 gameArgs**，直接查推出来的结果 —— 那才是真的写进配置的值。
+                // `rgssVersion` 由 `MkxpzConfig.resolveRtp` 在启动时从 ini 推出，所以这里查推出来的结果而不是 gameArgs。
                 let rtp = MkxpzConfig.resolveRtp(context: ctx)
                 if let v = rtp.rgssVersion {
                     print("   ✅ rgssVersion 推出: \(v)（来自 \(rtp.source)）")
@@ -147,12 +138,9 @@ func runLaunchVerify(gameId: String?) -> Int {
     for game in targets {
         print("\n--- id=\(game.id)  \(game.gameTitle)  [\(game.gameEngine)] ---")
 
-        // ⚠️ **必须走完整的 gameArgs 准备流程**（最初漏了这一步，导致 mkxp-z 崩在 kernel32）
-        //
-        // 完整流程 = 读 manifest → 按 schema 补缺省值 → 展开 <dataDir> 占位符。
-        //
-        // 漏掉的后果（实测）：mkxp.json 里只有 gameFolder/RTP/rgssVersion 三项，
-        // 少了 `preloadScript`（kawariki 兼容层），于是脚本加载 `kernel32` 失败。
+        // 必须走完整的 gameArgs 准备流程：读 manifest → 按 schema 补缺省值 → 展开 `<dataDir>` 占位符。
+        // 跳过这一步时 mkxp.json 只剩 gameFolder / RTP / rgssVersion，缺 `preloadScript`（kawariki 兼容层），
+        // 脚本加载 `kernel32` 会失败。
         let preparedArgs = GameArgs.prepare(
             userArgs: game.gameArgs, dataDir: dir.path, engine: game.gameEngine)
 
@@ -176,15 +164,11 @@ func runLaunchVerify(gameId: String?) -> Int {
             continue
         }
 
-        // ⚠️ **启动前先确认这个游戏没在跑**（实测教训）
+        // 启动前先确认这个游戏没在跑。
         //
-        // 正在运行的商业作品会被误判成启动失败，不能只看进程活着。
-        // 真实原因不是代码 —**NW.js 有单实例机制**：它发现已有实例在跑，
-        // 就把启动请求转给那个实例、自己退出。所以「2.5 秒后进程没了」在这里
-        // 恰恰说明**它工作正常**（单实例生效了）。
-        //
-        // 这条纪律的另一半更重要：**不能在用户玩游戏时启动同一个游戏**。
-        // 会撞上单实例机制（大概率无事），但更糟的情况下会干扰他正在玩的存档。
+        // 运行中的作品会被误判成启动失败：NW.js 有单实例机制，发现已有实例就把启动请求转过去并自行退出，
+        // 所以「2.5 秒后进程没了」可能恰恰说明它工作正常。另一半更重要：不能在用户玩游戏时启动同一个游戏，
+        // 会干扰他正在玩的存档。
         if let existing = runningProcesses(forGame: game, engine: game.gameEngine, dataDir: dir.path),
            !existing.isEmpty {
             print("⏭ 跳过：这个游戏**正在运行**（pid \(existing.joined(separator: ", "))）")
@@ -193,10 +177,7 @@ func runLaunchVerify(gameId: String?) -> Int {
             continue
         }
 
-        // 启动
-        //
-        // ⚠️ **验收时默认打开 stdio 捕获**（否则看不到 mkxp-z 卡在什么错误上）。
-        // 生产启动路径仍然是 nullDevice（D55）。
+        // 启动。验收时默认打开 stdio 捕获，否则看不到 mkxp-z 卡在什么错误上；生产启动路径仍是 nullDevice。
         let captureLog = "/tmp/tsumigeya-launch-\(game.id).log"
         let outcome = Launcher.launch(plan, captureStdio: captureLog)
         guard outcome.ok, let pid = outcome.pid else {
@@ -206,15 +187,10 @@ func runLaunchVerify(gameId: String?) -> Int {
         }
         print("✅ 已启动 pid=\(pid)")
 
-        // ===== 等一会儿，然后用**正确的判据**判定它真的跑起来了吗 =====
+        // 等待一段时间后按更严格的判据确认它真的跑起来了。
         //
-        // ⚠️ 「进程活着」不够！（实测）
-        //
-        // 真相：mkxp-z 遇到 Ruby 异常**不退出**，它弹错误框等人点确定。
-        // 于是进程活着 = 看起来成功，实际卡在错误框上。
-        // 实测那个游戏卡在：`Failed loading .../kernel32: dlopen(...)`。
-        //
-        // 新判据（见 LaunchProbe）：窗口存在 > 日志无异常 > 进程存在。
+        // 「进程活着」不够：mkxp-z 遇到 Ruby 异常不退出，会弹错误框等人点确定，进程活着但卡在错误框上。
+        // 判据顺序（见 `LaunchProbe`）：窗口存在 > 日志无异常 > 进程存在。
         Thread.sleep(forTimeInterval: 3.0)
 
         let verdict = LaunchProbe.verdict(
@@ -267,10 +243,9 @@ func runLaunchVerify(gameId: String?) -> Int {
 
 // MARK: - 找正在运行的进程
 
-/// 找出「某个游戏」正在运行的 pid。
+/// 找出某个游戏正在运行的 pid。
 ///
-/// 判据是看命令行里有没有**这个游戏的目录路径**，而不是按引擎名盲杀 ——
-/// 按引擎名杀会把别的游戏一起杀掉。
+/// 判据是命令行里有没有这个游戏的目录路径；按引擎名匹配会把同引擎的其它游戏一起杀掉。
 func runningProcesses(forGame game: GameRecord, engine: String, dataDir: String) -> [String]? {
     let folder = DetectPath.gameDirForFiles(game.gamePath)
 
@@ -308,18 +283,16 @@ func runningProcesses(forGame game: GameRecord, engine: String, dataDir: String)
 
 // MARK: - 辅助
 
-/// 当前架构字符串（`arm64` / `x64`）—— 与 `os.arch()` 的取值对齐。
+/// 当前架构字符串（`arm64` / `x64`），与 `os.arch()` 的取值对齐。
 ///
-/// ⚠️ 判据**已经不在这里**：Rosetta 的运行时判断实现在 `Download.swift` 的
-/// `Arch.current()`（那边还要做 `x64` → `x86_64` 的清单键映射，两处各写一份必然分叉）。
-/// 这里只保留返回字符串的便捷入口，给 `LaunchContext.arch` 与
-/// `BinaryPaths.nwjsBinary(arch:)` 用 —— 它们要的就是 `x64` / `arm64` 字面量。
+/// Rosetta 的运行时判断与 `x64` → `x86_64` 的清单键映射在 `Download.swift` 的 `Arch.current()`，
+/// 两处各写一份必然分叉。这里只保留返回字符串的便捷入口，供 `LaunchContext.arch` 与
+/// `BinaryPaths.nwjsBinary(arch:)` 使用。
 func currentArch() -> String {
     Arch.current().rawValue
 }
 
-/// ⚠️ `resolveNwjsVersion` 已搬到 `TsumigeyaCore.NwjsVersion.resolve`：
-///    CLI 与 App 都要用它，放在 CLI 里 App 就用不到（且两处各写必然分叉）。
+/// `resolveNwjsVersion` 已搬到 `TsumigeyaCore.NwjsVersion.resolve`：CLI 与 App 都要用它，留在 CLI 里 App 用不到。
 
 /// 进程是否还活着。
 func processAlive(_ pid: Int32) -> Bool {

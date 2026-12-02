@@ -1,8 +1,6 @@
-// NW.js 多版本安装的回归。
-//
-// 守的是「装第二个运行时」这条链路的两个易错点：
-//   ① 版本号 → 依赖名必须落成 `version/<v>`（D66 的判据，少了前缀会被当普通依赖覆盖）
-//   ② 下载地址必须按真实发布包拼，且**只给实测存在的架构**（编一个 arm64 地址就是 404）
+// NW.js 多版本安装的回归，守「装第二个运行时」这条链路的两个易错点：
+// 版本号到依赖名必须落成 `version/<v>`（少了前缀会被当普通依赖覆盖）；
+// 下载地址必须按真实发布包拼，且只给实测存在的架构（编一个 arm64 地址就是 404）。
 import Foundation
 import Testing
 
@@ -15,7 +13,7 @@ struct NwjsRuntimeChoiceTests {
     func dependencyNameIsMultiVersion() throws {
         let dep = try #require(EngineDependencies.nwjsDependency(forVersion: "v0.90.0"))
         #expect(dep.name == "version/v0.90.0")
-        // D66 靠这个前缀判断「多版本依赖」→ 更新时保留已装版本
+        // 靠这个前缀判断多版本依赖 → 更新时保留已装版本。
         #expect(DependencyPath.isMultiVersion(dep.name))
     }
 

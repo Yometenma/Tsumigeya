@@ -1,7 +1,5 @@
-// 迁移到 `@Observable` 的**收益判据**：界面读哪些状态，就只在哪些状态变化时重算。
-//
-// ⚠️ 这条必须有能失败的判据。只验「改动之后还能编译、还能渲染」的话，
-//    退回 `ObservableObject` + 全量 `objectWillChange` 广播也照样全绿 —— 那正是要修的问题。
+// `@Observable` 的收益判据：界面读哪些状态，就只在哪些状态变化时重算。
+// 这条必须有能失败的判据；只验「改动后还能编译、还能渲染」的话，退回 `ObservableObject` 加全量 `objectWillChange` 广播也照样通过。
 import Foundation
 import SwiftUI
 import Testing
@@ -65,12 +63,10 @@ struct ObservationGranularityTests {
         #expect(spy.count > 0, "搜索词变化没有通知读筛选结果的一方")
     }
 
-    /// 正对照：状态真的被改写时，读它的视图必须收到通知 ——
-    /// 否则上面两条可以通过「干脆不通知任何人」来假绿。
+    /// 正对照：状态真的被改写时，读它的视图必须收到通知，否则上面两条可以通过「不通知任何人」来假绿。
     ///
-    /// ⚠️ 用「打开添加向导」这个真实的界面状态，不用 `refreshRunning()`：
-    ///    运行表没变化时它**不写**属性（`alive != runningGames` 才赋值），
-    ///    没有写入就没有通知，那样判不出观察机制是否还活着。
+    /// 用「打开添加向导」这个真实的界面状态，不用 `refreshRunning()`：运行表没变化时它不写属性（`alive != runningGames` 才赋值），
+    /// 没有写入就没有通知，判不出观察机制是否还活着。
     @Test("界面状态被改写时确实通知读它的视图")
     func viewStateNotifiesItsReaders() {
         let f = DialogFixture()

@@ -13,7 +13,7 @@ struct DependencyPathTests {
     @Test("正常依赖名通过")
     func normalNames() throws {
         #expect(try DependencyPath.safe("mkxpz") == "mkxpz")
-        // ⚠️ 带斜杠是合法的：`version/v0.106.1` 落地成 deps/version/v0.106.1/
+        // 带斜杠是合法的：`version/v0.106.1` 落地成 `deps/version/v0.106.1/`。
         #expect(try DependencyPath.safe("version/v0.106.1") == "version/v0.106.1")
         #expect(try DependencyPath.safe("soundfont/gmgsx-plus.sf2")
                 == "soundfont/gmgsx-plus.sf2")
@@ -30,15 +30,15 @@ struct DependencyPathTests {
         }
     }
 
-    /// 多版本判据：看**依赖名**里的 `version/` 前缀。
-    /// ⚠️ 不能靠「目录名带数字」判 —— 那会把 soundfont 之类误判。
+    /// 多版本判据看依赖名里的 `version/` 前缀。
+    /// 不能靠「目录名带数字」判，那会把 soundfont 之类误判。
     @Test("多版本依赖判据")
     func multiVersionDetection() {
         #expect(DependencyPath.isMultiVersion("version/v0.106.1"))
         #expect(DependencyPath.isMultiVersion("version/v0.90.0"))
         #expect(!DependencyPath.isMultiVersion("mkxpz"))
         #expect(!DependencyPath.isMultiVersion("RTP"))
-        // 这条最容易误判：名字里带版本号但**不是**多版本依赖
+        // 这条最容易误判：名字里带版本号但不是多版本依赖。
         #expect(!DependencyPath.isMultiVersion("soundfont/gmgsx-plus.sf2"))
     }
 }
@@ -63,7 +63,7 @@ struct ArchPickTests {
                 == "https://x/arm64.zip")
     }
 
-    /// ⚠️ **键名映射**：我们的 arch 是 `x64`，而 manifest 里写 `x86_64`。
+    /// 键名映射：本程序的 arch 是 `x64`，manifest 里写 `x86_64`。
     @Test("x64 能匹配到 manifest 的 x86_64")
     func mapsX64ToX8664() {
         let s = spec([
@@ -155,8 +155,7 @@ struct InstallFlowTests {
         #expect(installed == ["main", "RTP"])
     }
 
-    /// ⚠️ **可选依赖失败不能让整个安装失败**。
-    /// 守的是：easyrpg 的音源站有 Cloudflare 人机验证，程序化请求恒 403。
+    /// 可选依赖失败不能让整个安装失败：easyrpg 的音源站有 Cloudflare 人机验证，程序化请求恒 403。
     @Test("可选依赖失败被跳过，不影响其他")
     func optionalFailureSkipped() async throws {
         let root = try makeTemp()
@@ -202,7 +201,7 @@ struct InstallFlowTests {
     }
 }
 
-// MARK: - 更新（D66 三条不变量）
+// MARK: - 更新（三条不变量）
 
 @Suite("更新引擎")
 struct UpdateEngineTests {
@@ -235,8 +234,8 @@ struct UpdateEngineTests {
         return root
     }
 
-    /// ⚠️ **不变量 a + b**：更新后多版本依赖**还在**，且**内容没变**。
-    /// 守的是「用户装好的 NW.js 运行时被更新抹掉」。
+    /// 不变量 a 与 b：更新后多版本依赖还在，且内容没变。
+    /// 否则用户装好的 NW.js 运行时会被更新抹掉。
     @Test("更新后多版本依赖还在且内容不变")
     func keepsMultiVersion() async throws {
         let root = try makeInstalledRoot()
@@ -248,7 +247,7 @@ struct UpdateEngineTests {
             ("mkxpz", DependencySpec(builds: [
                 "arm64": DependencyBuild(link: "https://x/mkxpz.zip", unzip: true)])) ,
         ]
-        // 新的 registry 定义里**没有** v0.106.1（假设上游换了版本）
+        // 新的 registry 定义里没有 v0.106.1（假设上游换了版本）。
         let next: [(name: String, spec: DependencySpec)] = [
             ("version/v0.108.0", DependencySpec(builds: [
                 "arm64": DependencyBuild(link: "https://x/nwjs-new.zip", unzip: true)])) ,
@@ -262,16 +261,14 @@ struct UpdateEngineTests {
 
         #expect(result.kept == ["version/v0.106.1"], "旧版本应被保留")
 
-        // ⚠️ 关键：那个目录还在，且**内容没被换**
+        // 关键：那个目录还在，且内容没被换。
         let marker = root.appendingPathComponent("deps/version/v0.106.1/marker.txt")
         let content = try String(contentsOf: marker, encoding: .utf8)
         #expect(content == "OLD-BINARY", "用户装的运行时内容不能被换掉")
     }
 
-    /// ⚠️ **不变量 c**：失败路径也要搬回。
-    ///
-    /// 守的是：安装失败时，用户的运行时不能留在 `.update-preserve/` 里
-    /// —— 那等于「所有游戏都启动不了」，而且用户完全不知道发生了什么。
+    /// 不变量 c：失败路径也要搬回。
+    /// 安装失败时用户的运行时不能留在 `.update-preserve/` 里，那等于所有游戏都启动不了，而且用户无从察觉。
     @Test("失败时多版本依赖也搬回原位")
     func restoresOnFailure() async throws {
         let root = try makeInstalledRoot()
@@ -306,10 +303,8 @@ struct UpdateEngineTests {
             "保留目录必须被清理")
     }
 
-    /// ⚠️ **S3 实施时发现的真语义**：更新前要清空非多版本依赖的 deps 子目录。
-    ///
-    /// 不清会变成「新 manifest + 旧二进制叠加」——
-    /// 界面显示「已更新」，启动时加载的却可能是旧二进制。
+    /// 更新前要清空非多版本依赖的 deps 子目录。
+    /// 不清会变成「新 manifest 加旧二进制叠加」：界面显示已更新，启动时加载的却可能是旧二进制。
     @Test("非多版本依赖的旧文件被清掉")
     func clearsStaleFiles() async throws {
         let root = try makeInstalledRoot()
@@ -337,7 +332,7 @@ struct UpdateEngineTests {
 @Suite("卸载")
 struct UninstallTests {
 
-    /// 卸载 = 删整个目录，且**幂等**（目录不存在时静默成功）。
+    /// 卸载 = 删整个目录，且幂等（目录不存在时静默成功）。
     @Test("卸载删掉整个目录")
     func removesEverything() throws {
         let root = try makeTemp()

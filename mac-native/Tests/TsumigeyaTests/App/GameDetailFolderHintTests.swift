@@ -29,9 +29,8 @@ struct GameDetailFolderHintTests {
         ]
         try #require(JSONStore.save(settings, to: root.appendingPathComponent("global-settings.json")) == nil)
         let store = AppStore()
-        // ⚠️ 临时 store 不接管全局界面语言：`load` 会把「空设置」算成跟随系统并写进
-        //    `InterfaceLanguageStore.shared`，让并行跑的界面语言套件按别的语言取表。
-        //    预览与快照同理（见 `UISnapshot`）。
+        // 临时 store 不接管全局界面语言：`load` 会把「空设置」算成跟随系统并写进 `InterfaceLanguageStore.shared`，
+        // 让并行跑的界面语言套件按别的语言取表。预览与快照同理（见 `UISnapshot`）。
         store.ownsInterfaceLanguage = false
         await store.load(dataDirectory: root.path)
         let game = try #require(store.games.first)
@@ -42,10 +41,8 @@ struct GameDetailFolderHintTests {
         store.metadata.cancelAll(); store.cancelBatchMeta(); store.stopRunningPoll()
     }
 
-    /// OCR 放到主 actor 之外。
-    ///
-    /// ⚠️ 这一步必须离开主线程：Vision 是同步重活，主 actor 上跑会饿死**并行**执行的
-    ///    其它 `@MainActor` 套件（踩过：批量刮削的 4 秒期限因此假失败）。
+    /// OCR 放到主 actor 之外：Vision 是同步重活，在主 actor 上跑会饿死并行执行的其它 `@MainActor` 套件
+    /// （批量刮削的 4 秒期限会因此假失败）。
     private nonisolated static func recognize(_ image: CGImage) -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -58,10 +55,8 @@ struct GameDetailFolderHintTests {
     }
 
     /// 渲染详情页，等目标文案出现，返回最后一次识别文本。
-    ///
-    /// ⚠️ 必须等而不是「第一帧非空就返回」：目录事实在 `.task` 里异步算，
-    ///    第一帧没有提示本来就是这次改动要的行为。
-    /// ⚠️ 窗口要够高：`ScrollView` 不渲染视口外的内容，而「路径 + 目录不存在」在运行时页签里靠下。
+    /// 必须等而不是「第一帧非空就返回」：目录事实在 `.task` 里异步算，第一帧没有提示本来就是预期行为。
+    /// 窗口要够高：`ScrollView` 不渲染视口外的内容，而「路径 + 目录不存在」在运行时页签里靠下。
     private func waitForText(
         _ view: some View, matching target: String, attempts: Int = 4
     ) async throws -> String {
@@ -96,9 +91,8 @@ struct GameDetailFolderHintTests {
         let prepared = try await makeStore(root, gamePath: root.appendingPathComponent("gone/Game.exe").path)
         defer { stop(prepared.store) }
 
-        // ⚠️ 不碰 `InterfaceLanguageStore.shared`：它是进程级全局状态，
-        //    改它会打断并行跑的界面语言套件（曾让 4 个 L10n 断言一起假失败）。
-        //    断言词用 `L()` 现场取，和界面渲染走同一套取表逻辑。
+        // 不碰 `InterfaceLanguageStore.shared`：它是进程级全局状态，改它会打断并行跑的界面语言套件。
+        // 断言词用 `L()` 现场取，与界面渲染走同一套取表逻辑。
         let expected = String(L("游戏目录不存在，请从更多菜单重新定位。").prefix(6))
         let text = try await waitForText(
             GameDetailView(game: prepared.game, initialTab: .runtime).environment(prepared.store),
@@ -106,10 +100,8 @@ struct GameDetailFolderHintTests {
         #expect(text.contains(expected), "未显示重新定位提示：\(text)")
     }
 
-    /// 目录在 → **不出现**「目录不存在」，语言提示按偏好判定出现并列出其它版本。
-    ///
-    /// ⚠️ 同时钉住两件事：`.task` 的结果被接上（其它版本被列出）、
-    ///    以及结果接错时不会把存在的目录报成缺失。
+    /// 目录存在时不出现「目录不存在」，语言提示按偏好判定出现并列出其它版本。
+    /// 同时钉住两件事：`.task` 的结果被接上（其它版本被列出），以及结果接错时不会把存在的目录报成缺失。
     @Test("目录存在时给出语言版本提示且不报目录缺失")
     func languageHintForNonPreferredVersion() async throws {
         let root = try rootDirectory()

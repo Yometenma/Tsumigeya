@@ -130,8 +130,8 @@ struct ONSLaunchTests {
         #expect(plan.cwd == Self.folder)
     }
 
-    /// 实测踩到的坑：某 GBK 汉化作品只有加密的 `nscript.dat`，
-    /// 旧逻辑只在明文 `0.txt`／`00.txt` 上判编码，判不到就回落 sjis → 正文全乱码。
+    /// 某 GBK 汉化作品只有加密的 `nscript.dat`，旧逻辑只在明文 `0.txt` / `00.txt` 上判编码，
+    /// 判不到就回落 sjis → 正文全乱码。
     @Test("加密 nscript.dat 里的 GBK 也能判出来")
     func detectsGBKInsideEncryptedScript() throws {
         // 「本汉化补丁由汉化组制作」的 GBK 字节，再按 ONS mode 1 加密

@@ -25,7 +25,7 @@ struct SemverNormalizeTests {
         #expect(Semver.normalize("") == "")
     }
 
-    /// ⚠️ 上游用的正则是 `^[vV]`（不是 `^[vV]+`），所以只剥一层。
+    /// 上游用的正则是 `^[vV]`（不是 `^[vV]+`），所以只剥一层。
     @Test("只剥开头一个 v（vv1.0 → v1.0）")
     func stripsOnlyOne() {
         #expect(Semver.normalize("vv1.0") == "v1.0")
@@ -167,15 +167,15 @@ struct SemverDirtyInputTests {
         #expect(compareVersions("abc", "def") == -1)
     }
 
-    /// 「数字段排在字符串段之上」是**排序规则**，不是「忽略非数字段」。
+    /// 「数字段排在字符串段之上」是排序规则，不是「忽略非数字段」。
     @Test("数字段排在字符串段之上")
     func numberBeatsText() {
         #expect(compareVersions("1.0", "alpha.0") == 1)
         #expect(compareVersions("alpha.0", "1.0") == -1)
     }
 
-    /// ⚠️ **脏值不抛错**：本地 manifest 的 version 可能是旧版留下的任意字符串，
-    /// 抛错会让整个更新检查因为「某个引擎的字段脏了」而失败。
+    /// 脏值不抛错：本地 manifest 的 version 可能是旧版留下的任意字符串，
+    /// 抛错会让整个更新检查因为某个引擎的字段脏了而失败。
     @Test("脏值不抛错，能给出稳定结果")
     func dirtyDoesNotThrow() {
         #expect(compareVersions("not a version", "1.0.0") != 0)
@@ -204,11 +204,9 @@ struct SemverDirtyInputTests {
 @Suite("nwjs 版本目录排序")
 struct NwjsVersionOrderingTests {
 
-    /// ⚠️ **这条守的是「换实现不换行为」**。
-    ///
-    /// `LaunchCheck.resolveNwjsVersion` 的兜底是
-    /// `dirs.max { compareVersions($0, $1) < 0 }` —— 选版本号最大的目录。
-    /// 旧的简陋实现与 Semver 在这些**真实目录名**上必须选出同一个。
+    /// 换实现不换行为。
+    /// `LaunchCheck.resolveNwjsVersion` 的兜底是 `dirs.max { compareVersions($0, $1) < 0 }`，即选版本号最大的目录；
+    /// 旧的简陋实现与 Semver 在这些真实目录名上必须选出同一个。
     @Test("max 选出版本号最大的目录")
     func maxPicksNewest() {
         let dirs = ["v0.106.1", "v0.90.0", "v0.119.2", "v0.104.1"]
@@ -237,9 +235,8 @@ struct NwjsVersionOrderingTests {
 @Suite("架构名解析")
 struct ArchTests {
 
-    /// ⚠️ **键名映射是唯一的一处**：`currentArch()` 返回 `x64`，
-    /// manifest 用 `x86_64`。这条映射写错的表现是「arm64 机器装到 x64 运行时，
-    /// 装完能下载、启动时报 `bad CPU type in executable`」。
+    /// 键名映射只有一处：`currentArch()` 返回 `x64`，manifest 用 `x86_64`。
+    /// 映射写错的表现是 arm64 机器装到 x64 运行时，装完能下载、启动时报 `bad CPU type in executable`。
     @Test("x64 映射成 x86_64，arm64 原样")
     func manifestKeyMapping() {
         #expect(Arch.x64.manifestKey == "x86_64")
@@ -249,7 +246,7 @@ struct ArchTests {
         #expect(Arch.manifestKey(for: "arm64") == "arm64")
     }
 
-    /// 认不出来的架构名**不猜**（猜错了会装成另一个架构的二进制）。
+    /// 认不出来的架构名不猜：猜错了会装成另一个架构的二进制。
     @Test("别名解析")
     func aliases() {
         #expect(Arch(archName: "x64") == .x64)
@@ -261,9 +258,7 @@ struct ArchTests {
     }
 
     /// 当前架构只可能是这两个之一（不会返回 nil / 空串）。
-    ///
-    /// ⚠️ 判据在 `Arch.current()`（Libraries 里），**不在 CLI 里** ——
-    ///    App 也要用它，放 CLI 里 App 就用不到。CLI 只剩一个转发入口。
+    /// 判据在 `Arch.current()`，不在 CLI 里：App 也要用它，放 CLI 里 App 用不到，CLI 只剩转发入口。
     @Test("Arch.current() 只会给 x64 / arm64")
     func currentArchShape() {
         let arch = Arch.current()
@@ -281,9 +276,8 @@ struct ArchTests {
 // MARK: - 假传输层（下载测试永不联网）
 
 /// 假的 HTTP 传输层。
-///
-/// ⚠️ 它**不检查状态码**、**不判断 2xx** —— 状态码原样交给 `Downloader`。
-/// 这样测试断言的是 `Downloader` 里那行真判据，而不是假实现里随手写的 if。
+/// 它不检查状态码、不判断 2xx —— 状态码原样交给 `Downloader`，这样断言的是 `Downloader` 里那行真判据，
+/// 而不是假实现里随手写的 if。
 struct ScriptedTransport: DownloadTransport {
     let statusCode: Int
     let totalBytes: Int64?
@@ -353,7 +347,7 @@ final class ProgressRecorder: @unchecked Sendable {
 @Suite("下载器")
 struct DownloaderTests {
 
-    /// 成功路径：写文件 + **字节进度回调被调用**（且累计值正确）。
+    /// 成功路径：写文件加字节进度回调被调用（且累计值正确）。
     @Test("成功路径：进度回调被调用，累计字节正确")
     func successWritesFileAndReportsProgress() async throws {
         let dir = try makeDownloadTemp()
@@ -371,15 +365,14 @@ struct DownloaderTests {
         let written = try Data(contentsOf: URL(fileURLWithPath: target))
         #expect(written == Data([1, 2, 3, 4, 5, 6]))
 
-        // 进度是**累计**的：3 / 5 / 6，不是每块的大小
+        // 进度是累计的（3 / 5 / 6），不是每块的大小。
         let seen = recorder.all
         #expect(seen.count == 3)
         #expect(seen.map(\.receivedBytes) == [3, 5, 6])
         #expect(seen.allSatisfy { $0.totalBytes == 6 })
     }
 
-    /// ⚠️ 总字节可能为 `nil`（服务器没给 content-length）。
-    /// 把 `nil` 当 0 会让 UI 显示「0%」——用户以为没动，其实在动。
+    /// 总字节可能为 nil（服务器没给 content-length）。把 nil 当 0 会让 UI 显示「0%」，用户以为没动。
     @Test("总字节未知时进度仍是 nil 而不是 0")
     func unknownTotalStaysNil() async throws {
         struct NoLengthTransport: DownloadTransport {
@@ -404,7 +397,7 @@ struct DownloaderTests {
         #expect(recorder.all[0].receivedBytes == 2)
     }
 
-    /// ⚠️ **HTTP 404 必须明确报错**，不能「把 404 的 HTML 写成 .zip 然后报解压失败」。
+    /// HTTP 404 必须明确报错，不能把 404 的 HTML 写成 .zip 然后报解压失败。
     @Test("HTTP 404 → 明确的 httpStatus 错误")
     func notFoundIsExplicitError() async throws {
         let dir = try makeDownloadTemp()
@@ -417,7 +410,7 @@ struct DownloaderTests {
         await #expect(throws: DownloadError.httpStatus(code: 404, url: "https://x/404.zip")) {
             try await downloader.download("https://x/404.zip", to: target)
         }
-        // 判据的另一半：**不能留下任何文件**（半截 / 错误内容的都不行）
+        // 判据的另一半：不能留下任何文件（半截或错误内容的都不行）。
         #expect(!FileManager.default.fileExists(atPath: target))
     }
 
@@ -435,8 +428,7 @@ struct DownloaderTests {
         #expect(!FileManager.default.fileExists(atPath: target))
     }
 
-    /// ⚠️ **取消**：任务取消后要抛 `DownloadError.cancelled`（等价于 `CancellationError`），
-    /// 而且**不能留下半截文件**。
+    /// 取消：任务取消后要抛 `DownloadError.cancelled`（等价于 `CancellationError`），且不能留下半截文件。
     @Test("取消 → .cancelled，且不留半截文件")
     func cancellation() async throws {
         let dir = try makeDownloadTemp()
@@ -484,7 +476,7 @@ struct DownloaderTests {
         #expect(!FileManager.default.fileExists(atPath: target))
     }
 
-    /// 非法地址在**发起请求之前**就该失败。
+    /// 非法地址在发起请求之前就该失败。
     @Test("非法 URL → .invalidURL")
     func invalidURL() async throws {
         let dir = try makeDownloadTemp()
@@ -523,11 +515,10 @@ struct DownloaderTests {
     }
 
     /// 验证生产装配点，避免下载和解压各自有测试却没有接入完整安装链路。
-    ///
-    /// `Downloader` 与 `Extract` 各自有测试、都全绿，但如果没人把它们拼成
-    /// `InstallEnvironment`，生产代码里就永远只有测试在用它们 —— 功能等于没写。
-    /// 这里走 `InstallEnvironment.live()` 跑一遍**完整安装链路**（下载 → 解压 → 落地），
-    /// 网络层换成 `ScriptedTransport`（不联网），写一个**真的 zip** 让 tar 真解一次。
+    /// `Downloader` 与 `Extract` 各自全绿，但没人把它们拼成 `InstallEnvironment` 时，
+    /// 生产代码里就永远只有测试在用它们，功能等于没写。
+    /// 这里走 `InstallEnvironment.live()` 跑完整链路（下载 → 解压 → 落地），网络层换成 `ScriptedTransport`（不联网），
+    /// 写一个真的 zip 让 tar 真解一次。
     @Test("InstallEnvironment.live 把下载器与解压真的接起来了")
     func liveEnvironmentInstalls() async throws {
         // 用一个真 zip（tar 认 zip 只认 .zip 扩展名 + 是合法容器；这里用 tar.gz 更稳）

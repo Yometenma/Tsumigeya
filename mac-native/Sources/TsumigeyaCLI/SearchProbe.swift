@@ -1,4 +1,4 @@
-// CLI：用**真实搜索页**验证解析器。
+// CLI：用真实搜索页验证解析器。
 import Foundation
 import TsumigeyaCore
 

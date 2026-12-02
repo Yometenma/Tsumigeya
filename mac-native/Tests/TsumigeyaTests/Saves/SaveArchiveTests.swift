@@ -16,7 +16,7 @@ struct SaveArchiveNameTests {
         #expect(SaveArchiveName.safePart("a*b?c") == "a_b_c")
     }
 
-    /// ⚠️ **中文要保留**（用户的游戏名大多是中文，洗成 ASCII 就认不出来了）。
+    /// 中文要保留：用户的游戏名大多是中文，洗成 ASCII 就认不出来了。
     @Test("保留中文")
     func keepsChinese() {
         #expect(SaveArchiveName.safePart("魔法少女セレスフォニア")
@@ -35,7 +35,7 @@ struct SaveArchiveNameTests {
         #expect(SaveArchiveName.safePart("--x--") == "x")
     }
 
-    /// ⚠️ 洗空了要兜底（不能生成一个空文件名的 zip）。
+    /// 洗空了要兜底，不能生成一个空文件名的 zip。
     @Test("洗空兜底")
     func emptyFallback() {
         #expect(SaveArchiveName.safePart("") == "game")
@@ -86,7 +86,7 @@ struct SaveManifestTests {
         #expect(manifest.files.count == 1)
     }
 
-    /// ⚠️ **sha256 必须是 64 位小写十六进制** —— 否则校验防线形同虚设。
+    /// sha256 必须是 64 位小写十六进制，否则校验防线形同虚设。
     @Test("拒绝非法 sha256")
     func rejectsBadSha() {
         let base: [String: JSONValue] = [
@@ -116,7 +116,7 @@ struct SaveManifestTests {
         #expect(SaveManifestParser.parse(.object(garbage)) == nil)
     }
 
-    /// ⚠️ **不是我们的包 → nil**（不去猜缺了什么再试着补）。
+    /// 不是本程序的包返回 nil，不去猜缺了什么再试着补。
     @Test("拒绝缺字段")
     func rejectsMissingFields() {
         #expect(SaveManifestParser.parse(.object([:])) == nil)
@@ -145,7 +145,7 @@ struct SaveManifestTests {
 @Suite("导出阻断")
 struct SaveExportPolicyTests {
 
-    /// ⚠️ **运行中一律禁止**（D82）。
+    /// 运行中一律禁止。
     @Test("运行中禁止")
     func blocksRunning() {
         let block = SaveExportPolicy.blocked(
@@ -153,10 +153,8 @@ struct SaveExportPolicyTests {
         #expect(block == .running)
     }
 
-    /// ⚠️ **判定顺序：先判运行再判位置**。
-    ///
-    /// 守的是：反过来会让一个**正在跑**的游戏显示「找不到存档」，
-    /// 用户就去查目录了 —— 而真正的问题是「关掉游戏」。
+    /// 判定顺序：先判运行再判位置。
+    /// 反过来会让一个正在跑的游戏显示「找不到存档」，用户就去查目录，而真正的问题是关掉游戏。
     @Test("运行优先于找不到位置")
     func runningTakesPrecedence() {
         let block = SaveExportPolicy.blocked(
@@ -195,13 +193,13 @@ struct SaveExportPolicyTests {
         #expect(empty.contains("存一次档"))
     }
 
-    /// 点开头文件是噪音（D86）。
+    /// 点开头的文件是噪音。
     @Test("噪音文件")
     func noiseFiles() {
         #expect(SaveExportPolicy.isNoiseFile("._file1.rpgsave"))
         #expect(SaveExportPolicy.isNoiseFile(".DS_Store"))
         #expect(!SaveExportPolicy.isNoiseFile("file1.rpgsave"))
-        // ⚠️ 插件文件**不是**噪音（D81：它们也是存档数据）
+        // 插件文件不是噪音：它们也是存档数据。
         #expect(!SaveExportPolicy.isNoiseFile("lastsave.autobak"))
         #expect(!SaveExportPolicy.isNoiseFile("sync_data.rpgsave"))
     }
@@ -242,7 +240,7 @@ struct SaveArchiveE2ETests {
         return (root.path, saveDir)
     }
 
-    /// ⚠️⚠️ **导出打整个目录**（D81）—— 插件文件也要在包里。
+    /// 导出打整个目录，插件文件也要在包里。
     @Test("导出包含插件文件")
     func exportIncludesPluginFiles() throws {
         let (root, _) = try makeGame(
@@ -257,11 +255,9 @@ struct SaveArchiveE2ETests {
             ])
         defer { try? FileManager.default.removeItem(atPath: root) }
 
-        // ⚠️ **先确认探测能认出位置**（本鱼第一版直接调 export，
-        //    结果 4 条端到端测试全报 `noLocation` —— 探测没认出来）。
-        //    测试造的是 `www/save` + `package.json{main:www/index.html}`，
-        //    但 `SaveStore.list` 的 `gamePath` 参数传的是**文件**路径时，
-        //    `DetectPath.gameDirForFiles` 会退到 `www/` —— 而不是游戏根。
+        // 先确认探测能认出位置：直接调 export 会全报 `noLocation`。
+        // 测试造的是 `www/save` 加 `package.json{main:www/index.html}`，而 `SaveStore.list` 的 `gamePath`
+        // 传文件路径时，`DetectPath.gameDirForFiles` 会退到 `www/` 而不是游戏根。
         let gamePath = (root as NSString).appendingPathComponent("www/save/file1.rpgsave")
         let listing = SaveStore.list(gamePath: gamePath, engine: "nwjs")
         let detectedDir = try #require(listing.dir, "探测不到存档位置（测试造目录的方式有问题）")
@@ -284,7 +280,7 @@ struct SaveArchiveE2ETests {
         #expect(!names.contains("._file1.rpgsave"), "D86：点开头的不该进包")
     }
 
-    /// ⚠️ **运行中禁止导出**。
+    /// 运行中禁止导出。
     @Test("运行中拒绝导出")
     func refusesWhenRunning() throws {
         let (root, _) = try makeGame(
@@ -303,7 +299,7 @@ struct SaveArchiveE2ETests {
         #expect(block == .running)
     }
 
-    /// ⚠️⚠️ **导入必须精确还原**（破坏后导入能救回来）。
+    /// 导入必须精确还原（目录被破坏后能救回来）。
     @Test("导入精确还原")
     func importRestoresExactly() throws {
         let (root, saveDir) = try makeGame(
@@ -338,14 +334,14 @@ struct SaveArchiveE2ETests {
         #expect(imported.files.count == 3)
         #expect(imported.backups.count == 3, "每个被覆盖的文件都该有备份")
 
-        // ④ 核对内容**精确还原**
+        // ④ 核对内容精确还原。
         let fm = FileManager.default
         #expect(fm.contents(atPath: (saveDir as NSString).appendingPathComponent("file1.rpgsave"))
             .map { String(data: $0, encoding: .utf8) } == "原始内容1")
         #expect(fm.contents(atPath: (saveDir as NSString).appendingPathComponent("lastsave.autobak"))
             .map { String(data: $0, encoding: .utf8) } == "原始备份")
 
-        // ⑤ 备份里是**被覆盖之前**的内容（不是导入后的）
+        // ⑤ 备份里是被覆盖之前的内容，不是导入后的。
         let backupPath = (saveDir as NSString)
             .appendingPathComponent("file1.rpgsave.tsumigeya-bak")
         #expect(fm.contents(atPath: backupPath)
@@ -353,7 +349,7 @@ struct SaveArchiveE2ETests {
             "备份内容应该是覆盖前的，不是导入后的")
     }
 
-    /// ⚠️ **备份幂等**：第二次导入不覆盖已有备份。
+    /// 备份幂等：第二次导入不覆盖已有备份。
     @Test("备份幂等")
     func backupIdempotent() throws {
         let (root, saveDir) = try makeGame(
@@ -379,7 +375,7 @@ struct SaveArchiveE2ETests {
         #expect(second.backups.isEmpty, "已有备份不该被再次覆盖（否则回退意义没了）")
     }
 
-    /// ⚠️ **篡改包内文件 → 校验失败，一个字节都不写**。
+    /// 篡改包内文件 → 校验失败，一个字节都不写。
     @Test("校验失败不写盘")
     func checksumMismatchWritesNothing() throws {
         let (root, saveDir) = try makeGame(
@@ -404,7 +400,7 @@ struct SaveArchiveE2ETests {
         }
         #expect(file == "file1.rpgsave")
 
-        // ⚠️ 源文件必须**原封不动**（校验不过就一个字节都不写）
+        // 源文件必须原封不动（校验不过就一个字节都不写）。
         let content = FileManager.default.contents(
             atPath: (saveDir as NSString).appendingPathComponent("file1.rpgsave"))
         #expect(content.map { String(data: $0, encoding: .utf8) } == "原始")

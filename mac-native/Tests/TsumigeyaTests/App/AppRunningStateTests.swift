@@ -181,9 +181,7 @@ struct AppRunningStateTests {
 }
 
 /// 一个「运行时缺失」的游戏：诊断会判成阻断，用来验证启动前诊断的接线。
-///
-/// 只建目录与占位文件，**不装任何运行时** —— 所以 `LaunchDiagnostics`
-/// 必然给出 `engineBinaryMissing` 这条阻断项。
+/// 只建目录与占位文件、不装任何运行时，因此 `LaunchDiagnostics` 必然给出 `engineBinaryMissing`。
 @MainActor
 private final class MissingRuntimeFixture {
     let directory: URL

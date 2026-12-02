@@ -27,7 +27,7 @@ struct DataDirTests {
     }
 
     /// 没有环境变量时走 mac 默认路径。
-    /// 守的是 D58：数据目录必须是 `~/Library/Application Support/Tsumigeya`。
+    /// 数据目录必须是 `~/Library/Application Support/Tsumigeya`。
     @Test("默认路径是 ~/Library/Application Support/Tsumigeya")
     func defaultPath() throws {
         let home = FileManager.default.temporaryDirectory
@@ -103,7 +103,7 @@ struct JSONStoreTests {
     }
 
     /// 文件不存在 → `.missing`（正常状态，不是错误）。
-    /// 守的是：首次运行就读不到文件，这时**不能**报错（那会让用户以为程序坏了）。
+    /// 首次运行读不到文件时报错会让用户以为程序损坏。
     @Test("文件不存在返回 missing 而不是错误")
     func missingIsNormal() throws {
         let tmp = FileManager.default.temporaryDirectory
@@ -121,8 +121,7 @@ struct JSONStoreTests {
         #expect(JSONStore.load(Payload.self, from: tmp) == .missing)
     }
 
-    /// 坏 JSON → `.corrupt` 且**改名保留**，绝不静默删除。
-    /// ⚠️ 守的是「用户的数据可能只是格式错了，他还有机会拿回来」。
+    /// 坏 JSON → `.corrupt` 且改名保留，不静默删除：用户的数据可能只是格式错了，还有机会拿回来。
     @Test("坏文件改名保留，不删除")
     func corruptQuarantined() throws {
         let tmp = FileManager.default.temporaryDirectory
@@ -165,7 +164,7 @@ struct JSONStoreTests {
         _ = JSONStore.save(Payload(name: "second", count: 2), to: tmp)
         #expect(FileManager.default.fileExists(atPath: bak.path))
 
-        // 备份里是**旧**内容（顺序不能反，见 JSONStore 文件头）
+        // 备份里是旧内容（顺序不能反，见 JSONStore 文件头）
         guard case .loaded(let fromBak) = JSONStore.load(Payload.self, from: bak) else {
             Issue.record(".tsumigeya-bak 读不出来")
             return
@@ -237,9 +236,8 @@ struct JSONValueTests {
 @Suite("游戏记录")
 struct GameRecordTests {
 
-    /// 未知字段必须保留（D10 + 上游兼容）。
-    /// ⚠️ 守的是：Swift 的 Codable 默认忽略未知字段 = **静默丢数据**。
-    /// 磁盘上有、本版本不认识的键，写回时必须带回去 —— 否则旧版本写下的字段会被抹掉。
+    /// 未知字段必须保留（上游兼容）：Codable 默认忽略未知字段等于静默丢数据。
+    /// 磁盘上有、本版本不认识的键，写回时必须带回，否则旧版本写下的字段会被抹掉。
     @Test("未知字段读进来又写回去")
     func preservesUnknownFields() throws {
         let json = """
@@ -268,7 +266,7 @@ struct GameRecordTests {
         #expect(obj["1"]?["legacyFlag"]?.boolValue == true)
     }
 
-    /// id 来自 map 的键，不在记录内部（D10）。
+    /// id 来自 map 的键，不在记录内部。
     @Test("id 来自 map 的键")
     func idFromKey() throws {
         let json = #"{"7":{"gameTitle":"x","gamePath":"/p","gameEngine":"nwjs"}}"#
@@ -277,8 +275,7 @@ struct GameRecordTests {
         #expect(map.games["7"]?.id == "7")
     }
 
-    /// 按 id **数值**排序（不是字符串）。
-    /// 守的是：id 是 "1" "2" "10"，字符串排序会把 10 排到 2 前面。
+    /// 按 id 的数值排序，不是字符串：id 是 "1" "2" "10"，字符串排序会把 10 排到 2 前面。
     @Test("按 id 数值排序")
     func ordersNumerically() throws {
         var map = GameMap()

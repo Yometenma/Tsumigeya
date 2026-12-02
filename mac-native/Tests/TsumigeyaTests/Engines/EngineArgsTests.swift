@@ -16,8 +16,7 @@ struct EngineArgsLabelsTests {
             engine: "nwjs", key: "version", manifestLabel: nil) == "NW.js 版本")
     }
 
-    /// ⚠️ **翻译优先于 manifest 的英文 label**。
-    /// 守的是：顺序反了会让翻过的参数也显示英文。
+    /// 翻译优先于 manifest 的英文 label：顺序反了会让翻过的参数也显示英文。
     @Test("翻译优先于英文 label")
     func translationPrefersOverManifest() {
         let result = EngineArgsLabels.label(
@@ -34,7 +33,7 @@ struct EngineArgsLabelsTests {
             == "Some New Arg")
     }
 
-    /// 连 label 都没有时退回键名（**绝不能显示空白**）。
+    /// 连 label 都没有时退回键名，不能显示空白。
     @Test("最后退回键名")
     func fallsBackToKey() {
         #expect(EngineArgsLabels.label(
@@ -44,14 +43,9 @@ struct EngineArgsLabelsTests {
             engine: "mkxpz", key: "unknown", manifestLabel: "   ") == "unknown")
     }
 
-    /// ⚠️ **每个「可启动」引擎都有翻译表**。
-    ///
-    /// 守的是：少一个会让那个引擎的参数全显示英文。
-    ///
-    /// ⚠️ **只对 `launchable` 的引擎要求** —— 只识别引擎
-    ///    （unity / rpgbakin / wolfrpg）**没有 gameArgs**（它们跑不起来，
-    ///    所以没有「引擎参数」这个概念）。要求它们也有翻译表是**本鱼的测试写错了**
-    ///    （第一次跑就是这 3 个红了）。
+    /// 每个可启动引擎都要有翻译表：少一个会让那个引擎的参数全显示英文。
+    /// 只对 `launchable` 的引擎要求：只识别引擎（unity / rpgbakin / wolfrpg）没有 gameArgs，也就没有引擎参数。
+    /// 要求它们也有翻译表属过度约束。
     @Test("每个可启动引擎都有翻译表")
     func launchableEnginesCovered() {
         for engine in EngineRegistry.launchable {
@@ -60,15 +54,13 @@ struct EngineArgsLabelsTests {
         }
     }
 
-    /// ⚠️ `fullscreen` 是**大多数**引擎都有的参数，翻成「全屏启动」要保持一致。
-    ///
-    /// ⚠️ **但不是所有引擎都有**：Ren'Py 的参数只有 `savedir` / `command`
-    ///    （它的全屏由游戏自己管）。所以**判据是「翻译表里声明了才检查」**
-    ///    —— 本鱼第一版假设 9 个引擎都有，Ren'Py 那条就红了。
+    /// `fullscreen` 是大多数引擎都有的参数，翻成「全屏启动」要保持一致。
+    /// 但不是所有引擎都有：Ren'Py 的参数只有 `savedir` / `command`，全屏由游戏自己管。
+    /// 判据是「翻译表里声明了才检查」。
     @Test("fullscreen 翻译一致")
     func fullscreenConsistent() {
         for engine in EngineRegistry.launchable {
-            // 只在**翻译表里声明了 fullscreen** 的引擎上检查
+            // 只在翻译表里声明了 fullscreen 的引擎上检查。
             guard let translated = EngineArgsLabels.table[engine.folder]?["fullscreen"] else {
                 continue
             }
@@ -77,10 +69,8 @@ struct EngineArgsLabelsTests {
         }
     }
 
-    /// 真实 manifest 里的每个参数都该有中文（用真实数据核对）。
-    ///
-    /// ⚠️ 这条是**最有用的一条**：它直接读用户机器上的真 manifest，
-    ///    所以「加了新参数但忘了翻」会当场红 —— 而不是等用户看到英文才发现。
+    /// 真实 manifest 里的每个参数都该有中文。
+    /// 这条直接读用户机器上的真 manifest，「加了新参数但忘了翻」会当场红。
     @Test("真实 manifest 的参数都有中文")
     func realManifestArgsTranslated() throws {
         let dir = DataDir.resolve().path
@@ -102,14 +92,10 @@ struct EngineArgsLabelsTests {
         }
     }
 
-    /// ⚠️ **翻译表可以覆盖旧 manifest，不能反过来要求它对齐当前 schema**。
-    ///
-    /// 守的是：已装引擎的 manifest 是**用户磁盘上的数据**，由当时的版本写入，
-    /// 里面的参数（easyrpg 的 `encoding`、renpy 的 `savedir` 等）今天可能已不在
-    /// 新生成的 schema 里。翻译表要保证这些历史参数**显示中文而不是英文**，
-    /// 所以「表里的键不在 schema 里」是**正常且必要**的，不该被判红。
-    ///
-    /// 反方向的缺口由下面那条「全屏开关的引擎有 schema 支撑」守。
+    /// 翻译表可以覆盖旧 manifest，不能反过来要求它对齐当前 schema。
+    /// 已装引擎的 manifest 是用户磁盘上的数据，由当时的版本写入，里面的参数（easyrpg 的 `encoding`、
+    /// renpy 的 `savedir` 等）今天可能已不在新 schema 里。翻译表要保证这些历史参数显示中文，
+    /// 所以「表里的键不在 schema 里」是正常且必要的。反方向的缺口由「全屏开关的引擎有 schema 支撑」那条守。
     @Test("旧 manifest 的遗留参数仍有翻译")
     func legacyArgsRemainTranslated() {
         // 这几个是已装 manifest 里真实存在、当前 schema 已不再生成的参数
@@ -123,11 +109,8 @@ struct EngineArgsLabelsTests {
         }
     }
 
-    /// ⚠️ **重装引擎不能丢掉用户已填的参数**。
-    ///
-    /// 守的是兼容：已装 manifest 是用户磁盘上的数据，由当时的版本写入。
-    /// 新版本用 `buildManifest` 重写它 —— 少一个键，用户填过的值就没了控件，
-    /// 等于静默丢设置。这条只在装了引擎的机器上有判据（没装则跳过）。
+    /// 重装引擎不能丢掉用户已填的参数：已装 manifest 由当时的版本写入，`buildManifest` 重写它时
+    /// 少一个键，用户填过的值就没了控件，等于静默丢设置。这条只在装了引擎的机器上有判据。
     @Test("新 schema 不丢已装 manifest 的参数")
     func schemaKeepsInstalledArgs() {
         let dir = DataDir.resolve().path
@@ -180,13 +163,9 @@ struct EngineArgsOptionsTests {
         #expect(opts.map(\.value) == ["0", "1", "2", "3"])
     }
 
-    /// ⚠️⚠️ **「自动」必须是第一项**。
-    ///
-    /// 守的是：manifest 的 `default` 是 `"0"`（= 自动）。
-    /// 下拉的**默认选中**取的是 `opts.first`，
-    /// 所以第一项不是「自动」的话，一进编辑页就变成「XP」——
-    /// 用户不改就等于**替所有游戏强制选了 XP**（对 VX Ace 游戏是错的，
-    /// 会直接启动失败）。
+    /// 「自动」必须是第一项。
+    /// manifest 的 `default` 是 `"0"`（自动），而下拉的默认选中取 `opts.first`；
+    /// 第一项不是「自动」时一进编辑页就变成 XP，用户不改等于替所有游戏强制选了 XP，VX Ace 游戏会直接启动失败。
     @Test("自动是第一个选项")
     func autoIsFirst() throws {
         let opts = try #require(EngineArgsOptions.options(engine: "mkxpz", key: "rgssVersion"))
@@ -194,15 +173,12 @@ struct EngineArgsOptionsTests {
         #expect(opts.first?.label.contains("自动") == true)
     }
 
-    /// ⚠️ **选项值与 `MkxpzConfig.resolveRtp` 的判据必须一致**。
-    ///
-    /// 那边只认 `1 / 2 / 3`（其余全是自动）。所以选项里
-    /// **不能出现 4、5 这种它不认的值**（用户选了等于选自动，但他以为是别的）。
+    /// 选项值必须与 `MkxpzConfig.resolveRtp` 的判据一致。
+    /// 那边只认 `1 / 2 / 3`，其余全是自动，所以选项里不能出现 4、5 这种它不认的值。
     @Test("选项值与引擎判据一致")
     func valuesMatchEngineLogic() throws {
         let opts = try #require(EngineArgsOptions.options(engine: "mkxpz", key: "rgssVersion"))
-        // ⚠️ 拆开写：链式 `map{}.compactMap{}.filter{}` 会让 Swift 的类型检查器超时
-        //    （实测报 "unable to type-check this expression in reasonable time"）。
+        // 拆开写：链式的 `map{}.compactMap{}.filter{}` 会让 Swift 类型检查器超时。
         var accepted: [Int] = []
         for opt in opts {
             if let n = Int(opt.value), n == 1 || n == 2 || n == 3 {
@@ -224,7 +200,7 @@ struct EngineArgsOptionsTests {
         #expect(opts[3].label.contains("VX Ace"), "VX Ace 与 VX 要能区分开")
     }
 
-    /// `rgssVersion` 用下拉而不是文本框（**这是用户 2026-11-06 明确要的**）。
+    /// `rgssVersion` 用下拉而不是文本框。
     @Test("rgssVersion 是下拉")
     func rgssVersionIsDropdown() {
         let def = GameArgDef(type: "dropdown", label: "RGSS Version", defaultValue: .string("0"))
@@ -235,10 +211,8 @@ struct EngineArgsOptionsTests {
         #expect(values == ["0", "1", "2", "3"])
     }
 
-    /// ⚠️ **内置选项表优先于 manifest 的 type**。
-    ///
-    /// 守的是：即使 manifest 把 type 写成 `text`（或者上游改过），
-    /// 有内置选项表也应该是下拉 —— 因为那是**我们知道该怎么做**的参数。
+    /// 内置选项表优先于 manifest 的 type：即使 manifest 把 type 写成 `text`（或上游改过），
+    /// 有内置选项表就应该用下拉 —— 那是已知该怎么做选择的参数。
     @Test("内置表优先于 manifest type")
     func builtinOverridesManifestType() {
         let def = GameArgDef(type: "text", label: "RGSS Version")
@@ -248,9 +222,7 @@ struct EngineArgsOptionsTests {
         }
     }
 
-    /// ⚠️ **自由整数不能被套上下拉**（如窗口宽度）。
-    ///
-    /// 守的是：给自由值套下拉会**限制用户**，比文本框更糟。
+    /// 自由整数不能被套上下拉（如窗口宽度）：给自由值套下拉会限制用户，比文本框更糟。
     @Test("自由整数仍是文本框/整数")
     func freeIntegersStayNumeric() {
         let def = GameArgDef(type: "int", label: "Window Width (0=auto)")
@@ -279,14 +251,11 @@ struct EngineArgsOptionsTests {
         #expect(EngineArgsOptions.options(engine: "no-such-engine", key: "rgssVersion") == nil)
     }
 
-    // MARK: - ⚠️ string ⇄ int 归一化（用户截图报的真 bug）
+    // MARK: - string ⇄ int 归一化
 
-    /// ⚠️⚠️ **`normalizedValue` 必须同时认 string 与 int**。
-    ///
-    /// 守的是：真机数据里 `rgssVersion` 存的是**数字 `0`**（不是 `"0"`），
-    /// 而 `JSONValue.int(0).stringValue` 是 **nil** →
-    /// Picker 的 `get` 拿到 nil → 匹配不上任何 tag → **显示裸数字 `0`**
-    /// （用户 2026-11-06 截图报过来的就是这个）。
+    /// `normalizedValue` 必须同时认 string 与 int。
+    /// 真实数据里 `rgssVersion` 存的是数字 `0`（不是 `"0"`），而 `JSONValue.int(0).stringValue` 是 nil
+    /// → Picker 的 `get` 拿到 nil → 匹配不上任何 tag → 显示裸数字 `0`。
     @Test("归一化同时认 string 与 int")
     func normalizationHandlesBothTypes() {
         // 数字（真机上的实际形态）
@@ -349,7 +318,7 @@ struct EngineArgsValueSemanticsTests {
         let def = GameArgDef(type: "int", label: "W", defaultValue: .int(0))
         #expect(EngineArgs.value(
             for: "defScreenW", in: ["defScreenW": .int(1280)], schema: def)?.intValue == 1280)
-        // ⚠️ 字符串形态也要能读（用户可能手改过 JSON）
+        // 字符串形态也要能读（用户可能手改过 JSON）。
         #expect(EngineArgs.value(
             for: "defScreenW", in: ["defScreenW": .string("1280")], schema: def)?
             .intValue == 1280)

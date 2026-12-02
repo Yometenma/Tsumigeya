@@ -15,13 +15,13 @@ struct ImportTargetTests {
         #expect(ImportTarget.stripTrailingSep("/x/y/") == "/x/y")
         #expect(ImportTarget.stripTrailingSep("/x/y//") == "/x/y")
         #expect(ImportTarget.stripTrailingSep("/x/y") == "/x/y")
-        // ⚠️ 根路径不能剥成空串
+        // 根路径不能剥成空串。
         #expect(ImportTarget.stripTrailingSep("/") == "/")
         #expect(ImportTarget.stripTrailingSep("") == "")
         #expect(ImportTarget.stripTrailingSep(nil) == "")
     }
 
-    /// 尝试序列：从选中文件本身，逐层上退，**最多 2 层**。
+    /// 尝试序列：从选中文件本身逐层上退，最多 2 层。
     @Test("尝试序列逐层上退")
     func attemptsSequence() {
         let a = ImportTarget.attempts(selectedPath: "/games/MyGame/Game.exe")
@@ -34,8 +34,7 @@ struct ImportTargetTests {
         #expect(a[2].level == 2)
     }
 
-    /// ⚠️ **最多退 2 层**（不是 3 层、不是无限）。
-    /// 守的是：退得太深会撞上无关目录的残骸文件，认出一个「看起来对」的引擎。
+    /// 最多退 2 层（不是 3 层、不是无限）：退得太深会撞上无关目录的残骸文件，认出一个看起来对的引擎。
     @Test("上限 2 层")
     func maxTwoAscends() {
         let a = ImportTarget.attempts(selectedPath: "/a/b/c/d/e/f.txt")
@@ -59,8 +58,7 @@ struct ImportTargetTests {
         #expect(a.count == 1)
     }
 
-    /// ⚠️ **按顺序取第一个成功的**（不能全都试完再挑）。
-    /// 守的是：越具体的路径越接近用户意图。
+    /// 按顺序取第一个成功的，不能全都试完再挑：越具体的路径越接近用户意图。
     @Test("按顺序取第一个成功")
     func resolvesFirstMatch() {
         // 模拟：level 0 认不出，level 1 认得「mid」，level 2 认得「top」
@@ -102,14 +100,14 @@ struct GameLibraryTests {
         #expect(r2.id == "2")
     }
 
-    /// ⚠️ **删掉最后一个后新增会复用 id**（上游 schema 的特性）。
-    /// 这条测试**记录真实行为**，而真正防「数据串号」的是「删游戏清四处」（见下）。
+    /// 删掉最后一个后新增会复用 id（上游 schema 的特性）。
+    /// 这条测试记录该行为；真正防数据串号的是「删游戏清四处」。
     @Test("删最后一个后 id 会被复用（上游特性）")
     func idReuse() throws {
         var map = GameMap()
         let r1 = try GameLibrary.save(into: map, draft: rec("A")).get()
         #expect(r1.id == "1")
-        // ⚠️ **必须把 r1 的结果接回去**（本鱼第一版忘了这行 → 两次都从空 map 生成 id "1"）
+        // 必须把 r1 的结果接回去：否则两次都从空 map 生成 id "1"。
         map = r1.map
 
         let r2 = try GameLibrary.save(into: map, draft: rec("B")).get()
@@ -122,7 +120,7 @@ struct GameLibraryTests {
         #expect(r3.id == "2", "上游用 max+1，删了最大的就会复用")
     }
 
-    /// 同名游戏被拒（**大小写不敏感**）。
+    /// 同名游戏被拒（大小写不敏感）。
     @Test("同名游戏被拒")
     func duplicateTitle() throws {
         var map = GameMap()
@@ -179,8 +177,7 @@ struct GameLibraryTests {
         }
     }
 
-    /// ⚠️ 更新时**保留旧记录的未知字段**（D10 双向兼容）。
-    /// 守的是：用户旧数据里的字段不能被写回时抹掉。
+    /// 更新时保留旧记录的未知字段（双向兼容）：用户旧数据里的字段不能被写回时抹掉。
     @Test("更新保留未知字段")
     func updatePreservesUnknown() throws {
         var map = GameMap()
@@ -234,8 +231,7 @@ struct GameImportTests {
         #expect(result.ascendLevel == 0, "直接选中文件就认出来了，不该上退")
     }
 
-    /// ⚠️ **用户选错文件时的兜底**（选 readme 也要能找到游戏）。
-    /// 守的是：用户从 Finder 里随便点一个文件拖进来就能用。
+    /// 用户选错文件时的兜底：选 readme 也要能找到游戏，从 Finder 拖任意文件进来都能用。
     @Test("选 readme 也能反推出游戏目录")
     func detectsFromWrongFile() {
         let folder = "/games/MyGame"
@@ -253,7 +249,7 @@ struct GameImportTests {
         #expect(result.resolvedFolder == folder)
     }
 
-    /// 认不出时 engine 为 nil（**不猜**，由 UI 让用户手选）。
+    /// 认不出时 engine 为 nil，不猜，由 UI 让用户手选。
     @Test("认不出返回 nil")
     func unknownEngine() {
         let folder = "/games/Mystery"

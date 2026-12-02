@@ -8,9 +8,7 @@ import Testing
 struct DlsiteRealPageTests {
 
     /// 读夹具。
-    ///
-    /// ⚠️ **不能用 `try?` 静默吞掉失败**：读不到就 `Issue.record`，
-    ///    否则测试会「通过」但**其实一个断言都没跑**。
+    /// 不能用 `try?` 静默吞掉失败：读不到就 `Issue.record`，否则测试会「通过」但一个断言都没跑。
     func fixture() throws -> String {
         // Bundle.module 由 SwiftPM 生成（Package.swift 里声明了 resources）
         guard let url = Bundle.module.url(
@@ -30,7 +28,7 @@ struct DlsiteRealPageTests {
         let json = try #require(DLsiteParser.extractContentsJSON(html),
                                 "var contents 解析失败")
         let obj = try #require(json.objectValue)
-        // ⚠️ 真实页面的三个顶层键：detail / impression / time
+        // 真实页面的三个顶层键：detail / impression / time。
         #expect(obj["detail"] != nil)
         let detail = try #require(obj["detail"]?.arrayValue)
         #expect(detail.count == 1)
@@ -38,13 +36,9 @@ struct DlsiteRealPageTests {
         #expect(work["id"]?.stringValue == "RJ294126")
     }
 
-    /// ⚠️⚠️ **社团名必须是名字，不是 ID**。
-    ///
-    /// 真实页面 JSON 里 `brand` 是 `RG51931`（ID），而名字在 `og:title` 的
-    /// `[青春×フェティシズム]` 里。
-    ///
-    /// 本鱼第一版直接把 brand 当 circle → 界面显示「RG51931」。
-    /// **真实数据一跑就暴露了。**
+    /// 社团名必须是名字，不是 ID。
+    /// 真实页面 JSON 里 `brand` 是 `RG51931`（ID），名字在 `og:title` 的 `[青春×フェティシズム]` 里；
+    /// 直接把 brand 当 circle 会让界面显示「RG51931」。
     @Test("社团名不是 ID")
     func circleIsNameNotID() throws {
         let html = try fixture()
@@ -55,7 +49,7 @@ struct DlsiteRealPageTests {
         #expect(circle == "青春×フェティシズム")
     }
 
-    /// meta 能读到（本鱼的 `attribute()` 正则 bug 由这条守）。
+    /// meta 能读到（`attribute()` 的插值 bug 由这条守）。
     @Test("meta 可读")
     func metaReadable() throws {
         let html = try fixture()
@@ -107,7 +101,7 @@ struct DlsiteRealPageTests {
         #expect(desc.count > 20)
     }
 
-    /// ⚠️ **RJ 不匹配时返回 nil**（防止抓到别的作品的元数据）。
+    /// RJ 不匹配时返回 nil，防止抓到别的作品的元数据。
     @Test("RJ 不匹配返回 nil")
     func rejectsWrongRJ() throws {
         let html = try fixture()
@@ -128,21 +122,13 @@ struct DlsiteRealPageTests {
 
 // MARK: - 第二个真实样本（暴露「多个 contents」的 bug）
 
-/// ⚠️⚠️ **本 suite 存在的理由：单个样本会掩盖 bug**。
+/// 本 suite 存在的理由：单个样本会掩盖 bug。
 ///
-/// `extractContentsJSON` 原来用 `html.range(of: "contents")` 找**第一个** `contents`。
-/// RJ294126 的页面里 `contents` **只有 1 处**（就是 `var contents` 那处）→ **测试全过**。
-///
-/// 而 RJ331590 的页面里有 **7 处**：
-///   · 前 6 处是 HTML class 名 `work_parts_multitype_item type_contents`
-///   · 第 7 处才是 `var contents = {...}`
-///
-/// → 从第一个 `contents` 往后找 `{`，扫到无关内容 → **解析失败**。
-///
-/// 症状很隐蔽：meta 兜底能成功（标题/社团/封面都对），界面上「看起来能用」，
-/// 但 `work_type` / `ageRating` **永远是空**。
-///
-/// **两个真实样本才能暴露它。**
+/// `extractContentsJSON` 若用 `html.range(of: "contents")` 找第一个 `contents`，RJ294126 的页面里只有 1 处
+/// （就是 `var contents`），测试全过；而 RJ331590 的页面里有 7 处 —— 前 6 处是 HTML class 名
+/// `work_parts_multitype_item type_contents`，第 7 处才是 `var contents = {...}`。
+/// 从第一个 `contents` 往后找 `{` 会扫到无关内容导致解析失败：meta 兜底仍成功（标题 / 社团 / 封面都对），
+/// 界面上看起来能用，但 `work_type` / `ageRating` 永远是空。两个真实样本才能暴露它。
 @Suite("真实页面：两个样本")
 struct DlsiteTwoSampleTests {
 
@@ -154,7 +140,7 @@ struct DlsiteTwoSampleTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    /// ⚠️ **有多个 `contents` 的页面也能解析**。
+    /// 有多个 `contents` 的页面也能解析。
     @Test("多个 contents 干扰")
     func survivesMultipleContents() throws {
         let html = try fixture("dlsite-RJ331590")
@@ -168,14 +154,14 @@ struct DlsiteTwoSampleTests {
         #expect(obj["detail"] != nil)
     }
 
-    /// ⚠️ **`work_type` 与 `ageRating` 必须能解析**（它们是 meta 兜底给不了的）。
+    /// `work_type` 与 `ageRating` 必须能解析：它们是 meta 兜底给不了的。
     @Test("workType 与 ageRating")
     func workTypeAndAgeRating() throws {
         let html = try fixture("dlsite-RJ331590")
         let work = try #require(DLsiteParser.parseWork(
             from: html, rj: "RJ331590", fetchedAt: "t"))
 
-        // ⚠️ 这两个字段**只能从 JSON 拿到**（meta 里没有）
+        // 这两个字段只能从 JSON 拿到（meta 里没有）。
         let workType = try #require(work.workType,
             "workType 为空 —— JSON 没解析成功，只有 meta 兜底")
         #expect(workType == "RPG")
@@ -200,6 +186,5 @@ struct DlsiteTwoSampleTests {
 }
 
 /// 夹具读取失败。
-///
-/// ⚠️ 定义在文件级（不在某个 suite 里）：两个 suite 都要用。
+/// 定义在文件级（不在某个 suite 里）：两个 suite 都要用。
 enum MultiSampleFixtureError: Error { case missing }

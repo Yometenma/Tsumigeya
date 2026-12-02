@@ -18,8 +18,8 @@ struct LibraryDerivedCacheTests {
             games[id] = GameRecord(id: id, gameTitle: "游戏" + id, gamePath: "/games/\(id)/Game.exe", gameEngine: "nwjs")
         }
         try #require(JSONStore.save(GameMap(games: games), to: dir.appendingPathComponent("games.json")) == nil)
-        // ⚠️ 临时 store 不接管全局界面语言：`load` 会把「空设置」算成跟随系统并写进
-        //    `InterfaceLanguageStore.shared`，让并行跑的界面语言套件按别的语言取表。
+        // 临时 store 不接管全局界面语言：`load` 会把「空设置」算成跟随系统并写进 `InterfaceLanguageStore.shared`，
+        // 让并行跑的界面语言套件按别的语言取表。
         let store = AppStore()
         store.ownsInterfaceLanguage = false
         await store.load(dataDirectory: dir.path)
@@ -43,8 +43,7 @@ struct LibraryDerivedCacheTests {
         #expect(store.library.game(id: "3") == nil)
     }
 
-    /// ⚠️ 这条是本改动的核心判据：**重绘多次不再重算**。
-    ///    去掉缓存（每次都重算）时这里会立刻变红。
+    /// 核心判据：重绘多次不再重算。去掉缓存（每次都重算）时这里会立刻变红。
     @Test("重复读取不重算派生结果")
     func repeatedReadsAreCached() async throws {
         let dir = try root(); defer { try? FileManager.default.removeItem(at: dir) }
@@ -89,9 +88,7 @@ struct LibraryDerivedCacheTests {
     }
 
     /// 侧边栏 `onChange(of:)` 读的是缓存的 id 列表：重复读不能重算派生结果。
-    ///
-    /// ⚠️ 反面判据是旧写法 `filteredGames.map(\.id)` —— 它每次重绘都新建一个
-    ///    `[String]` 再比较；这里要求「重复读不再重建数组」。
+    /// 反面判据是旧写法 `filteredGames.map(\.id)` —— 每次重绘都新建一个 `[String]` 再比较；这里要求重复读不再重建数组。
     @Test("筛选结果的 id 列表也走缓存")
     func filteredGameIDsAreCached() async throws {
         let dir = try root(); defer { try? FileManager.default.removeItem(at: dir) }

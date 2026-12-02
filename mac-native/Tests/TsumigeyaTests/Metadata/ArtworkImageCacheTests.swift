@@ -12,9 +12,8 @@ private actor ArtworkFetchCounter {
     @discardableResult func increment() -> Int { count += 1; return count }
 }
 
-/// 极小的 keep-alive HTTP 服务器：只为量「几次请求用掉了几条 TCP 连接」。
-///
-/// 连接复用没法靠计时断言（快慢都在同一数量级），但**连接条数是确定的**：
+/// 极小的 keep-alive HTTP 服务器，只为量几次请求用掉了几条 TCP 连接。
+/// 连接复用没法靠计时断言（快慢都在同一数量级），但连接条数是确定的：
 /// 共享会话时同一连接连发多个请求，每次新建会话则每个请求各占一条。
 private final class KeepAliveHTTPServer: @unchecked Sendable {
     private let listener: NWListener

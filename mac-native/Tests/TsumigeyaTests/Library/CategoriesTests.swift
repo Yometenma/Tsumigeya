@@ -20,7 +20,7 @@ struct CategoryNameTests {
         #expect(Categories.normalizeName("") == "")
     }
 
-    /// ⚠️ **不改大小写**：英文名用户可能刻意保留大写。
+    /// 不改大小写：英文名用户可能刻意保留大写。
     @Test("不改大小写")
     func preservesCase() {
         #expect(Categories.normalizeName("RPG") == "RPG")
@@ -37,11 +37,11 @@ struct CategoryNameTests {
         #expect(Categories.validateName(String(repeating: "a", count: 24)) == nil)
         // 25 字超长
         #expect(Categories.validateName(String(repeating: "a", count: 25)) == .tooLong)
-        // ⚠️ 中文按**字数**算，不是字节数
+        // 中文按字数算，不是字节数。
         #expect(Categories.validateName(String(repeating: "動", count: 24)) == nil)
     }
 
-    /// 查重**大小写不敏感**（显示保留原样）。
+    /// 查重大小写不敏感（显示保留原样）。
     @Test("查重大小写不敏感")
     func duplicateCaseInsensitive() {
         let defs: CategoryDefs = ["rpg": CategoryDef(name: "RPG", order: 1)]
@@ -72,8 +72,8 @@ struct CategorySlugTests {
         #expect(!Categories.slugify("@@@").isEmpty)
     }
 
-    /// ⚠️ 唯一性：撞了要追加 -2 / -3，**绝不能返回已存在的 id**。
-    /// 守的是：两个分类静默合并 → 用户的归属数据当场错乱。
+    /// 唯一性：撞名要追加 -2 / -3，不能返回已存在的 id。
+    /// 两个分类静默合并会让用户的归属数据错乱。
     @Test("生成的 id 一定唯一")
     func uniqueId() {
         var defs: CategoryDefs = [:]
@@ -145,7 +145,7 @@ struct CategoryMutationTests {
         }
     }
 
-    /// ⚠️ **重命名只改 name、id 不动** —— 改 id 等于把全库归属全丢了。
+    /// 重命名只改 name、id 不动 —— 改 id 等于把全库归属全丢了。
     @Test("重命名不改 id")
     func renameKeepsId() throws {
         let defs: CategoryDefs = ["rpg": CategoryDef(name: "RPG", order: 1)]
@@ -165,9 +165,8 @@ struct CategoryMutationTests {
         #expect(Categories.rename(defs, id: "a", newName: "b") == nil)   // 大小写不敏感
     }
 
-    /// ⚠️ **删分类必须同时从所有归属里摘掉那个 id**。
-    /// 守的是：只删 defs 会留下悬空引用 —— 筛选时显示一个不存在的分类，
-    /// 点进去永远是空列表。
+    /// 删分类必须同时从所有归属里摘掉那个 id：只删 defs 会留下悬空引用，
+    /// 筛选时显示一个不存在的分类，点进去永远是空列表。
     @Test("删分类同时清掉归属")
     func removeCleansAssignments() {
         let defs: CategoryDefs = [
@@ -189,13 +188,13 @@ struct CategoryMutationTests {
         #expect(result.assignments["3"] == ["b"])
     }
 
-    /// ⚠️ **删分类绝不删游戏**（D31 的精神：那是用户数据）。
+    /// 删分类不删游戏：游戏本身是用户数据。
     @Test("删分类不删游戏归属记录本身")
     func removeNeverDeletesGames() {
         let defs: CategoryDefs = ["a": CategoryDef(name: "A", order: 1)]
         let assignments: CategoryAssignments = ["1": ["a"], "2": ["a"]]
         let result = Categories.remove(defs, assignments: assignments, id: "a")
-        // defs 空了，但 games 的归属键（空了会被去掉）—— 关键是**游戏本身还在 games.json 里**
+        // defs 空了，但 games 的归属键（空了会被去掉）—— 关键是游戏本身还在 games.json 里。
         #expect(result.assignments.isEmpty)
         #expect(result.defs.isEmpty)
     }
@@ -230,8 +229,8 @@ struct CategoryMutationTests {
 @Suite("分类排序")
 struct CategoryOrderTests {
 
-    /// 按 order 排序；同 order 时按 id（保证**稳定**）。
-    /// 守的是：字典遍历顺序会让同样 order 的分类每次刷新换位置。
+    /// 按 order 排序；同 order 时按 id，保证顺序稳定。
+    /// 字典遍历顺序会让同样 order 的分类每次刷新换位置。
     @Test("按 order 排序且同 order 稳定")
     func ordering() {
         let defs: CategoryDefs = [
@@ -257,11 +256,9 @@ struct LibraryMetaStoreTests {
         return dir.path
     }
 
-    /// ⚠️⚠️ **本文件最重要的一条**：保存分类时必须把**其他所有顶层键**原样带回。
-    ///
-    /// 守的是：`library-meta.json` 里除了分类还有**每个游戏的 DLsite 元数据**。
-    /// 漏了「带回」= 用户改个分类名就把他的元数据全抹了。
-    /// （S7 实施时踩到的真 bug。）
+    /// 保存分类时必须把其他所有顶层键原样带回。
+    /// `library-meta.json` 里除了分类还有每个游戏的 DLsite 元数据；
+    /// 漏了带回等于用户改个分类名就抹掉全部元数据。
     @Test("保存分类保留其他顶层键（元数据不能被抹）")
     func preservesOtherKeys() throws {
         let dir = try makeTempDir()

@@ -1,7 +1,5 @@
 // 识别自检：对真实游戏目录跑识别，结果要与 games.json 里记录的一致。
-//
-// 这是 P1 的**唯一硬判据**：42 条单测证明算法语义对，但只有这台机器上的
-// 真实游戏能证明「它真的认得出来」。
+// 单测覆盖算法语义；真实游戏目录是「识别是否成立」的实际判据。
 import Foundation
 import TsumigeyaCore
 
@@ -101,12 +99,11 @@ func runInstalledCheck() -> Int {
     return 0
 }
 
-// MARK: - 存档探测检查（P6）
+// MARK: - 存档探测检查
 
 /// 用真实游戏验证存档位置探测。
 ///
-/// ⚠️ 这是 P6 的唯一硬判据：单测证明「布局 A 指向 B」，
-///    但只有真实游戏能证明「它真的能找到用户的存档」。
+/// 布局判据由单测覆盖；能否找到真实存档只有真实游戏能证明。
 func runSaveCheck() -> Int {
     let dir = DataDir.resolve()
     print("")
@@ -125,14 +122,9 @@ func runSaveCheck() -> Int {
         let listing = SaveStore.list(gamePath: game.gamePath, engine: game.gameEngine)
 
         guard let saveDir = listing.dir else {
-            // ⚠️ **`nil` 有两种含义，文案必须分开**（早期实现混成一句，
-            //    CLI 实测时把「这个游戏还没存过档」误报成「引擎未实现」）：
-            //
-            //    · 引擎的**探测逻辑没实现**（tyrano / kirikiri）→ 那是我们的活没做完
-            //    · 引擎**实现了但找不到位置**（mkxpz 的三个约定目录都不存在）
-            //      → 那是「这个游戏还没存过档」，**正常状态**
-            //
-            //    两者对用户的含义完全不同，混成一句会让人以为程序坏了。
+            // `nil` 有两种含义，文案必须分开：
+            // 引擎探测逻辑未实现（tyrano / kirikiri），或引擎已实现但约定的存档目录都不存在（该游戏还没存过档，属正常状态）。
+            // 混成一句会让用户以为程序损坏。
             let engineImplemented = ["nwjs", "mkxpz", "easyrpg", "renpy"]
                 .contains(game.gameEngine)
             if engineImplemented {
@@ -169,12 +161,11 @@ func runSaveCheck() -> Int {
     return 0
 }
 
-// MARK: - 依赖解析检查（P3）
+// MARK: - 依赖解析检查
 
-/// 检查每个已装引擎的 manifest 依赖表能不能正确解析。
+/// 检查每个已装引擎的 manifest 依赖表能否正确解析。
 ///
-/// 这是 P3 的静态验收：**不下载、不安装**，只验「读出来的依赖名/架构/可选标记对不对」。
-/// 为什么不直接跑安装：那要下 1GB+，而且会动用户的 modules 目录。
+/// 静态验收：不下载、不安装，只验依赖名 / 架构 / 可选标记的解析结果。直接跑安装要下载 1GB+，且会写入用户 modules 目录。
 func runDependencyCheck() -> Int {
     let dir = DataDir.resolve()
     print("")
@@ -210,12 +201,9 @@ func runDependencyCheck() -> Int {
             }
         }
 
-        // ⚠️ **二进制路径检查**（P3 加）：依赖装好了但路径找不到 = 白装。
-        // 这是端到端测试抓到的真问题（siglus 落地多一层子目录）。
-        //
-        // ⚠️ nwjs 需要**版本号**才能拼路径（`deps/version/v0.106.1/...`），
-        //    而这里没有 gameArgs。所以对 nwjs 用「扫版本目录取最新」兜住 ——
-        //    真正的启动路径由 `resolveNwjsVersion` 从游戏参数解析，这里只是健康检查。
+        // 二进制路径检查：依赖装好但路径找不到等于白装（siglus 落地会多一层子目录）。
+        // nwjs 的路径需要版本号（`deps/version/v0.106.1/...`），这里没有 gameArgs，用「扫版本目录取最新」兜住；
+        // 真正的启动路径由 `resolveNwjsVersion` 从游戏参数解析，这里只是健康检查。
         let arch = currentArch()
         var version = ""
         if engine == "nwjs" {

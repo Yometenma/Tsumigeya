@@ -1,8 +1,6 @@
 // nw.js 应用清单（package.json）的兼容层回归。
-//
-// 守的是 2026-11-23 的真机故障：FateEmpire of Dirt 的 package.json 里 `"name": ""`，
-// nw.js 拒绝加载（"Required value 'name' is missing or invalid."），点开始游戏没反应。
-//
+// 守的是 `"name": ""` 这类清单：nw.js 直接拒绝加载（"Required value 'name' is missing or invalid."），
+// 点开始游戏没反应。
 // 判据必须是「游戏文件没被改 + 兼容目录真的能当 app 目录用」，不能只看路径拼对了。
 import Foundation
 import Testing
@@ -97,7 +95,7 @@ struct NwjsAppShimTests {
         #expect(try fm.destinationOfSymbolicLink(atPath: wwwLink.path)
                 == game.appendingPathComponent("www").path)
 
-        // 3) 游戏自己的 package.json 一个字节都没变（D53）
+        // 3) 游戏自己的 package.json 一个字节都没变。
         let after = try Data(contentsOf: game.appendingPathComponent("package.json"))
         #expect(after == originalManifest)
 
@@ -259,10 +257,8 @@ struct NwjsAppShimTests {
         #expect(!NwjsAppShim.requiresRepair(folder: folder.path))
     }
 
-    /// 根本不是 JSON / 截断：修不了，只能告诉用户（诊断走 unreadable 分支）。
-    ///
-    /// ⚠️ 样本不能用「尾逗号」：新版 Foundation 的 JSONSerialization 容忍尾逗号，
-    ///    用它测到的是 ok/nameInvalid，测不出 unreadable。
+    /// 根本不是 JSON 或截断：修不了，只能告诉用户（诊断走 unreadable 分支）。
+    /// 样本不能用「尾逗号」：新版 Foundation 的 JSONSerialization 容忍尾逗号，用它只会测到 ok / nameInvalid。
     @Test("坏 JSON = unreadable，不静默当正常")
     func statusUnreadable() throws {
         let folder = try makeFolder(manifest: "{ this is not json ")

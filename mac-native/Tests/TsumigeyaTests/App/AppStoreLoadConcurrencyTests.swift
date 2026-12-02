@@ -1,8 +1,4 @@
-// 冷启动读盘与 `AppStore.load()` 的并发判据。
-//
-// 这一组守的是两件事，不是「还能不能编译」：
-//  ① 读盘真的离开了主线程（重活期间主线程能继续跑别的任务）
-//  ② 两轮 `load()` 交叉完成时，**先发起的那轮不能回写**后一轮的状态
+// 冷启动读盘与 `AppStore.load()` 的并发判据：读盘确实离开主线程，且两轮 `load()` 交叉完成时先发起的那轮不能回写后一轮的状态。
 import Foundation
 import Testing
 @testable import TsumigeyaCore
@@ -43,8 +39,7 @@ struct AppStoreLoadConcurrencyTests {
         store.ownsInterfaceLanguage = false
         defer { stop(store) }
 
-        // 第一轮（oldDir）**先把旧目录读完**再卡住，然后才返回 —— 这正是
-        // 「读盘慢的那一轮晚回来」的形态：它手里拿的是过期的旧快照。
+        // 第一轮（oldDir）先把旧目录读完再卡住：这是「读盘慢的那一轮晚回来」的形态，它手里是过期的旧快照。
         let gate = Gate()
         let oldPath = oldDir.path
         store.loadSnapshot = { path in
@@ -75,20 +70,13 @@ struct AppStoreLoadConcurrencyTests {
         #expect(store.isLoading == false)
     }
 
-    /// 读盘不占主 actor：判据是**顺序**，不是拍数或耗时。
+    /// 读盘不占主 actor：判据是顺序，不是拍数或耗时。
     ///
-    /// ⚠️ 这条不注入读盘实现 —— 注入的闭包会自己决定在哪个执行器上跑，
-    ///    测出来的就不是生产路径（变异验证时踩到过：注入版本把读盘放回主 actor 也照样绿）。
-    ///
-    /// 做法：`load()` 进行中，从后台线程往主 actor 排一个 ping，
-    /// 记录它落地时 `load` **是否已经结束**：
-    ///   · 读盘在主线程上同步跑 → 主 actor 整段被占，ping 只能等 `load` 返回后才落地；
-    ///   · 读盘在后台 → ping 在 `load` 还没结束时就落地。
-    ///
-    /// 为什么不用「拍数」或「最长停顿」：那是纯计时判据，与并行跑的其他套件抢主 actor 时
-    /// 会误报（实测出现过「窗口内一拍都没落地」的假失败）。顺序判据不受调度抖动影响。
-    /// 单次尝试仍可能因为别处占着主 actor 而测不到，所以最多重试 3 次，
-    /// 只要有一次测到「load 未结束时主 actor 仍在服务」就成立。
+    /// 这里不注入读盘实现：注入的闭包自己决定在哪个执行器上跑，测出来就不是生产路径（注入版本把读盘放回主 actor 也照样通过）。
+    /// 做法：`load()` 进行中从后台线程往主 actor 排一个 ping，记录它落地时 `load` 是否已经结束。
+    /// 读盘在主线程同步跑时主 actor 整段被占，ping 只能等 `load` 返回后落地；读盘在后台时 ping 会在 `load` 结束前落地。
+    /// 不用拍数或最长停顿：计时判据与并行套件抢主 actor 时会误报。顺序判据不受调度抖动影响，
+    /// 单次尝试仍可能测不到，所以最多重试 3 次，有一次测到即成立。
     @Test("读盘期间主 actor 仍在服务：冷启动不压住首帧")
     func readKeepsMainActorResponsive() async throws {
         let dir = try directory("responsive"); defer { try? FileManager.default.removeItem(at: dir) }

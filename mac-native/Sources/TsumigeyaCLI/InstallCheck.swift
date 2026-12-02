@@ -42,12 +42,8 @@ func runInstall(engine: String?, dryRun: Bool) -> Int {
         return 1
     }
 
-    // ---- 拿依赖表（从 registry 生成，不是读本地 manifest）----
-    //
-    // ⚠️ **必须从 registry 来，不是读本地 manifest**：全新安装时本地还没有
-    // manifest.json，读它必然失败。
-    //
-    // 依赖表在 `EngineDependencies.dependencies(for:)`（P3 补的）。
+    // 拿依赖表：必须从 registry 生成，不读本地 manifest —— 全新安装时本地还没有 manifest.json。
+    // 依赖表在 `EngineDependencies.dependencies(for:)`。
     let deps = EngineDependencies.dependencies(for: definition.folder)
     guard !deps.isEmpty || definition.folder == "tyrano" else {
         print("")
@@ -104,8 +100,7 @@ func installRealEngine(
         return 1
     }
 
-    // ⚠️ 先写 manifest（D62）：从 registry 生成，字段名兼容上游。
-    //    执行顺序很重要：先写 manifest，之后 install 流程里读它才有东西可读。
+    // 先写 manifest（从 registry 生成，字段名兼容上游）：执行顺序重要，之后 install 流程要读它。
     let manifestJSON = JSONValue.object(EngineDependencies.buildManifest(for: definition))
     if let manifestData = try? JSONStore.defaultEncoder.encode(manifestJSON) {
         let path = (root as NSString).appendingPathComponent("manifest.json")
@@ -166,9 +161,7 @@ func installRealEngine(
         return 1
     }
 
-    // 清理下载下来的压缩包（它们已经在 deps 里了，没必要留着占地方）
-    //
-    // ⚠️ 但**只删压缩包**，绝不删解压出来的东西。
+    // 清理下载下来的压缩包（内容已在 deps 里，留着只占空间）。只删压缩包，不删解压产物。
     cleanupArchives(depsRoot: depsRoot)
 
     return 0
@@ -176,13 +169,9 @@ func installRealEngine(
 
 /// 异步安装的同步包装（CLI 是同步的）。
 ///
-/// ⚠️ **不能用 `Task { }` + `DispatchSemaphore`**：Swift 6 的严格并发检查会报
-/// `sending value of non-Sendable type '() async -> ()' risks causing data races`
-/// ——闭包捕获了 `result`（可变）和 `semaphore`，跨并发域传递不安全。
-///
-/// 解法：用 `DispatchQueue` + 一个**独立的** `@Sendable` 结果盒子。
-/// 更简单可靠的做法是让整个 main 变成 async（见 `mainAsync`），
-/// 但那样要改 main.swift 的调用方式 —— 这里用信号量 + 加锁盒子，改动面最小。
+/// 不能用 `Task { }` + `DispatchSemaphore`：闭包捕获可变的 `result` 与 `semaphore`，
+/// 跨并发域传递会被 Swift 6 严格并发检查判为 Sendable 违规。
+/// 这里改用 `DispatchQueue` 加独立的 `@Sendable` 结果盒子；把 main 改成 async 会牵动 main.swift 的调用方式。
 final class ResultBox: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Result<[String], Error>?
@@ -207,9 +196,7 @@ func await_install(
     let semaphore = DispatchSemaphore(value: 0)
     let box = ResultBox()
 
-    // ⚠️ `dependencies` 是元组数组（非 Sendable 是因为 DependencySpec 含闭包？
-    //    不，DependencySpec 是纯值。但元组数组本身要显式标注）。
-    //    这里把它换成 Sendable 的包装：EngineInstaller.install 内部只用值语义。
+    // `dependencies` 是元组数组，需显式标注为 Sendable 后再交给 `EngineInstaller.install`（内部只用值语义）。
     let deps: [(name: String, spec: DependencySpec)] = dependencies
 
     Task { @Sendable in

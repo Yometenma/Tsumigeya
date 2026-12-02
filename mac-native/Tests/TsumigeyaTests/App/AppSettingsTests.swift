@@ -102,13 +102,9 @@ struct AppSettingsTests {
         store.ownsInterfaceLanguage = false
         await store.load(dataDirectory: dir.path)
 
-        // ⚠️ **不改 `InterfaceLanguageStore.shared`**：测试进程里别的套件
-        //    （如「界面语言」）按当前语言取表，这里动全局会把它们打红。
-        //    渲染时把 `environment(\.locale)` 钉成 `zh-Hans`（见 `renderSettingsText`），
-        //    中文是源语言、取不到译文就返回 key，所以这里可以断言中文原文。
-        //
-        // ⚠️ `metadata` 组不用 `GroupLabel`（它自己用 `Section` 标题分区），
-        //    所以它断言分区标题，其余组断言分组标题本身。
+        // 不改 `InterfaceLanguageStore.shared`：它按当前语言取表，动全局会把并行跑的其它套件打红。
+        // 渲染时把 `environment(\.locale)` 钉成 `zh-Hans`（见 `renderSettingsText`），中文是源语言、取不到译文就返回 key。
+        // `metadata` 组不用 `GroupLabel`（自己用 `Section` 标题分区），所以它断言分区标题，其余组断言分组标题。
         let expected: [SettingsGroups.GroupId: [String]] = [
             .appearance: ["外观", "跟随系统"],
             .library: ["删除游戏前弹确认"],

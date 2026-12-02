@@ -50,15 +50,14 @@ struct RJCandidateTests {
         #expect(RJNumber.candidates(in: "游戏名 RJ294126 作品") == ["RJ294126"])
     }
 
-    /// ⚠️ **紧贴中文也要认**（不加词边界的原因）。
+    /// 紧贴中文也要认（不加词边界的原因）。
     @Test("紧贴中文")
     func adjacentToChinese() {
         #expect(RJNumber.candidates(in: "RJ294126作品") == ["RJ294126"])
         #expect(RJNumber.candidates(in: "_RJ294126_") == ["RJ294126"])
     }
 
-    /// ⚠️⚠️ **尾部负向断言 `(?!\d)`**：9 位数字不能被截成 8 位。
-    ///
+    /// 尾部负向断言 `(?!\d)`：9 位数字不能被截成 8 位。
     /// 少了这条，`RJ12345678` 后面还有个数字时会得到错的 RJ。
     @Test("不截断长数字")
     func doesNotTruncate() throws {
@@ -83,7 +82,7 @@ struct RJCandidateTests {
 @Suite("从路径检测 RJ")
 struct DetectRJFromPathTests {
 
-    /// ⚠️ **目录名优先级最高**（用户多半把游戏解到 `RJ294126 作品名/`）。
+    /// 目录名优先级最高：用户多半把游戏解到 `RJ294126 作品名/`。
     @Test("目录名优先")
     func dirNameFirst() throws {
         let dir = FileManager.default.temporaryDirectory
@@ -95,7 +94,7 @@ struct DetectRJFromPathTests {
         #expect(result.first == "RJ111111", "目录名里的 RJ 应该排最前")
     }
 
-    /// ⚠️ **按优先级排序**（多个不同 RJ 时让用户选，不瞎猜）。
+    /// 按优先级排序：多个不同 RJ 时让用户选，不猜。
     @Test("多候选按优先级")
     func orderedCandidates() throws {
         let outer = FileManager.default.temporaryDirectory
@@ -133,17 +132,12 @@ struct DetectRJFromPathTests {
         #expect(result == ["RJ555555"])
     }
 
-    /// 没有 RJ 时返回空数组（不瞎猜）。
+    /// 没有 RJ 时返回空数组，不猜。
     ///
-    /// ⚠️ **路径必须固定，不能用 `UUID()`**（本鱼实测踩到间歇性失败）。
-    ///
-    ///    `detectFromPath` 会扫**完整路径的各段**（那是刻意的：
-    ///    用户把游戏放在 `/Users/xxx/RJ294126/` 下时就靠这个）。
-    ///    而 `UUID` 的随机十六进制段里，**极小概率**出现 `RJ` + 6~8 位数字的组合，
-    ///    于是这条测试会**间歇性失败**。
-    ///
-    ///    ⚠️ 间歇性失败比稳定失败更糟：本鱼会以为是别的原因，
-    ///       重跑一次又过了，然后当作没事。
+    /// 路径必须固定，不能用 `UUID()`：`detectFromPath` 会扫完整路径的各段（用户把游戏放在
+    /// `/Users/xxx/RJ294126/` 下时就靠这个），而 `UUID` 的随机十六进制段极小概率出现
+    /// `RJ` 加 6~8 位数字的组合，测试会因此间歇性失败。
+    /// 间歇性失败比稳定失败更糟：会被当成别的原因，重跑一次又过。
     @Test("没有 RJ")
     func noRJ() throws {
         // 固定的、确定不含 RJ 的路径
@@ -162,9 +156,7 @@ struct DetectRJFromPathTests {
 @Suite("简介清洗")
 struct DescriptionCleanupTests {
 
-    /// ⚠️ **站点尾巴必须剥掉**。
-    ///
-    /// 不清洗的话，每张卡片上都会贴「国内最大級の二次元総合ダウンロードショップ」。
+    /// 站点尾巴必须剥掉，否则每张卡片上都会贴「国内最大級の二次元総合ダウンロードショップ」。
     @Test("剥掉站点尾巴")
     func stripsSiteTail() throws {
         let raw = "这是一部作品简介。\n\n「DLsite 同人 - R18」は同人誌・同人ゲームを中心とした"
@@ -215,7 +207,7 @@ struct HTMLEntityTests {
     }
 }
 
-// MARK: - 括号配对扫描（**本文件的核心**）
+// MARK: - 括号配对扫描
 
 @Suite("JSON 括号配对扫描")
 struct BalancedScanTests {
@@ -242,10 +234,9 @@ struct BalancedScanTests {
         #expect(end == text.count - 2)   // `}` 在 `;` 之前
     }
 
-    /// ⚠️⚠️ **本文件最重要的一条**：简介里出现 `};` 不能骗过扫描。
-    ///
-    /// 正则 `(\{[\s\S]*?\})` 会在这里**提前截断**，得到一个残缺 JSON
-    /// → 解析失败 → **整部作品的元数据全空**，而用户会以为 DLsite 没这部作品。
+    /// 简介里出现 `};` 不能骗过扫描。
+    /// 正则 `(\{[\s\S]*?\})` 会在这里提前截断，得到残缺 JSON → 解析失败 → 整部作品的元数据全空，
+    /// 而用户会以为 DLsite 没这部作品。
     @Test("简介里的 }; 不会提前截断")
     func survivesBracesInString() throws {
         let text = """
@@ -306,8 +297,7 @@ struct BalancedScanTests {
 @Suite("封面 URL 校验")
 struct CoverUrlTests {
 
-    /// ⚠️ **host 白名单**（D22）：封面 URL 来自外部页面，
-    /// 不校验就等于让它决定我们去请求任意地址。
+    /// host 白名单：封面 URL 来自外部页面，不校验就等于让它决定我们去请求任意地址。
     @Test("只允许 dlsite 图床")
     func whitelist() {
         #expect(DLsiteParser.normalizeCoverUrl(
@@ -343,7 +333,7 @@ struct CoverUrlTests {
     }
 }
 
-// MARK: - 元数据合并（D26）
+// MARK: - 元数据合并
 
 @Suite("元数据合并")
 struct MergeWorkTests {
@@ -352,7 +342,7 @@ struct MergeWorkTests {
         DlsiteWork(rj: "RJ294126", title: title, circle: circle, fetchedAt: "t")
     }
 
-    /// ⚠️ **用户改过的字段刷新时不覆盖**（D26：用户手改的值属于用户）。
+    /// 用户改过的字段刷新时不覆盖：用户手改的值属于用户。
     @Test("被编辑的字段保留")
     func keepsEditedFields() {
         let old = work(title: "用户改的标题")
@@ -371,7 +361,7 @@ struct MergeWorkTests {
         #expect(merged.circle == "新社团", "没改的更新")
     }
 
-    /// ⚠️ **RJ 永远以 incoming 为准**（不可编辑，是作品的唯一标识）。
+    /// RJ 永远以 incoming 为准：它不可编辑，是作品的唯一标识。
     @Test("RJ 不可编辑")
     func rjNotEditable() {
         #expect(!EditedFields.editable.contains("rj"),

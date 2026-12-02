@@ -10,7 +10,7 @@ struct LanguageVariantTests {
     func suffixRecognition() {
         #expect(LanguageVariant.languageOf(folderName: "傭兵の冒険_CHN")?.language == "zh")
         #expect(LanguageVariant.languageOf(folderName: "苍蓝星_EN")?.language == "en")
-        // ⚠️ `_ENG` 必须比 `_EN` 先匹配，否则会被截成 `_EN` 剩一个 G。
+        // `_ENG` 必须比 `_EN` 先匹配，否则会被截成 `_EN` 剩一个 G。
         #expect(LanguageVariant.languageOf(folderName: "Game_ENG")?.language == "en")
         // 大小写不敏感
         #expect(LanguageVariant.languageOf(folderName: "Game_chn")?.language == "zh")
@@ -28,7 +28,7 @@ struct LanguageVariantTests {
         #expect(LanguageVariant.baseName(of: "傭兵の冒険_CHN") == "傭兵の冒険")
         #expect(LanguageVariant.baseName(of: "苍蓝星_EN") == "苍蓝星")
         #expect(LanguageVariant.baseName(of: "苍蓝星") == "苍蓝星")
-        // 中英混排是**同一份**游戏，不是两个版本
+        // 中英混排是同一份游戏，不是两个版本。
         #expect(LanguageVariant.baseName(of: "艾妮希雅与契约纹 ～马蹄大街的娇弱圣女～(Enishia and the Binding Brand)")
                 == "艾妮希雅与契约纹 ～马蹄大街的娇弱圣女～(Enishia and the Binding Brand)")
     }
@@ -97,9 +97,7 @@ struct LanguageVariantTests {
 @Suite("多语言版本：真实目录")
 struct LanguageVariantRealTests {
     /// 实测布局：`傭兵の冒険/傭兵の冒険_CHN/` —— 原版根下的子目录。
-    ///
-    /// ⚠️ 目录不存在就**直接返回**（跳过），不把断言写成「没跑的也算通过」：
-    ///    这条的价值是「真实发行商目录名能被认出」，在别人的机器上没意义。
+    /// 目录不存在就直接返回（跳过），不把「没跑」算成通过：这条的价值是真实发行商目录名能被认出，在别人的机器上没意义。
     @Test("真实游戏库里的语言后缀版本能被认出")
     func realLibrary() throws {
         let home = FileManager.default.homeDirectoryForCurrentUser.path

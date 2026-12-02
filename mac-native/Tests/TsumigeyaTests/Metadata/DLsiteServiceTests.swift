@@ -8,8 +8,7 @@ import Testing
 actor FakeTransport: DLsiteTransport {
     private(set) var requestCount = 0
     private(set) var requestedURLs: [String] = []
-    /// 每次请求真正开始的时刻。限速要量的是**请求间隔**，不是调用方看到的耗时
-    /// （后者把缓存写入、解析都算进去了，在慢机器上会得出错误的判据）。
+    /// 每次请求真正开始的时刻。限速要量的是请求间隔，不是调用方看到的耗时（后者混入写缓存与解析的抖动，慢机器上会得出错误判据）。
     private(set) var requestStarts: [ContinuousClock.Instant] = []
     private let status: Int
     private let body: String
@@ -35,11 +34,8 @@ actor FakeTransport: DLsiteTransport {
 @Suite("DLsite 抓取服务")
 struct DLsiteServiceTests {
 
-    /// 造一个**唯一**的临时数据目录。
-    ///
-    /// ⚠️ **不能用固定路径**：Swift Testing 默认并行执行，
-    ///    同一批测试共享一个固定目录（`dlsite-svc`）会互相覆盖缓存，
-    ///    表现是**随机几条失败**（本鱼实测踩到「缓存命中」那条）。
+    /// 造一个唯一的临时数据目录。
+    /// 不能用固定路径：Swift Testing 默认并行执行，同一批测试共享固定目录会互相覆盖缓存，表现是随机几条失败。
     func makeDataDir() -> String {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("dlsite-svc-\(UUID().uuidString)")
@@ -69,8 +65,7 @@ struct DLsiteServiceTests {
         let second = await service.fetchWork(rj: "RJ294126", refresh: true)
         guard case .success = second else { Issue.record("等待后应成功"); return }
         #expect(await fake.requestCount == 2)
-        // 判据是**两次请求真正开始的间隔**：调用返回耗时里混着首次写缓存与解析的抖动，
-        // 慢一轮就会被误判成「没有限速」。
+        // 判据是两次请求真正开始的间隔：调用返回耗时里混着首次写缓存与解析的抖动，慢一轮会被误判成没有限速。
         let starts = await fake.requestStarts
         let gap = try #require(starts.count == 2 ? starts[0].duration(to: starts[1]) : nil)
         #expect(gap >= .milliseconds(780), "两次请求间隔 \(gap)，低于 800ms 下限")

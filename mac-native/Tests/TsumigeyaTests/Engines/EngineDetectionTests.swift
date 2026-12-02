@@ -7,9 +7,7 @@ import Testing
 // MARK: - 测试辅助：假文件系统
 
 /// 假文件系统：给定一组存在路径，`exists` 只对它们返回 true。
-///
-/// 为什么用假的而不是真建文件：识别算法是**纯逻辑**（除了 fileExists 这一个注入点），
-/// 用真的会慢、会有清理问题、且测试之间互相污染。
+/// 识别算法是纯逻辑（除了 fileExists 这一个注入点），用真文件会慢、要有清理，且测试之间互相污染。
 struct FakeFS {
     let existing: Set<String>
 
@@ -45,8 +43,7 @@ struct DetectPathTests {
         #expect(DetectPath.pathExtLower("/x/a.tar.gz") == "gz")
     }
 
-    /// ⚠️ R1 第 ② 条：尾斜杠必须剥，否则 .app 判定失败。
-    /// 守的是：mac 上从 Finder 拖进来的路径**经常带尾斜杠**。
+    /// 尾斜杠必须剥，否则 `.app` 判定失败：mac 上从 Finder 拖进来的路径经常带尾斜杠。
     @Test("尾斜杠不影响 .app 判定")
     func trailingSlash() {
         #expect(DetectPath.isAppBundle("/x/Game.app"))
@@ -58,8 +55,8 @@ struct DetectPathTests {
         #expect(!DetectPath.isAppBundle(nil))
     }
 
-    /// ⚠️ R1 第 ① 条：`.app` 的探测点是它自己，不是父目录。
-    /// 守的是：漏掉这条，mac 的 Ren'Py / NW.js 包内文件探测会全落在父目录 → 一个都探不到。
+    /// `.app` 的探测点是它自己，不是父目录。
+    /// 漏掉这条，mac 的 Ren'Py / NW.js 包内文件探测会全落在父目录，一个都探不到。
     @Test(".app 探测点是它自己，普通文件是父目录")
     func gameDirForFiles() {
         #expect(DetectPath.gameDirForFiles("/x/Game.app") == "/x/Game.app")
@@ -74,8 +71,7 @@ struct DetectPathTests {
 @Suite("打分算法")
 struct PickBestRuleTests {
 
-    /// 强命中（all_required）压过打分命中。
-    /// ⚠️ 这是整个识别的核心规则：
+    /// 强命中（all_required）压过打分命中，这是整个识别的核心规则：
     /// 「easyrpg 的 RPG_RT.ini 只命中 1/3，但 mkxpz 的四个文件全在场」时必须选 mkxpz。
     @Test("强命中压过打分命中")
     func strongBeatsScored() {
@@ -107,8 +103,7 @@ struct PickBestRuleTests {
                 == "many")
     }
 
-    /// 同分同文件数 → 保持**注册顺序**（先出现的赢）。
-    /// 守的是：引擎页顺序 = 优先级顺序，不能随实现细节漂。
+    /// 同分同文件数时保持注册顺序（先出现的赢）：引擎页顺序就是优先级顺序，不能随实现细节漂。
     @Test("完全同分时保持注册顺序")
     func stableOrder() {
         let dir = "/games/x"
@@ -172,12 +167,9 @@ struct PickBestRuleTests {
 @Suite("真实引擎识别")
 struct EngineDetectionTests {
 
-    /// D88：**只识别引擎绝不能抢走可启动引擎的游戏**。
-    ///
-    /// ⚠️ 守的是实测抓到过的真 bug：给 Unity 规则加 `extensions: ['exe']` 后，
-    /// 一个只有 readme 的空目录都被判成 Unity —— 于是「不认识的 exe 游戏」
-    /// 被报成「需要 Windows 兼容层」，而它也许是某个我们认识的引擎。
-    /// 判据必须**只靠专有文件名**。
+    /// 只识别引擎不能抢走可启动引擎的游戏。
+    /// 给 Unity 规则加 `extensions: ["exe"]` 后，一个只有 readme 的空目录都被判成 Unity，
+    /// 于是「不认识的 exe 游戏」被报成「需要 Windows 兼容层」。判据必须只靠专有文件名。
     @Test("只有 .exe 不判成 Unity")
     func exeAloneIsNotUnity() {
         let dir = "/games/unknown"
@@ -253,19 +245,13 @@ struct EngineDetectionTests {
         #expect(result?.folder != "tyrano")
     }
 
-    /// ⚠️ **R1 的边界：`.app` 路径能让 `files` 规则生效，但 `extensions` 规则不命中。**
+    /// `.app` 路径能让 `files` 规则生效，但 `extensions` 规则不命中。
     ///
-    /// 这条测试记的是一段**真实行为**（不是本鱼想要的行为）：
-    /// RenPy 的规则是 `extensions: ['py','exe','sh'] + files: ['renpy'] + all_required: true`。
-    /// 当 exe 是 `/games/Renpy.app` 时：
-    ///   · 扩展名是 `app` → **不在** `[py, exe, sh]` 里 → `extMatch = false`
-    ///   · `all_required` 要求 `needExt && needFiles` → **整体不成立**
-    ///
-    /// 也就是说 `.app` 包**必须**走强命中这条路，而它的扩展名挡在前面。
-    /// 现有规则只解决「探测点用哪个目录」，没有解决「扩展名规则在 .app 上不命中」。
-    ///
-    /// 本鱼在这里**记录事实**而不是编造期望：这条测试守住「行为没变」，
-    /// 将来若要去掉这个限制（比如给 `.app` 单独放行扩展名），会先在这里红。
+    /// RenPy 的规则是 `extensions: ["py","exe","sh"]` 加 `files: ["renpy"]` 且 `all_required: true`。
+    /// 当 exe 是 `/games/Renpy.app` 时扩展名是 `app`，不在 `[py, exe, sh]` 里，`extMatch = false`；
+    /// `all_required` 要求 `needExt && needFiles`，整体不成立。
+    /// 也就是说 `.app` 包必须走强命中这条路，而扩展名挡在前面；现有规则只解决探测点用哪个目录。
+    /// 这条测试记录事实，守住「行为没变」；将来给 `.app` 单独放行扩展名时会先在这里红。
     @Test("Ren'Py 的 .app：扩展名规则不命中（记录真实行为）")
     func renpyAppExtensionMismatch() {
         let fake = FakeFS(["/games/Renpy.app/renpy"])
@@ -284,13 +270,11 @@ struct EngineDetectionTests {
         #expect(winner2 == "renpy")
     }
 
-    /// ✅ R1 第 ① 条的正向证明：**files 规则**确实以 `.app` 本身为探测点。
-    ///
-    /// 用一条**只有 files 规则、没有扩展名规则**的假设引擎来验，
-    /// 干扰最小，能纯净地测「探测点选对了吗」。
+    /// files 规则确实以 `.app` 本身为探测点。
+    /// 用一条只有 files 规则、没有扩展名规则的假设引擎来验，干扰最小。
     @Test("files 规则的探测点是 .app 本身（R1 ①）")
     func probePointIsBundleItself() {
-        // 只在 .app 包**内部**放文件
+        // 只在 .app 包内部放文件。
         let fake = FakeFS(["/games/Game.app/marker.txt"])
         let rule = DetectRule(files: ["marker.txt"], allRequired: true)
 
@@ -305,7 +289,7 @@ struct EngineDetectionTests {
         #expect(wrong == nil, "父目录 /games 里没有 marker.txt，证明探测点确实不同")
     }
 
-    /// 未知引擎 → nil（不猜、不回退，D57）。
+    /// 未知引擎返回 nil（不猜、不回退）。
     @Test("完全不认识的目录返回 nil")
     func unknownReturnsNil() {
         let dir = "/games/mystery"
@@ -319,7 +303,7 @@ struct EngineDetectionTests {
 @Suite("注册表")
 struct RegistryTests {
 
-    /// 9 个可启动 + 3 个只识别（D87/D91/D88）。
+    /// 9 个可启动加 3 个只识别。
     @Test("十个可启动运行时，不保留仅识别条目")
     func counts() {
         #expect(EngineRegistry.launchable.count == 10)
@@ -334,8 +318,7 @@ struct RegistryTests {
         #expect(Set(folders).count == folders.count)
     }
 
-    /// ⚠️ 只识别引擎**一律 allRequired = false**（走打分）。
-    /// 守的是：设成 true 就会强命中去抢走可启动引擎的游戏。
+    /// 只识别引擎一律 `allRequired = false`（走打分）：设成 true 就会强命中去抢走可启动引擎的游戏。
     @Test("旧引擎标识解析到 Wine，不重复列出")
     func detectOnlyNeverStrong() {
         #expect(EngineRegistry.detectOnly.isEmpty)

@@ -4,7 +4,7 @@ import Testing
 
 @testable import TsumigeyaCore
 
-// MARK: - 路径拼法（D56 唯一来源）
+// MARK: - 路径拼法（唯一来源）
 
 @Suite("引擎二进制路径")
 struct BinaryPathsTests {
@@ -18,7 +18,7 @@ struct BinaryPathsTests {
                 + "nwjs-sdk-v0.106.1-osx-arm64/nwjs.app/Contents/MacOS/nwjs")
     }
 
-    /// ⚠️ arch 必须由调用方传，不能自己读 —— 否则 x64 分支永远测不到。
+    /// arch 必须由调用方传，不能自己读，否则 x64 分支永远测不到。
     @Test("NW.js 的 arch 影响路径")
     func nwjsArchMatters() {
         let arm = BinaryPaths.nwjsBinary(data, version: "v0.1", arch: "arm64")
@@ -34,7 +34,7 @@ struct BinaryPathsTests {
                 == "/data/modules/mkxpz/deps/mkxpz/Z-Universal.app/Contents/MacOS/Z-Universal")
     }
 
-    /// ⚠️ **配置在 app 包内**（D72），不是游戏目录。
+    /// 配置写在 app 包内，不是游戏目录。
     @Test("mkxp-z 配置路径在 app 包内")
     func mkxpzConfigInBundle() {
         let p = BinaryPaths.mkxpzConfigPath(data)
@@ -71,7 +71,7 @@ struct BinaryPathsTests {
         #expect(BinaryPaths.renpySh(data, fileExists: fake.exists, listDir: { _ in [] }) == nil)
     }
 
-    /// 引擎 ID 列表必须与注册表的可启动引擎**同源**（多一个少一个都会红）。
+    /// 引擎 ID 列表必须与注册表的可启动引擎同源（多一个少一个都会红）。
     @Test("engineIDs 与注册表一致")
     func engineIDsMatchRegistry() {
         let registryFolders = EngineRegistry.launchable.map(\.folder).sorted()
@@ -86,21 +86,14 @@ struct BinaryPathsTests {
 @Suite("Game.ini 解析")
 struct GameIniTests {
 
-    /// ⚠️⚠️ **本文件最重要的一条：CRLF 必须正确切行。**
+    /// CRLF 必须正确切行。
     ///
-    /// 实测踩到的真 bug（2026-11-06）：
-    /// `text.split(separator: "\n")` 对 CRLF 文件**只切出 1 行** ——
-    /// 因为 Swift 的 `String` 按 **Character（字素簇）** 比较，
-    /// 而 `\r\n` 是**一个** Character，`"\n"` 匹配不到它。
-    ///
-    /// 后果（极隐蔽，完全不报错）：
-    ///   · `[Game]` 那行变成 `"[Game]\r\nRTP=...\r\nLibrary=..."` 一整串
-    ///   · section 变成 `"game]\r\nRTP=..."`，永远不等于 `"game"`
-    ///   · RTP / Library / Scripts **一个都读不到**
-    ///   · rgssVersion 推不出来 → mkxp.json 里只写 gameFolder
-    ///   · **游戏照样能启动**（mkxp-z 会自己猜版本）→ 问题被完全掩盖
-    ///
-    /// 本机的真实 `Game.ini` 正是 CRLF（`5b47 616d 655d 0d0a` = `[Game]\r\n`）。
+    /// `text.split(separator: "\n")` 对 CRLF 文件只切出 1 行：Swift 的 String 按 Character（字素簇）比较，
+    /// 而 `\r\n` 是一个 Character，匹配不到 `"\n"`。
+    /// 后果不报错却极隐蔽：`[Game]` 那行变成整串带 `\r\n` 的文本，section 永远不等于 `"game"`，
+    /// RTP / Library / Scripts 一个都读不到，rgssVersion 推不出来，mkxp.json 里只写 gameFolder；
+    /// 而游戏照样能启动（mkxp-z 会自己猜版本），问题被完全掩盖。
+    /// 真实的 `Game.ini` 正是 CRLF（`5b47 616d 655d 0d0a`）。
     @Test("CRLF 文件能正确切行")
     func crlfSplitsProperly() throws {
         let tmp = FileManager.default.temporaryDirectory
@@ -140,7 +133,7 @@ struct GameIniTests {
         #expect(ini.library == "System\\RGSS300.dll")
     }
 
-    /// GBK 的 Title **不能**影响结构行的读取（D71 的前提）。
+    /// GBK 的 Title 不能影响结构行的读取。
     @Test("GBK Title 不影响结构行")
     func gbkTitleDoesNotBreakStructure() throws {
         let tmp = FileManager.default.temporaryDirectory
@@ -192,13 +185,13 @@ struct GameIniTests {
     }
 }
 
-// MARK: - RTP 表（D59）
+// MARK: - RTP 表
 
 @Suite("RTP 表")
 struct RtpTableTests {
 
-    /// ⚠️ D59：**XP 的目录名是 `Standard`，不是 `RPGXP`**。
-    /// 错映射 → 查一个永远不存在的目录 → XP 永久判「RTP 缺失」，补装也修不掉。
+    /// XP 的目录名是 `Standard`，不是 `RPGXP`。
+    /// 错映射会去查一个永远不存在的目录，XP 永久判「RTP 缺失」，补装也修不掉。
     @Test("XP 映射到 Standard 而不是 RPGXP")
     func xpIsStandard() {
         #expect(RtpTable.byRgssVersion[1] == "Standard")
@@ -212,7 +205,7 @@ struct RtpTableTests {
         #expect(RtpTable.normalizeRtpName("RPGXP") == "Standard")
         #expect(RtpTable.normalizeRtpName("rpgxp") == "Standard")
         #expect(RtpTable.normalizeRtpName("Standard") == "Standard")
-        // ⚠️ 小写 a 的规范名
+        // 小写 a 的规范名。
         #expect(RtpTable.normalizeRtpName("RPGVXAce") == "RPGVXace")
         #expect(RtpTable.normalizeRtpName("rpgvxace") == "RPGVXace")
         #expect(RtpTable.normalizeRtpName("RPGVX") == "RPGVX")
@@ -231,7 +224,7 @@ struct RtpTableTests {
     }
 }
 
-// MARK: - ASCII 符号链接（D72）
+// MARK: - ASCII 符号链接
 
 @Suite("ASCII 符号链接")
 struct AsciiAliasTests {
@@ -243,7 +236,7 @@ struct AsciiAliasTests {
         #expect(!AsciiAlias.needsAsciiAlias("/Users/x/games/MyGame"))
     }
 
-    /// 别名路径必须**本身是纯 ASCII**（关键：basename 也要削）。
+    /// 别名路径必须本身是纯 ASCII，basename 也要削。
     @Test("别名路径是纯 ASCII")
     func aliasIsAscii() {
         let alias = AsciiAlias.aliasPath(for: "/Users/x/games/蒼藍星")
@@ -304,8 +297,8 @@ struct SHA1Tests {
 @Suite("mkxp 配置")
 struct MkxpzConfigTests {
 
-    /// ⚠️ **配置必须写到 app 包内**（D72）。
-    /// 守的是：v0.5.2 曾把配置写进游戏目录 → 完全无效（mkxp-z 根本不读那里）。
+    /// 配置必须写到 app 包内。
+    /// 写进游戏目录完全无效：mkxp-z 不读那里。
     @Test("配置路径在 app 包内，不在游戏目录")
     func configGoesToBundle() {
         let configPath = BinaryPaths.mkxpzConfigPath("/data")
@@ -313,7 +306,7 @@ struct MkxpzConfigTests {
         #expect(!configPath.contains("/games/"))
     }
 
-    /// 构造的配置里 gameFolder 是**传进来的**那个（由调用方决定是真实路径还是 ASCII 别名）。
+    /// 配置里的 gameFolder 是传进来的那个（调用方决定用真实路径还是 ASCII 别名）。
     @Test("gameFolder 用调用方给的值")
     func gameFolderFromArgument() {
         let ctx = LaunchContext(
@@ -380,7 +373,7 @@ struct MkxpzConfigTests {
         #expect(rtp.rgssVersion == 3)
     }
 
-    /// XP 的 RTP=RPGXP 要映射成 Standard（D59）。
+    /// XP 的 `RTP=RPGXP` 要映射成 `Standard`。
     @Test("XP 的 RPGXP 映射到 Standard")
     func xpMapping() throws {
         let ctx = LaunchContext(
@@ -443,8 +436,7 @@ struct LaunchPlanTests {
         #expect(plan.cwd == "/games/x")
     }
 
-    /// ⚠️ **全屏开关必须在游戏目录之后**（D80）。
-    /// 守的是：放在 `<path>` 之前会被 NW.js 当成它自己的参数。
+    /// 全屏开关必须在游戏目录之后：放在 `<path>` 之前会被 NW.js 当成它自己的参数。
     @Test("NW.js 全屏开关在游戏目录之后")
     func nwjsFullscreenOrder() throws {
         let data = try makeTempDataDir()
@@ -464,7 +456,7 @@ struct LaunchPlanTests {
         #expect(plan.args.firstIndex(of: "--start-fullscreen")! > 0)
     }
 
-    /// mkxp-z：**无参数、不传 cwd**（D72）。
+    /// mkxp-z：无参数、不传 cwd。
     @Test("mkxp-z 无参数且不传 cwd")
     func mkxpzNoArgsNoCwd() throws {
         let data = try makeTempDataDir()
@@ -503,10 +495,8 @@ struct LaunchPlanTests {
         #expect(failure.message.contains("引擎"))
     }
 
-    /// 完全不认识的引擎 → 明确报「未实现」，而不是猜一个路径。
-    ///
-    /// ⚠️ 这条测试在 P3 之后换了对象：9 个引擎现在**全部有路径实现**
-    /// （godot 也在 P3 补上了），所以要用一个**真的不存在**的引擎名来验。
+    /// 完全不认识的引擎要明确报「未实现」，而不是猜一个路径。
+    /// 9 个引擎现在全部有路径实现（含 godot），所以要用一个真的不存在的引擎名来验。
     @Test("未知引擎明确报错")
     func unsupportedEngine() throws {
         let data = try makeTempDataDir()
@@ -521,7 +511,7 @@ struct LaunchPlanTests {
         #expect(failure == .unsupportedEngine(engine: "no-such-engine"))
     }
 
-    /// Tyrano 复用 NW.js 二进制（零新运行时，D87）。
+    /// Tyrano 复用 NW.js 二进制，零新运行时。
     @Test("Tyrano 复用 NW.js 二进制")
     func tyranoUsesNwjs() throws {
         let data = try makeTempDataDir()
@@ -541,9 +531,7 @@ struct LaunchPlanTests {
     }
 
     /// 建一个临时「数据目录」（含 modules 结构）。
-    ///
-    /// 为什么不用 FakeFS：mkxpzPlan 现在会**真的写** mkxp.json 到 app 包内
-    /// （D72 要求），所以需要一个真实的目录。写进临时目录后删掉，不污染环境。
+    /// 不用 FakeFS：`mkxpzPlan` 会真的把 mkxp.json 写进 app 包内，需要真实目录；写进临时目录后删掉，不污染环境。
     func makeTempDataDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("tsmg-data-\(UUID().uuidString)")
@@ -560,9 +548,8 @@ struct LauncherPrecheckTests {
     let plan = LaunchPlan(
         binary: "/nonexistent/binary", args: [], cwd: "/games/x", engine: "nwjs")
 
-    /// ⚠️ **先查 cwd 再查 binary**。
-    /// 守的是：反过来会把「游戏目录被删」误报成「引擎没装」，
-    /// 用户会去重装引擎，而真正的问题是他拖走了游戏文件夹。
+    /// 先查 cwd 再查 binary。
+    /// 反过来会把「游戏目录被删」误报成「引擎没装」，用户会去重装引擎，而真正的问题是他拖走了游戏文件夹。
     @Test("cwd 不存在时报「游戏目录不存在」而不是「引擎没装」")
     func cwdCheckedFirst() {
         let outcome = Launcher.launch(plan)
@@ -601,8 +588,7 @@ struct LauncherPrecheckTests {
         }
     }
 
-    /// ⚠️ **真的 spawn，并验证进程活着**（D55 的核心）。
-    /// 用一个真实的、无害的命令（`/bin/sleep`）而不是游戏。
+    /// 真的 spawn，并验证进程活着。用真实的、无害的命令（`/bin/sleep`）而不是游戏。
     @Test("真的能 spawn 并存活")
     func realSpawn() {
         let p = LaunchPlan(binary: "/bin/sleep", args: ["2"], cwd: nil, engine: "test")
