@@ -8,6 +8,38 @@ private actor SearchRequestLog {
     func add(_ request: URLRequest) { requests.append(request) }
 }
 
+/// 把搜索响应挡在闸门外，让「请求已发出但响应未交付」成为一个可确定的时刻。
+private actor SearchResponseGate {
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var delivered = false
+    private var deliveryWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func waitUntilReleased() async {
+        if !released {
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        // 标记「响应已经交付给调用方」，测试据此知道迟到路径真的走完了。
+        delivered = true
+        let pending = deliveryWaiters
+        deliveryWaiters.removeAll()
+        pending.forEach { $0.resume() }
+    }
+
+    func release() {
+        released = true
+        let pending = waiters
+        waiters.removeAll()
+        pending.forEach { $0.resume() }
+    }
+
+    /// 等到迟到响应确实交付完毕，再断言它有没有留下痕迹。
+    func waitUntilDelivered() async {
+        if delivered { return }
+        await withCheckedContinuation { deliveryWaiters.append($0) }
+    }
+}
+
 @Suite("独立搜索与本地模型协议")
 struct MetadataSearchTests {
     private let results = #"{"results":[{"title":"Example Game","url":"https://store.example/game#about","content":"Official game page"},{"title":"Duplicate","url":"https://store.example/game"},{"title":"Private","url":"http://192.168.1.1/game"},{"title":"Other","url":"https://dev.example/game"}]}"#
@@ -177,11 +209,14 @@ struct MetadataSearchStateTests {
         let (dir, store) = try await fixture(); defer { try? FileManager.default.removeItem(at: dir) }
         store.setSetting(.metadataSearchProvider, .string("custom"))
         let log = SearchRequestLog()
+        // 响应被闸门挡住：可以确定「请求已发出、响应还没回来」，再关闭查找。
+        // 原来靠 100ms sleep 赌这个窗口，机器一忙就会变成「响应先到、后关闭」，判据随机变红。
+        let gate = SearchResponseGate()
         store.metadata.searchService = {
             var settings = MetadataSearchSettings(); settings.provider = .custom; settings.endpoint = "https://search.example/api"
             return MetadataSearchService(settings: settings) { request in
                 await log.add(request)
-                try? await Task.sleep(for: .milliseconds(100))
+                await gate.waitUntilReleased()
                 return (Data(#"{"results":[{"title":"Game","url":"https://store.example/game"}]}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
             }
         }
@@ -190,9 +225,13 @@ struct MetadataSearchStateTests {
         while await log.requests.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
         #expect(await log.requests.count == 1)
         store.closeManualRJ()
-        try await Task.sleep(for: .milliseconds(150))
+        // 迟到的响应在关闭之后才交付，判据是「它不能恢复候选或写回」。
+        await gate.release()
+        await gate.waitUntilDelivered()
         #expect(store.externalCandidates["1"] == nil); #expect(store.metaPreviews["1"] == nil)
         #expect(store.meta(for: "1") == nil)
+        // 也不能把这次取消变成一条错误提示：关闭动作本身不该在界面上留下痕迹。
+        #expect(store.metaError["1"] == nil, "关闭后不应因迟到响应写入错误")
     }
     @Test("独立搜索无需模型配置，不自动关联；选择后才请求模型")
     func independent() async throws {

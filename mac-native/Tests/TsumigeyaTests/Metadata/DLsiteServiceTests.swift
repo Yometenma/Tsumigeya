@@ -8,6 +8,9 @@ import Testing
 actor FakeTransport: DLsiteTransport {
     private(set) var requestCount = 0
     private(set) var requestedURLs: [String] = []
+    /// 每次请求真正开始的时刻。限速要量的是**请求间隔**，不是调用方看到的耗时
+    /// （后者把缓存写入、解析都算进去了，在慢机器上会得出错误的判据）。
+    private(set) var requestStarts: [ContinuousClock.Instant] = []
     private let status: Int
     private let body: String
     private let shouldThrow: Bool
@@ -21,6 +24,7 @@ actor FakeTransport: DLsiteTransport {
     func fetch(url: String, timeout: TimeInterval) async throws -> (status: Int, body: String) {
         requestCount += 1
         requestedURLs.append(url)
+        requestStarts.append(.now)
         if shouldThrow {
             throw DLsiteError.network("模拟网络失败")
         }
@@ -62,11 +66,14 @@ struct DLsiteServiceTests {
         let fake = FakeTransport(body: validPage())
         let service = DLsiteService(dataDir: dataDir, transport: fake, minIntervalMs: 800)
         _ = await service.fetchWork(rj: "RJ294126", refresh: true)
-        let start = ContinuousClock.now
         let second = await service.fetchWork(rj: "RJ294126", refresh: true)
         guard case .success = second else { Issue.record("等待后应成功"); return }
-        #expect(start.duration(to: .now) >= .milliseconds(780))
         #expect(await fake.requestCount == 2)
+        // 判据是**两次请求真正开始的间隔**：调用返回耗时里混着首次写缓存与解析的抖动，
+        // 慢一轮就会被误判成「没有限速」。
+        let starts = await fake.requestStarts
+        let gap = try #require(starts.count == 2 ? starts[0].duration(to: starts[1]) : nil)
+        #expect(gap >= .milliseconds(780), "两次请求间隔 \(gap)，低于 800ms 下限")
     }
 
     @Test("取消排队不发请求")
@@ -74,10 +81,14 @@ struct DLsiteServiceTests {
         let dataDir = makeDataDir()
         defer { try? FileManager.default.removeItem(atPath: dataDir) }
         let fake = FakeTransport(body: validPage())
-        let service = DLsiteService(dataDir: dataDir, transport: fake, minIntervalMs: 800)
+        // 间隔拉到 60s：取消必须落在限速等待里，而窗口宽度不再取决于机器快慢
+        // （50ms 的调度抖动要放大 1200 倍才可能错过等待期）。
+        let service = DLsiteService(dataDir: dataDir, transport: fake, minIntervalMs: 60_000)
         _ = await service.fetchWork(rj: "RJ294126", refresh: true)
         let task = Task { await service.fetchWork(rj: "RJ294126", refresh: true) }
-        try await Task.sleep(for: .milliseconds(30))
+        try await Task.sleep(for: .milliseconds(50))
+        // 先确认它确实还卡在限速里（此刻没有第二个请求），再取消——不靠计时猜时序。
+        #expect(await fake.requestCount == 1)
         task.cancel()
         #expect(await task.value == .failure(.cancelled))
         #expect(await fake.requestCount == 1)

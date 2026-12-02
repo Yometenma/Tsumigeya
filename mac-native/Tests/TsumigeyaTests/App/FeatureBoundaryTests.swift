@@ -301,7 +301,8 @@ struct FeatureBoundaryTests {
         f.store.cancelLookup(gameId: "1")
         #expect(f.store.fetchingMeta.isEmpty)
         await transport.release()
-        try await Task.sleep(for: .milliseconds(50))
+        // 等这次请求真的收尾，而不是赌 50ms 够不够（同文件其它用例就是这么写的）。
+        await f.store.metadata.waitForFetch(gameId: "1")
         #expect(f.store.meta(for: "1") == nil)
         #expect(f.store.metaNotice.isEmpty)
     }

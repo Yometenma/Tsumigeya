@@ -175,10 +175,14 @@ struct DLsiteRecoveryTests {
     @Test("排队期间取消不会发出第二个请求")
     func cancellation() async throws {
         let fake = DLsiteSequenceTransport([(200, empty)])
-        let service = DLsiteService(dataDir: "/unused", transport: fake, minIntervalMs: 800)
+        // 间隔拉到 60s：取消必然落在限速等待里，窗口宽度不再取决于机器快慢
+        // （40ms 的调度抖动要放大 1500 倍才可能错过等待期）。
+        let service = DLsiteService(dataDir: "/unused", transport: fake, minIntervalMs: 60_000)
         _ = await service.search(keyword: "first")
         let task = Task { await service.search(keyword: "second") }
-        try await Task.sleep(for: .milliseconds(40))
+        try await Task.sleep(for: .milliseconds(50))
+        // 先确认它还卡在限速里（此刻只有一个请求），再取消——不靠计时猜时序。
+        #expect(await fake.urls.count == 1)
         task.cancel()
         #expect(await task.value == .failure(.cancelled))
         #expect(await fake.urls.count == 1)
