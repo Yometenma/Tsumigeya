@@ -77,6 +77,28 @@ struct RootView: View {
         }
         .frame(minWidth: 880, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
         .background(Color.tsumigeyaCanvas)
+        .overlay(alignment: .bottom) {
+            if let toast = store.toast {
+                HStack(spacing: 8) {
+                    Image(systemName: toast.systemImage)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(toast.text)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.tsumigeyaCard, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+                .padding(.bottom, 22)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: store.toast)
         .tint(Color.tsumigeyaControlTint)
         .task {
             guard loadsOnAppear else { return }

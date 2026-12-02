@@ -36,7 +36,9 @@ extension AppStore {
     func prepareManualExternal(gameId: String) { metadata.prepareManualExternal(gameId: gameId) }
     func applyExternalPreview(gameId: String, work: DlsiteWork, edited: Set<String>) -> Bool {
         guard let original = metadata.metaPreviews[gameId], original.identity == work.identity else { return false }
-        return metadata.applyExternalOrDLsitePreview(gameId: gameId, incoming: work, draftEdited: edited)
+        let ok = metadata.applyExternalOrDLsitePreview(gameId: gameId, incoming: work, draftEdited: edited)
+        if ok { showToast(L("已保存作品信息")) }
+        return ok
     }
 
     var gameMeta: [String: GameDlsiteMeta] { library.metadataByGameID }
@@ -136,6 +138,7 @@ extension AppStore {
             return false
         }
         batchMetadata.confirmSaved(gameId: gameId)
+        showToast(L("已保存作品信息"))
         return true
     }
     func prepareBatchMeta(refreshAssociated: Bool) {

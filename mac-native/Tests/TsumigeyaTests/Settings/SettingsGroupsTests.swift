@@ -24,11 +24,11 @@ struct SettingsGroupsIntegrityTests {
         #expect(dup.isEmpty, "这些设置项被多个分组重复列：\(dup.map(\.rawValue))")
     }
 
-    /// 分组数量与 id 都对（含独立作品信息组）。
-    @Test("6 个分组，作品信息不混入游戏语言版本偏好")
+    /// 分组数量与 id 都对（通用 / 作品信息 / 数据与版本）。
+    @Test("3 个分组，作品信息与通用开关清晰分离")
     func groupCount() {
-        #expect(SettingsGroups.groups.count == 6)
-        #expect(Set(SettingsGroups.groups.map(\.id)).count == 6, "id 不能重复")
+        #expect(SettingsGroups.groups.count == 3)
+        #expect(Set(SettingsGroups.groups.map(\.id)).count == 3, "id 不能重复")
     }
 
     @Test("作品信息设置集中归组，与游戏翻译及版本偏好独立")
@@ -57,23 +57,23 @@ struct SettingsGroupsIntegrityTests {
 @Suite("分组归类")
 struct SettingsGroupSemanticsTests {
 
-    /// 语言组：界面语言加多语言版本偏好三项。
-    /// 这三项（首选 / 次选语言、非偏好语言版提示）有真实消费者：`LanguageVariant` 按目录名后缀识别版本，
-    /// 详情页按设置出提示。它们必须留在 language 组里，拆开会让用户在两处找。
-    @Test("语言组")
-    func languageGroup() {
-        let keys = SettingsGroups.group(.language)?.keys ?? []
-        #expect(keys == [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt])
-    }
-
-    /// 两个「影响这次启动」的开关同组。
-    /// `checkModuleUpdatesOnStartup`（启动时检查引擎更新）已摘除：整条更新检查链从未实现，它依赖的 `hasUpdate` 零调用。
-    /// 不把无效开关显示为可用。
-    @Test("启动相关开关同组")
-    func launchKeysTogether() {
-        let keys = SettingsGroups.group(.launch)?.keys ?? []
-        #expect(keys == [.nonInstalledAutodetect, .diagnoseBeforeLaunch])
+    /// 通用组整合外观、游戏库、语言与启动开关，同时确保已摘除的旧开关不再出现。
+    @Test("通用组完整包含外观、游戏库、语言与启动开关")
+    func generalGroup() {
+        let keys = SettingsGroups.group(.general)?.keys ?? []
+        #expect(keys == [
+            .appearance,
+            .deletionConfirmation,
+            .language,
+            .preferredLanguage,
+            .fallbackLanguage,
+            .languageSwitchPrompt,
+            .nonInstalledAutodetect,
+            .diagnoseBeforeLaunch,
+        ])
         #expect(SettingsGroups.Key(rawValue: "checkModuleUpdatesOnStartup") == nil)
+        #expect(SettingsGroups.Key(rawValue: "listView") == nil)
+        #expect(SettingsGroups.Key(rawValue: "saveSyncMode") == nil)
     }
 
     /// `data` 组没有设置项，只放只读信息。这是刻意的空，不是漏项；`missingSettings()` 不应要求它有成员。
@@ -82,23 +82,6 @@ struct SettingsGroupSemanticsTests {
         #expect(SettingsGroups.group(.data)?.keys.isEmpty == true)
         // 但它必须存在（否则用户找不到数据目录在哪）
         #expect(SettingsGroups.group(.data) != nil)
-    }
-
-    /// 外观组只提供当前可用的主题设置。
-    @Test("外观组")
-    func appearanceGroup() {
-        let keys = SettingsGroups.group(.appearance)?.keys ?? []
-        #expect(keys == [.appearance])
-        #expect(SettingsGroups.Key(rawValue: "listView") == nil)
-    }
-
-    /// 游戏库组只放当前可用的删确认。
-    /// 存档走游戏详情「存档」页的手动导入导出；`saveSyncMode` 只存了一个从不被读取的 `none`，已摘除。
-    @Test("游戏库组")
-    func libraryGroup() {
-        let keys = SettingsGroups.group(.library)?.keys ?? []
-        #expect(keys == [.deletionConfirmation])
-        #expect(SettingsGroups.Key(rawValue: "saveSyncMode") == nil)
     }
 }
 

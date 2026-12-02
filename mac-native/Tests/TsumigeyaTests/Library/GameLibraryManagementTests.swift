@@ -367,7 +367,10 @@ struct GameLibraryManagementTests {
         _ = NSApplication.shared
         let hosting = NSHostingView(rootView: VStack(alignment: .leading, spacing: 18) {
             Text("游戏分类").font(.title2)
-            GameClassificationEditor(gameID: "1")
+            GameClassificationEditor(
+                gameID: "1",
+                draftCategories: .constant(Set(store.assignments["1"] ?? []))
+            )
             Spacer()
         }.padding(24).environment(store).environment(\.colorScheme, .dark)
             .frame(width: 640, height: 480).background(Color(nsColor: .windowBackgroundColor)))

@@ -238,7 +238,7 @@ enum UISnapshot {
                     size: CGSize(width: 720, height: 590), name: "22-launch-diagnostics",
                     dir: directory, appearance: appearance)
             }
-            for group in SettingsGroups.groups where group.id != .appearance {
+            for group in SettingsGroups.groups where group.id != .general {
                 failures += captureWindow(
                     SettingsPage(initialGroup: group.id).environment(store),
                     size: CGSize(width: 900, height: 650), name: "13-settings-" + group.id.rawValue,

@@ -37,6 +37,28 @@ enum LibraryDisplayMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// 书架网格 / 列表的键盘方向键索引计算（纯函数，便于单测）。
+enum LibraryGalleryNavigation {
+    enum Direction { case up, down, left, right }
+
+    static func nextIndex(current: Int?, direction: Direction, count: Int, columns: Int) -> Int? {
+        guard count > 0 else { return nil }
+        let cols = max(1, columns)
+        guard let current, (0..<count).contains(current) else {
+            switch direction {
+            case .down, .right: return 0
+            case .up, .left: return count - 1
+            }
+        }
+        switch direction {
+        case .left: return max(0, current - 1)
+        case .right: return min(count - 1, current + 1)
+        case .up: return max(0, current - cols)
+        case .down: return min(count - 1, current + cols)
+        }
+    }
+}
+
 /// 主内容区：4:3 封面书架与列表视图，支持悬停快启、排序、隐私模糊、右键菜单与拖拽入库。
 struct LibraryGalleryView: View {
     @Environment(AppStore.self) private var store: AppStore
@@ -54,6 +76,8 @@ struct LibraryGalleryView: View {
     var onClearScope: () -> Void
 
     @State private var isDropTargeted = false
+    @State private var focusedGameID: String?
+    @State private var gridColumns = 3
 
     private var sortedGames: [GameRecord] {
         switch sortOrder {
@@ -255,34 +279,76 @@ struct LibraryGalleryView: View {
                 }
             )
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !store.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        activeSearchBanner
-                    }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !store.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            activeSearchBanner
+                        }
 
-                    switch displayMode {
-                    case .grid:
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 204, maximum: 260), spacing: 18)],
-                            spacing: 18
-                        ) {
-                            ForEach(sortedGames, id: \.id) { game in
-                                cardView(for: game)
+                        switch displayMode {
+                        case .grid:
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 204, maximum: 260), spacing: 18)],
+                                spacing: 18
+                            ) {
+                                ForEach(sortedGames, id: \.id) { game in
+                                    cardView(for: game)
+                                        .id(game.id)
+                                }
                             }
-                        }
-                    case .list:
-                        LazyVStack(spacing: 6) {
-                            ForEach(sortedGames, id: \.id) { game in
-                                listRowView(for: game)
+                        case .list:
+                            LazyVStack(spacing: 6) {
+                                ForEach(sortedGames, id: \.id) { game in
+                                    listRowView(for: game)
+                                        .id(game.id)
+                                }
                             }
                         }
                     }
+                    .padding(20)
                 }
-                .padding(20)
+                .scrollIndicators(.automatic)
+                .onGeometryChange(for: Int.self) { geo in
+                    let usable = max(204, geo.size.width - 40)
+                    return max(1, Int((usable + 18) / (204 + 18)))
+                } action: { cols in
+                    gridColumns = cols
+                }
+                .focusable()
+                .focusEffectDisabled()
+                .onKeyPress(.upArrow) { moveKeyboardFocus(.up, proxy: proxy) }
+                .onKeyPress(.downArrow) { moveKeyboardFocus(.down, proxy: proxy) }
+                .onKeyPress(.leftArrow) { moveKeyboardFocus(.left, proxy: proxy) }
+                .onKeyPress(.rightArrow) { moveKeyboardFocus(.right, proxy: proxy) }
+                .onKeyPress(.return) {
+                    guard let focusedGameID, sortedGames.contains(where: { $0.id == focusedGameID }) else { return .ignored }
+                    onSelectGame(focusedGameID)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    guard focusedGameID != nil else { return .ignored }
+                    focusedGameID = nil
+                    return .handled
+                }
             }
-            .scrollIndicators(.automatic)
         }
+    }
+
+    private func moveKeyboardFocus(_ direction: LibraryGalleryNavigation.Direction, proxy: ScrollViewProxy) -> KeyPress.Result {
+        let items = sortedGames
+        guard !items.isEmpty else { return .ignored }
+        let currentIndex = focusedGameID.flatMap { id in items.firstIndex(where: { $0.id == id }) }
+        let cols = displayMode == .grid ? gridColumns : 1
+        guard let next = LibraryGalleryNavigation.nextIndex(
+            current: currentIndex, direction: direction, count: items.count, columns: cols
+        ) else { return .ignored }
+        let targetID = items[next].id
+        focusedGameID = targetID
+        withAnimation(.easeInOut(duration: 0.14)) {
+            proxy.scrollTo(targetID, anchor: .center)
+        }
+        return .handled
     }
 
     private var activeSearchBanner: some View {
@@ -313,6 +379,7 @@ struct LibraryGalleryView: View {
         LibraryGameCard.make(
             store: store,
             game: game,
+            isKeyboardFocused: focusedGameID == game.id,
             onOpen: { onSelectGame(game.id) },
             onTogglePlay: { togglePlay(game) }
         )
@@ -325,6 +392,7 @@ struct LibraryGalleryView: View {
         LibraryGameListRow.make(
             store: store,
             game: game,
+            isKeyboardFocused: focusedGameID == game.id,
             onOpen: { onSelectGame(game.id) },
             onTogglePlay: { togglePlay(game) }
         )
@@ -440,6 +508,7 @@ struct LibraryGameCard: View, Equatable {
     let isRunning: Bool
     let isRuntimeMissing: Bool
     let isBlurred: Bool
+    var isKeyboardFocused: Bool = false
     let helpText: String
     let onOpen: () -> Void
     let onTogglePlay: () -> Void
@@ -455,6 +524,7 @@ struct LibraryGameCard: View, Equatable {
             && lhs.isRunning == rhs.isRunning
             && lhs.isRuntimeMissing == rhs.isRuntimeMissing
             && lhs.isBlurred == rhs.isBlurred
+            && lhs.isKeyboardFocused == rhs.isKeyboardFocused
             && lhs.helpText == rhs.helpText
     }
 
@@ -462,6 +532,7 @@ struct LibraryGameCard: View, Equatable {
     static func make(
         store: AppStore,
         game: GameRecord,
+        isKeyboardFocused: Bool = false,
         onOpen: @escaping () -> Void,
         onTogglePlay: @escaping () -> Void
     ) -> LibraryGameCard {
@@ -484,6 +555,7 @@ struct LibraryGameCard: View, Equatable {
             isRunning: store.runningGames[game.id] != nil,
             isRuntimeMissing: runtimeMissing,
             isBlurred: store.isCoverBlurEnabled,
+            isKeyboardFocused: isKeyboardFocused,
             helpText: game.gamePath,
             onOpen: onOpen,
             onTogglePlay: onTogglePlay
@@ -584,10 +656,10 @@ struct LibraryGameCard: View, Equatable {
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
-                    isHovered
-                        ? AnyShapeStyle(Color.tsumigeyaLink.opacity(0.55))
+                    (isHovered || isKeyboardFocused)
+                        ? AnyShapeStyle(Color.tsumigeyaLink.opacity(isKeyboardFocused ? 0.72 : 0.55))
                         : AnyShapeStyle(Color.tsumigeyaCardStroke),
-                    lineWidth: isHovered ? 1.2 : 1
+                    lineWidth: isKeyboardFocused ? 1.5 : (isHovered ? 1.2 : 1)
                 )
         )
         .shadow(
@@ -617,6 +689,7 @@ struct LibraryGameListRow: View, Equatable {
     let isRunning: Bool
     let isRuntimeMissing: Bool
     let isBlurred: Bool
+    var isKeyboardFocused: Bool = false
     let helpText: String
     let onOpen: () -> Void
     let onTogglePlay: () -> Void
@@ -632,6 +705,7 @@ struct LibraryGameListRow: View, Equatable {
             && lhs.isRunning == rhs.isRunning
             && lhs.isRuntimeMissing == rhs.isRuntimeMissing
             && lhs.isBlurred == rhs.isBlurred
+            && lhs.isKeyboardFocused == rhs.isKeyboardFocused
             && lhs.helpText == rhs.helpText
     }
 
@@ -639,6 +713,7 @@ struct LibraryGameListRow: View, Equatable {
     static func make(
         store: AppStore,
         game: GameRecord,
+        isKeyboardFocused: Bool = false,
         onOpen: @escaping () -> Void,
         onTogglePlay: @escaping () -> Void
     ) -> LibraryGameListRow {
@@ -661,6 +736,7 @@ struct LibraryGameListRow: View, Equatable {
             isRunning: store.runningGames[game.id] != nil,
             isRuntimeMissing: runtimeMissing,
             isBlurred: store.isCoverBlurEnabled,
+            isKeyboardFocused: isKeyboardFocused,
             helpText: game.gamePath,
             onOpen: onOpen,
             onTogglePlay: onTogglePlay
@@ -725,12 +801,17 @@ struct LibraryGameListRow: View, Equatable {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
-            isHovered ? Color.tsumigeyaAccent.opacity(0.08) : Color.tsumigeyaSurface,
+            (isHovered || isKeyboardFocused) ? Color.tsumigeyaAccent.opacity(0.08) : Color.tsumigeyaSurface,
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isHovered ? Color.tsumigeyaAccent.opacity(0.35) : Color.tsumigeyaBorder)
+                .strokeBorder(
+                    (isHovered || isKeyboardFocused)
+                        ? Color.tsumigeyaAccent.opacity(isKeyboardFocused ? 0.65 : 0.35)
+                        : Color.tsumigeyaBorder,
+                    lineWidth: isKeyboardFocused ? 1.3 : 1
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onTapGesture(perform: onOpen)

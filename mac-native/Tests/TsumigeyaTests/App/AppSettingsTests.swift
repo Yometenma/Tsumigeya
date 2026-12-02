@@ -106,10 +106,11 @@ struct AppSettingsTests {
         // 渲染时把 `environment(\.locale)` 钉成 `zh-Hans`（见 `renderSettingsText`），中文是源语言、取不到译文就返回 key。
         // `metadata` 组不用 `GroupLabel`（自己用 `Section` 标题分区），所以它断言分区标题，其余组断言分组标题。
         let expected: [SettingsGroups.GroupId: [String]] = [
-            .appearance: ["外观", "跟随系统"],
-            .library: ["删除游戏前弹确认"],
-            .language: ["界面语言", "首选语言版本", "次选语言版本", "启动非偏好语言版时提示"],
-            .launch: ["自动识别未装引擎的游戏", "启动前自动诊断"],
+            .general: [
+                "外观", "跟随系统", "删除游戏前弹确认",
+                "界面语言", "首选语言版本", "次选语言版本", "启动非偏好语言版时提示",
+                "自动识别未装引擎的游戏", "启动前自动诊断", "游戏翻译服务",
+            ],
             .data: ["数据目录", "版本", "平台"],
             .metadata: ["资料语言", "整理资料的模型", "搜索来源", "按名称搜索的方式"],
         ]
@@ -119,9 +120,7 @@ struct AppSettingsTests {
         for group in SettingsGroups.groups {
             let text = try await renderSettingsText(group: group.id, store: store)
             #expect(!text.isEmpty, "分组「\(group.id.title)」渲染成了空白")
-            let titleShown = group.id == .metadata
-                ? text.contains("作品信息")
-                : text.contains(group.id.title)
+            let titleShown = text.contains(group.id.title)
             #expect(titleShown, "分组「\(group.id.title)」的标题没渲染出来：\(text)")
             for label in expected[group.id] ?? [] {
                 #expect(text.contains(label), "分组「\(group.id.title)」里看不到「\(label)」：\(text)")
@@ -138,7 +137,7 @@ struct AppSettingsTests {
     /// 渲染真实设置页并取回屏幕上的文字（离屏窗口 + OCR，判据与其它界面测试一致）。
     private func renderSettingsText(group: SettingsGroups.GroupId, store: AppStore) async throws -> String {
         _ = NSApplication.shared
-        let size = CGSize(width: 900, height: 900)
+        let size = CGSize(width: 900, height: 1200)
         let hosting = NSHostingView(rootView: SettingsPage(initialGroup: group)
             .environment(store)
             .environment(\.locale, Locale(identifier: "zh-Hans"))

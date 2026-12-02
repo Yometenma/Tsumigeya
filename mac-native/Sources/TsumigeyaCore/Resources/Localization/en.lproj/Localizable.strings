@@ -70,8 +70,6 @@
 "角色文字" = "Character Text";
 "接口没有返回可核对的联网来源。请确认模型支持 web_search，或改用指定页面整理。" = "The API returned no verifiable web sources. Confirm the model supports web_search, or switch to organizing a specified page.";
 "接口没有返回有效 JSON 响应。" = "The API returned no valid JSON response.";
-"界面看到的样子" = "What the Interface Looks Like";
-"界面语言与多语言版本偏好" = "Interface Language and Multi-Language Version Preference";
 "金钱、物品、角色数值、变量／开关与锁定" = "Money, Items, Character Values, Variables/Switches, and Locking";
 "仅识别，未接入启动" = "Detection only; not wired into launching";
 "仅已确认的 RPG Maker MV/MZ" = "Confirmed RPG Maker MV/MZ only";
@@ -98,7 +96,6 @@
 "启动参数（每行一项）" = "Launch arguments (one per line)";
 "启动命令" = "Launch command";
 "启动页面不是可识别的 UTF-8 HTML，不能安全添加辅助入口。" = "The launch page is not recognizable UTF-8 HTML, so an Assist entry cannot be added safely.";
-"启动与引擎" = "Launch & Engines";
 "启动准备失败" = "Launch preparation failed";
 "启用后启动游戏，点击右上角「游戏辅助」或按 ⇧F8。支持游戏变量 f、系统变量 sf 的搜索、修改、锁定及数值逐次筛选；不提供 RPG 专用的角色和战斗操作。" = "Enable it, then launch the game and click Assist in the top-right corner or press ⇧F8. Supports searching, editing, and locking game variables (f) and system variables (sf), plus step-by-step value filtering; RPG-specific character and battle operations are not provided.";
 "启用后启动游戏，在游戏右上角点击「游戏辅助」或按 ⇧F8。进入游戏或读档后可操作，不需要启动器保持开启。\n• 物品、防具、武器按数据库自动分栏，显示描述与数量；行首方框勾上即锁定，可 ±1／±100 步进和整栏批量设置\n• 变量／开关搜索、编辑与持续锁定\n• 角色属性、装备槽更换与全队恢复\n• 已知／未知数值查找，按增加、减少、改变和未改变逐次筛选\n• 对象浏览：按 $ 开头的属性路径查看对象，并写入标量字段\n• 游戏／移动速度、随机遇敌控制、穿墙\n• 地图搜索与坐标传送、地图事件和公共事件查看及执行" = "Enable it, then launch the game and click Assist in the game's top-right corner or press ⇧F8. It works after entering the game or loading a save, and the launcher does not need to stay open.\n• Items, armor, and weapons are tabbed straight from the database with descriptions and counts; ticking the box on the left locks an entry, and ±1/±100 steps plus whole-tab bulk setting are available\n• Variable/switch search, editing, and persistent locking\n• Character stats, equipment slot swapping, and party recovery\n• Known/unknown value search, narrowed step by step by increased, decreased, changed, and unchanged\n• Object browser: inspect an object through a $ path and write scalar fields\n• Game/movement speed, random encounter control, walk through walls\n• Map search and coordinate teleport, map and common event viewing and execution";
@@ -154,7 +151,6 @@
 "通过启动器进入游戏后，在这里修改金钱、物品、角色生命／魔力／等级、变量和开关。" = "After starting the game from the launcher, change money, items, character HP/MP/level, variables, and switches here.";
 "同名辅助入口已存在，拒绝覆盖。" = "An Assist entry with the same name already exists; not overwritten.";
 "外部页面 · AI 整理" = "External Page · AI Organized";
-"外观" = "Appearance";
 "完全版" = "Full version";
 "未接入" = "Not Integrated";
 "未启用独立搜索。" = "Standalone search is not enabled.";
@@ -206,9 +202,7 @@
 "游戏／系统变量、锁定与数值筛选" = "Game / system variables, locks, and value filtering";
 "游戏记录没有路径" = "Game record has no path";
 "游戏记录已变化，请关闭后重新打开定位窗口。" = "The game record changed; close and reopen the locate window.";
-"游戏库" = "Game Library";
 "游戏库记录" = "Game Library Record";
-"游戏库里的日常行为" = "Everyday Actions in the Game Library";
 "游戏路径不能为空" = "Game path cannot be empty";
 "游戏名不能为空" = "Game name cannot be empty";
 "游戏目录不存在" = "Game folder not found";
@@ -231,7 +225,6 @@
 "游戏运行时捕获" = "Captured While the Game Is Running";
 "游戏正在运行，请先关掉游戏再导出。" = "The game is running; close it before exporting.";
 "游戏状态已改变，请刷新后重试。" = "The game state changed; refresh and try again.";
-"与「游戏能不能起来」相关的开关" = "Toggles for \"will the game actually start\"";
 "语言" = "Language";
 "预载 Ruby 脚本" = "Preload Ruby Script";
 "运行时没有执行权限" = "Runtime has no execute permission";
@@ -451,3 +444,5 @@
 "不足 1 分钟" = "< 1 min";
 "接口返回了 JSON，但结构与所选协议（Chat / Responses）不匹配。" = "The endpoint returned JSON, but its shape does not match the selected protocol (Chat / Responses).";
 "数据目录或游戏编号为空。" = "Data directory or game ID is empty.";
+"通用" = "General";
+"外观、语言、游戏库与启动开关" = "Appearance, language, library, and launch options";

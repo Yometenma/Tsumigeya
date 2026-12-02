@@ -8,7 +8,7 @@ struct SettingsPage: View {
     @Environment(AppStore.self) private var store: AppStore
     @State private var selectedGroup: SettingsGroups.GroupId
 
-    init(initialGroup: SettingsGroups.GroupId = .appearance) {
+    init(initialGroup: SettingsGroups.GroupId = .general) {
         _selectedGroup = State(initialValue: initialGroup)
     }
 
@@ -33,24 +33,33 @@ struct SettingsPage: View {
                 ForEach(SettingsGroups.groups.filter { $0.id == selectedGroup }, id: \.id) { group in
                     if group.id == .metadata {
                         MetadataSettingsForm()
+                    } else if group.id == .general {
+                        Section(L("外观与游戏库")) {
+                            SettingRow(key: .appearance)
+                            SettingRow(key: .deletionConfirmation)
+                        }
+                        Section(L("语言与多语言版本")) {
+                            SettingRow(key: .language)
+                            SettingRow(key: .preferredLanguage)
+                            SettingRow(key: .fallbackLanguage)
+                            SettingRow(key: .languageSwitchPrompt)
+                        }
+                        Section(L("启动与引擎")) {
+                            SettingRow(key: .nonInstalledAutodetect)
+                            SettingRow(key: .diagnoseBeforeLaunch)
+                        }
+                        GlobalTranslationServiceSection()
                     } else {
                         Section {
                             if group.keys.isEmpty {
                                 InfoRows()
                             } else {
-                                // 顺序 = `SettingsGroups` 里的 `keys` 顺序，这里不再做任何筛选：
-                                // 分组里列出的每一项都有真实消费者与渲染分支（`noMissing` 那条测试守着完整性）。
-                                // 界面语言由 `SettingRow` 的 `.language` 分支渲染（唯一一处），
-                                // 这里不再重复放一行只读文案。
                                 ForEach(group.keys, id: \.self) { key in
                                     SettingRow(key: key)
                                 }
                             }
                         } header: {
                             GroupLabel(id: group.id)
-                        }
-                        if group.id == .language {
-                            GlobalTranslationServiceSection()
                         }
                     }
                 }

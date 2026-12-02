@@ -28,38 +28,29 @@ public enum SettingsGroups {
     /// 由 App 侧 `InfoRows` 直接从 `AppStore` 与 `Bundle` 取值渲染。
     public static var settingsKeys: [Key] { Key.allCases }
 
-    /// 分组 id。
+    /// 分组 id：合并空旷的单开关分组后保留 3 个饱满页签（通用 / 作品信息 / 数据与版本）。
     public enum GroupId: String, CaseIterable, Sendable {
-        case appearance
-        case library
-        case language
-        case launch
-        case data
+        case general
         case metadata
+        case data
 
         /// 分组标题。中文是源语言，直接写在代码里。
         /// 标题走 `L10n.string` 取译文，`en` / `ja` 放在各自 `.lproj`；
         /// 取不到译文时回落中文，即 key 本身。
         public var title: String {
             switch self {
-            case .appearance: return L10n.string("外观")
-            case .library: return L10n.string("游戏库")
-            case .language: return L10n.string("语言")
-            case .launch: return L10n.string("启动与引擎")
-            case .data: return L10n.string("数据与版本")
+            case .general: return L10n.string("通用")
             case .metadata: return L10n.string("作品信息")
+            case .data: return L10n.string("数据与版本")
             }
         }
 
         /// 分组说明（一句话讲「这一组管什么」）。
         public var footnote: String {
             switch self {
-            case .appearance: return L10n.string("界面看到的样子")
-            case .library: return L10n.string("游戏库里的日常行为")
-            case .language: return L10n.string("界面语言与多语言版本偏好")
-            case .launch: return L10n.string("与「游戏能不能起来」相关的开关")
-            case .data: return L10n.string("数据目录与版本信息")
+            case .general: return L10n.string("外观、语言、游戏库与启动开关")
             case .metadata: return L10n.string("刮削语言与独立 AI 接口")
+            case .data: return L10n.string("数据目录与版本信息")
             }
         }
     }
@@ -76,21 +67,21 @@ public enum SettingsGroups {
         }
     }
 
-    /// 分组定义。
-    ///
-    /// 按用户「想改什么」归类，不按功能上线顺序。
-    /// `diagnoseBeforeLaunch` 与 `nonInstalledAutodetect` 都属 `launch` 组：
-    /// 它们都影响这次启动会不会被拦、能不能认出来。
+    /// 分组定义：所有 29 个设置键完整覆盖、互不重复。
     public static let groups: [Group] = [
-        Group(id: .appearance, keys: [.appearance]),
-        Group(id: .library,
-              keys: [.deletionConfirmation]),
-        Group(id: .language,
-              keys: [.language, .preferredLanguage, .fallbackLanguage, .languageSwitchPrompt]),
+        Group(id: .general,
+              keys: [
+                .appearance,
+                .deletionConfirmation,
+                .language,
+                .preferredLanguage,
+                .fallbackLanguage,
+                .languageSwitchPrompt,
+                .nonInstalledAutodetect,
+                .diagnoseBeforeLaunch,
+              ]),
         Group(id: .metadata,
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
-        Group(id: .launch,
-              keys: [.nonInstalledAutodetect, .diagnoseBeforeLaunch]),
         // `data` 组没有设置项，只放只读信息（数据目录 / 版本）；
         // `keys` 为空是刻意的，设置页对空 `keys` 走 `InfoRows()`，否则用户找不到数据目录在哪。
         Group(id: .data, keys: []),

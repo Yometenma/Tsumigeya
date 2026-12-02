@@ -1,7 +1,5 @@
-// 编辑页：改一个游戏的本地信息、引擎参数、分类归属。全页一个保存按钮，改动先收在内存（staged），
-// 点保存时一次性写盘。例外是分类归属，它立刻落盘：归属在 library-meta.json 的 `assignments` 里，
-// 是跨游戏的共享数据，攒到保存会让「取消编辑」时它已经被改了。
-// 本地信息与作品信息分两次写入，各自成功后更新对应基线；第二次失败时保留作品信息草稿可重试。
+// 编辑页：改一个游戏的本地信息、引擎参数、作品信息与分类归属。全页统一暂存草稿，点「保存」时一并落盘；
+// 跨文件提交按本地信息 → 作品信息 → 分类归属顺序执行，任一步失败都会更新已完成部分的基线并保留未提交草稿供重试。
 //
 // 页面骨架与合并保存在这里；引擎参数表单在 `EngineArgFormView.swift`，作品信息草稿在
 // `GameEditMetadataSection.swift`，可折叠区块的标题行是文件末尾的 `editSectionHeader`。
@@ -30,6 +28,7 @@ struct GameEditView: View {
     @State private var metaDraft: GameDlsiteMeta?
     @State private var metaListText: [String: String] = [:]
     @State private var argsByEngine: [String: [String: JSONValue]] = [:]
+    @State private var categoriesDraft: Set<String> = []
 
     // 基线不能直接读 game：第一步保存会发布新的 game，第二步仍可能失败。
     private struct Snapshot: Equatable {
@@ -37,6 +36,7 @@ struct GameEditView: View {
         var engine: String
         var gameArgs: [String: JSONValue]
         var meta: GameDlsiteMeta?
+        var categories: Set<String>
     }
 
     @State private var original: Snapshot?
@@ -48,7 +48,7 @@ struct GameEditView: View {
     @State private var savedFlashTask: Task<Void, Never>?
 
     private var current: Snapshot {
-        Snapshot(title: title, engine: engine, gameArgs: gameArgs, meta: metaDraft)
+        Snapshot(title: title, engine: engine, gameArgs: gameArgs, meta: metaDraft, categories: categoriesDraft)
     }
 
     private var isDirty: Bool {
@@ -83,7 +83,7 @@ struct GameEditView: View {
             Button(L("放弃修改"), role: .destructive, action: onDone)
             Button(L("继续编辑"), role: .cancel) {}
         } message: {
-            Text(L("尚未保存的信息会丢失。分类归属为即时保存，不会撤销。"))
+            Text(L("尚未保存的信息和分类调整会丢失。"))
         }
         .onAppear {
             loadIfNeeded()
@@ -226,9 +226,17 @@ struct GameEditView: View {
 
     private var categoriesSection: some View {
         Section {
-            if categoriesOpen { GameClassificationEditor(gameID: game.id) }
+            if categoriesOpen {
+                GameClassificationEditor(
+                    gameID: game.id,
+                    draftCategories: $categoriesDraft,
+                    onDidRestoreAutomatic: { refreshed in
+                        original?.categories = refreshed
+                    }
+                )
+            }
         } header: {
-            editSectionHeader(L("分类"), L("自动归类，手动调整立刻保存"), isOpen: $categoriesOpen)
+            editSectionHeader(L("分类"), L("手动调整将随本次保存一并生效"), isOpen: $categoriesOpen)
         }
     }
 
@@ -239,7 +247,8 @@ struct GameEditView: View {
         guard loadedGameID != game.id else { return }
         original = Snapshot(
             title: game.gameTitle, engine: game.gameEngine,
-            gameArgs: game.gameArgs ?? [:], meta: store.meta(for: game.id))
+            gameArgs: game.gameArgs ?? [:], meta: store.meta(for: game.id),
+            categories: Set(store.assignments[game.id] ?? []))
         loadedGameID = game.id
         restore()
     }
@@ -252,6 +261,7 @@ struct GameEditView: View {
         metaDraft = original.meta
         metaListText = [:]
         argsByEngine = [original.engine: original.gameArgs]
+        categoriesDraft = original.categories
         saveError = nil
         // 还原的语义是「回到基线」，此时不该再挂着上一次保存留下的提示。
         savedFlashTask?.cancel()
@@ -276,7 +286,7 @@ struct GameEditView: View {
             return
         }
 
-        // 本地记录已落盘；若作品信息随后失败，还原也必须反映实际已保存的本地值。
+        // 本地记录已落盘；若后续步骤失败，还原必须反映实际已保存的范围。
         original?.title = title
         original?.engine = engine
         original?.gameArgs = gameArgs
@@ -285,6 +295,30 @@ struct GameEditView: View {
                 saveError = String(format: L("本地信息已保存；%@"), "\(store.lastAddGameError ?? "保存作品信息失败")")
                 return
             }
+            original?.meta = meta
+        }
+        let baselineCategories = original?.categories ?? Set(store.assignments[game.id] ?? [])
+        if categoriesDraft != baselineCategories {
+            let added = categoriesDraft.subtracting(baselineCategories).sorted()
+            let removed = baselineCategories.subtracting(categoriesDraft).sorted()
+            for id in added {
+                store.setCategoryMembership(gameId: game.id, categoryId: id, member: true, silent: true)
+                if let err = store.operationError {
+                    original?.categories = Set(store.assignments[game.id] ?? [])
+                    saveError = String(format: L("本地信息已保存；分类保存未完成：%@"), err)
+                    return
+                }
+            }
+            for id in removed {
+                store.setCategoryMembership(gameId: game.id, categoryId: id, member: false, silent: true)
+                if let err = store.operationError {
+                    original?.categories = Set(store.assignments[game.id] ?? [])
+                    saveError = String(format: L("本地信息已保存；分类保存未完成：%@"), err)
+                    return
+                }
+            }
+            original?.categories = Set(store.assignments[game.id] ?? [])
+            categoriesDraft = original?.categories ?? categoriesDraft
         }
         original = current
         argsByEngine[engine] = gameArgs

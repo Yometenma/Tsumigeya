@@ -34,20 +34,20 @@ struct InterfaceLocalizationTests {
 
     @Test("中文是源语言：不需要表，取到的就是 key 本身")
     func chineseFallsBackToKey() {
-        let key = "游戏库"
+        let key = "通用"
         #expect(L10n.coreString(key, language: .simplifiedChinese) == key)
         #expect(InterfaceLanguage.simplifiedChinese.localizationCode == nil)
     }
 
     @Test("英文与日文表能取到词条，且不等于中文原文")
     func translatedTablesResolve() {
-        let key = "游戏库"
+        let key = "通用"
         let en = L10n.coreString(key, language: .english)
         let ja = L10n.coreString(key, language: .japanese)
         #expect(en != key)
         #expect(ja != key)
-        #expect(en == "Game Library")
-        #expect(ja == "ゲームライブラリ")
+        #expect(en == "General")
+        #expect(ja == "一般")
     }
 
     @Test("表里没有的词条回落原文，而不是空串")
@@ -63,11 +63,11 @@ struct InterfaceLocalizationTests {
         defer { store.language = original }
 
         store.language = .english
-        #expect(L10n.string("游戏库") == "Game Library")
+        #expect(L10n.string("通用") == "General")
         store.language = .japanese
-        #expect(L10n.string("游戏库") == "ゲームライブラリ")
+        #expect(L10n.string("通用") == "一般")
         store.language = .simplifiedChinese
-        #expect(L10n.string("游戏库") == "游戏库")
+        #expect(L10n.string("通用") == "通用")
     }
 
     @Test("占位符版本不吞掉参数")

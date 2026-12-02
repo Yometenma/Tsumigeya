@@ -126,6 +126,35 @@ final class AppStore {
     var stoppingGames: Set<String> = []
     var installTokens: [String: UUID] = [:]
 
+    // MARK: - 全局轻反馈 Toast
+
+    struct ToastMessage: Equatable, Identifiable {
+        let id = UUID()
+        let text: String
+        let systemImage: String
+    }
+
+    var toast: ToastMessage?
+    @ObservationIgnored
+    private var toastTask: Task<Void, Never>?
+
+    func showToast(_ text: String, systemImage: String = "checkmark.circle.fill", durationSeconds: Double = 2.4) {
+        toastTask?.cancel()
+        let message = ToastMessage(text: text, systemImage: systemImage)
+        toast = message
+        toastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(durationSeconds))
+            guard !Task.isCancelled, let self, self.toast?.id == message.id else { return }
+            self.toast = nil
+        }
+    }
+
+    func dismissToast() {
+        toastTask?.cancel()
+        toastTask = nil
+        toast = nil
+    }
+
     // MARK: - 派生
 
     typealias Group = GameLibraryState.Group

@@ -30,6 +30,10 @@ extension AppStore {
 
     func toggleCoverBlur() {
         isCoverBlurEnabled.toggle()
+        showToast(
+            isCoverBlurEnabled ? L("已开启封面模糊") : L("已关闭封面模糊"),
+            systemImage: isCoverBlurEnabled ? "eye.slash.fill" : "eye"
+        )
     }
 
     /// 持久化由游戏库负责；AppStore 只协调请求、会话和界面反馈。
@@ -38,6 +42,7 @@ extension AppStore {
         let ok = saveLibraryChange { try library.add(title: title, folder: folder, engine: engine, entryPath: entryPath) }
         if ok {
             lastAddedGameID = games.first { !beforeIDs.contains($0.id) }?.id
+            showToast(String(format: L("已添加「%@」"), title))
         }
         return ok
     }
@@ -84,9 +89,12 @@ extension AppStore {
         return true
     }
 
-    func setCategoryMembership(gameId: String, categoryId: String, member: Bool) {
+    func setCategoryMembership(gameId: String, categoryId: String, member: Bool, silent: Bool = false) {
         guard game(id: gameId) != nil else { operationError = L("游戏已移除。"); return }
-        _ = changeClassification(.membership(gameID: gameId, categoryID: categoryId, member: member))
+        if changeClassification(.membership(gameID: gameId, categoryID: categoryId, member: member)), !silent {
+            let name = categories[categoryId]?.displayName ?? categoryId
+            showToast(String(format: member ? L("已归入「%@」") : L("已移出「%@」"), name))
+        }
     }
 
     func restoreAutomaticClassification(gameId: String) {
@@ -197,6 +205,7 @@ extension AppStore {
         guard saveLibraryChange({ try library.relocate(expected, folder: folder) }) else { return false }
         invalidateGameFeatures(id: expected.id)
         lastLaunchFailure.removeValue(forKey: expected.id)
+        showToast(L("已更新游戏目录"))
         return true
     }
 
@@ -246,11 +255,15 @@ extension AppStore {
     }
 
     func createCategory(name: String) -> Bool {
-        changeClassification(.create(name: name, gameIDs: games.map(\.id)))
+        let ok = changeClassification(.create(name: name, gameIDs: games.map(\.id)))
+        if ok { showToast(String(format: L("已新建分类「%@」"), name.trimmingCharacters(in: .whitespacesAndNewlines))) }
+        return ok
     }
 
     func renameCategory(id: String, newName: String) -> Bool {
-        changeClassification(.rename(id: id, name: newName))
+        let ok = changeClassification(.rename(id: id, name: newName))
+        if ok { showToast(L("已重命名分类")) }
+        return ok
     }
 
     func deleteCategory(id: String) {

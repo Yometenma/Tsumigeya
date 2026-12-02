@@ -198,6 +198,34 @@ struct WorkflowStoreTests {
         session.apply()
         #expect(!session.hasUnappliedChanges)
     }
+
+    @Test("书架键盘方向键在网格与列表模式下正确步进与边界钳位")
+    func galleryKeyboardNavigationStepsAndClamps() {
+        #expect(LibraryGalleryNavigation.nextIndex(current: nil, direction: .down, count: 5, columns: 3) == 0)
+        #expect(LibraryGalleryNavigation.nextIndex(current: nil, direction: .up, count: 5, columns: 3) == 4)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 0, direction: .right, count: 5, columns: 3) == 1)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 1, direction: .down, count: 5, columns: 3) == 4)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 4, direction: .down, count: 5, columns: 3) == 4)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 4, direction: .up, count: 5, columns: 3) == 1)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 0, direction: .left, count: 5, columns: 3) == 0)
+        #expect(LibraryGalleryNavigation.nextIndex(current: 1, direction: .down, count: 5, columns: 1) == 2)
+        #expect(LibraryGalleryNavigation.nextIndex(current: nil, direction: .down, count: 0, columns: 3) == nil)
+    }
+
+    @Test("全局 Toast 自动消失，且新提示会覆盖旧定时器不会提前消失")
+    func globalToastAutoDismissesAndSupersedesPreviousTimer() async throws {
+        let store = AppStore()
+        store.ownsInterfaceLanguage = false
+        store.showToast("第一条", durationSeconds: 0.08)
+        #expect(store.toast?.text == "第一条")
+        try await Task.sleep(for: .milliseconds(40))
+        store.showToast("第二条", durationSeconds: 0.25)
+        try await Task.sleep(for: .milliseconds(80))
+        // 第一条的旧定时器已取消，此时第二条必须仍在显示。
+        #expect(store.toast?.text == "第二条")
+        try await Task.sleep(for: .milliseconds(240))
+        #expect(store.toast == nil)
+    }
 }
 
 @Suite("AI 与搜索接口连通性测试")
