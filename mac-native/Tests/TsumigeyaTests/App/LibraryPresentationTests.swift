@@ -130,7 +130,7 @@ struct LibraryPresentationTests {
         #expect(found, "无装饰侧栏的实际向导仍应显示文件选择和取消操作")
     }
 
-    @Test("旧显示设置不遮挡当前侧边栏、详情、编辑和搜索结果中的标题", arguments: ["侧边栏", "详情", "编辑", "搜索结果"])
+    @Test("旧显示设置不遮挡当前书架卡片、详情、编辑和搜索结果中的标题", arguments: ["书架卡片", "详情", "编辑", "搜索结果"])
     func legacySettingsDoNotHideViews(surface: String) async throws {
         let directory = try fixture()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -138,11 +138,12 @@ struct LibraryPresentationTests {
             to: directory.appendingPathComponent("global-settings.json")) == nil)
         try #require(GameMetaStore.save(dataDir: directory.path, gameId: "1", meta: meta("VISIBLE GAME TITLE")) == nil)
         let store = AppStore()
+        store.ownsInterfaceLanguage = false
         await store.load(dataDirectory: directory.path)
         let game = try #require(store.games.first)
         let view: AnyView
         switch surface {
-        case "侧边栏": view = AnyView(SidebarGameRow.make(store: store, game: game, isSelected: true, action: {}))
+        case "书架卡片": view = AnyView(LibraryGameCard.make(store: store, game: game, onOpen: {}, onTogglePlay: {}).frame(width: 240))
         case "详情": view = AnyView(RootView(selection: game.id, loadsOnAppear: false))
         case "编辑": view = AnyView(GameEditView(game: game))
         case "搜索结果": view = AnyView(DLsiteSearchResults(hits: [.init(rj: "RJ123456", title: game.gameTitle,
@@ -177,5 +178,36 @@ struct LibraryPresentationTests {
             if !found { try await Task.sleep(for: .milliseconds(30)) }
         }
         #expect(found, "\(surface) 应显示原始游戏标题")
+    }
+
+    @Test("单页入库自动避开通用子目录名，且重复目录冲突显示已有游戏标题")
+    func intakeTitleSuggestionAndConflictLabel() async throws {
+        #expect(AddGameWizard.suggestedTitle(forFolder: "/Users/test/Games/云海边境/GameData") == "云海边境")
+        #expect(AddGameWizard.suggestedTitle(forFolder: "/Users/test/Games/云海边境/www") == "云海边境")
+        #expect(AddGameWizard.suggestedTitle(forFolder: "/Users/test/Games/云海边境") == "云海边境")
+
+        let directory = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AppStore()
+        store.ownsInterfaceLanguage = false
+        await store.load(dataDirectory: directory.path)
+        let candidate = LibraryIntake.Candidate(folder: "/示例", title: "重复项", engine: "nwjs")
+        let conflict = try #require(store.intakeConflict(candidate))
+        #expect(conflict.contains("VISIBLE GAME TITLE"))
+    }
+
+    @Test("会话级封面模糊开关不写入旧设置文件，且复用运行时正确映射")
+    func coverBlurIsEphemeralAndRuntimeMapping() async throws {
+        let directory = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AppStore()
+        store.ownsInterfaceLanguage = false
+        await store.load(dataDirectory: directory.path)
+        #expect(!store.isCoverBlurEnabled)
+        store.toggleCoverBlur()
+        #expect(store.isCoverBlurEnabled)
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("global-settings.json").path))
+        #expect(store.effectiveRuntimeFolder(for: "tyrano") == "nwjs")
+        #expect(store.gameCount(usingEngine: "nwjs") == 1)
     }
 }

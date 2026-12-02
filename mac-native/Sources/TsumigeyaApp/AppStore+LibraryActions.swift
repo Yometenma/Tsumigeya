@@ -11,19 +11,41 @@ extension AppStore {
 
     // MARK: - 添加游戏向导
 
-    /// 打开 / 关闭添加向导。
-    func openAddGame() {
+    /// 打开 / 关闭添加向导；可附带拖入的初始目录或文件路径。
+    func openAddGame(initialPath: String? = nil) {
         lastAddGameError = nil
+        pendingDropPath = initialPath
         isAddingGame = true
     }
 
     func closeAddGame() {
         isAddingGame = false
+        pendingDropPath = nil
+    }
+
+    func openBatchImport(folder: String? = nil) {
+        pendingBatchScanFolder = folder
+        isBatchAdding = true
+    }
+
+    func toggleCoverBlur() {
+        isCoverBlurEnabled.toggle()
     }
 
     /// 持久化由游戏库负责；AppStore 只协调请求、会话和界面反馈。
     func addGame(title: String, folder: String, engine: String, entryPath: String? = nil) -> Bool {
-        saveLibraryChange { try library.add(title: title, folder: folder, engine: engine, entryPath: entryPath) }
+        let beforeIDs = Set(games.map(\.id))
+        let ok = saveLibraryChange { try library.add(title: title, folder: folder, engine: engine, entryPath: entryPath) }
+        if ok {
+            lastAddedGameID = games.first { !beforeIDs.contains($0.id) }?.id
+        }
+        return ok
+    }
+
+    func consumeLastAddedGameID() -> String? {
+        let id = lastAddedGameID
+        lastAddedGameID = nil
+        return id
     }
 
     func deleteGame(id: String) {
@@ -144,7 +166,8 @@ extension AppStore {
     func intakeConflict(_ candidate: LibraryIntake.Candidate) -> String? {
         if let id = LibraryIntake.duplicateFolder(candidate.folder, in: GameMap(games: Dictionary(
             uniqueKeysWithValues: games.map { ($0.id, $0) }))) {
-            return String(format: L("此目录已入库（游戏 %@）"), "\(id)")
+            let label = game(id: id).map { displayTitle(for: $0) } ?? id
+            return String(format: L("此目录已入库（%@）"), "\(label)")
         }
         return nil
     }
@@ -186,6 +209,14 @@ extension AppStore {
 
     func closeCreateCategory() {
         isCreatingCategory = false
+    }
+
+    func beginRenameCategory(id: String, name: String) {
+        pendingRenameCategory = (id, name)
+    }
+
+    func closeRenameCategory() {
+        pendingRenameCategory = nil
     }
 
     func confirmDeleteCategory(id: String, name: String) {

@@ -19,7 +19,29 @@ extension AppStore {
 
     /// 引擎运行时是否已装。判据是「二进制能找到」而不是「目录存在」：下载中断会留下缺二进制的目录。
     func isEngineInstalled(_ folder: String) -> Bool {
-        installedEngines.contains(folder)
+        installedEngines.contains(effectiveRuntimeFolder(for: folder))
+    }
+
+    /// 实际需要下载/安装的运行时目录（如 TyranoScript 复用 NW.js）。
+    func effectiveRuntimeFolder(for engineFolder: String) -> String {
+        guard let def = EngineRegistry.find(folder: engineFolder),
+              let reused = EngineStatus.reusesRuntime(of: def) else {
+            return engineFolder
+        }
+        return reused
+    }
+
+    /// 统计库中使用指定引擎的游戏数量。
+    func gameCount(usingEngine engineFolder: String) -> Int {
+        games.filter { $0.gameEngine == engineFolder }.count
+    }
+
+    /// 统计库中可启动但运行时尚未安装的游戏数量（用于侧栏「引擎管理」角标）。
+    var missingRuntimeGameCount: Int {
+        games.filter { game in
+            guard let def = EngineRegistry.find(folder: game.gameEngine), def.launchable else { return false }
+            return !isEngineInstalled(game.gameEngine)
+        }.count
     }
 
     /// 重新扫描已装引擎（打开引擎页 / 添加向导时调）。

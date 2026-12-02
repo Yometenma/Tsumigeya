@@ -13,6 +13,8 @@ final class SaveSession {
     private(set) var listing: SaveListing?
     private(set) var isWorking = false
     private(set) var message: (text: String, isError: Bool)?
+    /// 最近一次导出的存档压缩包路径（用于在访达中直接定位）。
+    private(set) var lastExportedArchivePath: String?
 
     init(game: GameRecord, store: AppStore) {
         self.game = game
@@ -33,7 +35,10 @@ final class SaveSession {
             overrideDirectory: overridePath)
     }
 
-    func reportCopiedPath() { message = (L("已复制存档目录路径。"), false) }
+    func reportCopiedPath() {
+        lastExportedArchivePath = nil
+        message = (L("已复制存档目录路径。"), false)
+    }
 
     /// 文件选择窗口会让出事件循环，返回后必须重新核对游戏身份及运行状态。
     private func allowMutation() -> Bool {
@@ -53,6 +58,7 @@ final class SaveSession {
 
     func setDirectory(_ path: String?) {
         guard allowMutation(), let store else { return }
+        lastExportedArchivePath = nil
         guard store.setSaveDirectoryOverride(gameId: game.id, path: path),
               let updated = store.game(id: game.id) else {
             message = (store.lastAddGameError ?? L("保存存档目录失败。"), true)
@@ -67,6 +73,7 @@ final class SaveSession {
         guard allowMutation() else { return }
         isWorking = true
         message = nil
+        lastExportedArchivePath = nil
         defer { isWorking = false }
         let result = SaveArchiveIO.export(
             gamePath: game.gamePath, engine: game.gameEngine,
@@ -74,6 +81,7 @@ final class SaveSession {
             isRunning: false, overrideDirectory: overridePath)
         switch result {
         case .success(let exported):
+            lastExportedArchivePath = exported.archivePath
             message = (String(format: L("已导出 %@ 个文件 → %@"), "\(exported.fileCount)", "\(exported.archivePath)"), false)
         case .failure(let error):
             message = (error.message, true)
@@ -84,6 +92,7 @@ final class SaveSession {
         guard allowMutation() else { return }
         isWorking = true
         message = nil
+        lastExportedArchivePath = nil
         defer { isWorking = false }
         let result = SaveArchiveIO.importArchive(
             archivePath: url.path, gamePath: game.gamePath, engine: game.gameEngine,

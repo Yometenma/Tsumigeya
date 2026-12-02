@@ -4,13 +4,30 @@ import TsumigeyaCore
 struct BatchMetadataView: View {
     @Environment(AppStore.self) private var store: AppStore
 
+    enum StatusFilter: String, CaseIterable, Identifiable {
+        case all, needsConfirmation, failed, saved, pending
+        var id: String { rawValue }
+    }
+
+    @State private var statusFilter: StatusFilter = .all
+
     private var savedCount: Int { store.batchMetaItems.filter { $0.state == .saved }.count }
     private var failedCount: Int { store.batchMetaItems.filter { $0.state == .failed }.count }
     private var waitingCount: Int { store.batchMetaItems.filter { $0.state == .pending }.count }
     private var confirmationCount: Int { store.batchMetaItems.filter { $0.state == .needsConfirmation }.count }
 
+    private var visibleItems: [BatchMetaItem] {
+        switch statusFilter {
+        case .all: return store.batchMetaItems
+        case .needsConfirmation: return store.batchMetaItems.filter { $0.state == .needsConfirmation }
+        case .failed: return store.batchMetaItems.filter { $0.state == .failed }
+        case .saved: return store.batchMetaItems.filter { $0.state == .saved }
+        case .pending: return store.batchMetaItems.filter { $0.state == .pending }
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(L("批量补全作品信息")).font(.title2.bold())
                 Spacer()
@@ -19,8 +36,7 @@ struct BatchMetadataView: View {
             controls
             Text(L("范围为游戏库当前筛选结果。唯一编号会自动获取并保存；名称搜索只准备候选，必须逐项预览确认。已保存的结果不会因暂停或关闭而撤销。"))
                 .font(.callout).foregroundStyle(.secondary)
-            Text(String(format: L("已保存 %@ · 待确认 %@ · 失败 %@ · 等待 %@"), "\(savedCount)", "\(confirmationCount)", "\(failedCount)", "\(waitingCount)"))
-                .font(.callout.monospacedDigit())
+            filterBar
             if store.batchMetaRunning {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -44,6 +60,7 @@ struct BatchMetadataView: View {
         }
         .padding(24)
         .frame(width: 800, height: 650)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             if store.batchMetaItems.isEmpty { store.prepareBatchMeta(refreshAssociated: store.batchMetaRefreshAssociated) }
         }
@@ -54,6 +71,36 @@ struct BatchMetadataView: View {
         )) { target in
             ManualRJSheet(gameId: target.id).environment(store)
         }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            filterChip(.all, title: String(format: L("全部 %@"), "\(store.batchMetaItems.count)"))
+            filterChip(.needsConfirmation, title: String(format: L("待确认 %@"), "\(confirmationCount)"))
+            filterChip(.failed, title: String(format: L("失败 %@"), "\(failedCount)"))
+            filterChip(.saved, title: String(format: L("已保存 %@"), "\(savedCount)"))
+            filterChip(.pending, title: String(format: L("等待 %@"), "\(waitingCount)"))
+            Spacer()
+        }
+    }
+
+    private func filterChip(_ filter: StatusFilter, title: String) -> some View {
+        let active = statusFilter == filter
+        return Button {
+            statusFilter = filter
+        } label: {
+            Text(title)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(active ? Color.tsumigeyaPrimaryLabel : .secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    active ? Color.tsumigeyaPrimaryFill : Color.tsumigeyaSurface,
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(active ? Color.clear : Color.tsumigeyaBorder))
+        }
+        .buttonStyle(.plain)
     }
 
     private var controls: some View {
@@ -74,11 +121,13 @@ struct BatchMetadataView: View {
     private var itemList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                if store.batchMetaItems.isEmpty {
-                    Text(L("当前范围没有需要处理的游戏。可切换处理方式，或关闭后调整游戏库筛选。"))
+                if visibleItems.isEmpty {
+                    Text(store.batchMetaItems.isEmpty
+                         ? L("当前范围没有需要处理的游戏。可切换处理方式，或关闭后调整游戏库筛选。")
+                         : L("当前状态筛选下没有条目。"))
                         .foregroundStyle(.secondary).padding(.vertical, 24)
                 }
-                ForEach(store.batchMetaItems) { item in
+                ForEach(visibleItems) { item in
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(store.displayTitle(for: item.game)).font(.headline)

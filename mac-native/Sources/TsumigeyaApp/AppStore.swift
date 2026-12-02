@@ -281,8 +281,23 @@ final class AppStore {
 
     var isBatchAdding = false
 
+    /// 拖拽合集目录触发批量入库时的初始路径。
+    var pendingBatchScanFolder: String?
+
+    /// 拖拽单个游戏目录或文件触发添加向导时的初始路径。
+    var pendingDropPath: String?
+
+    /// 最近一次新入库的游戏 id（库页消费后自动选中，避免停留在欢迎页）。
+    var lastAddedGameID: String?
+
+    /// 会话级封面模糊开关（快捷键 `⌘⇧H`）。只影响当前内存展示，不写入或改写 `global-settings.json`。
+    var isCoverBlurEnabled = false
+
     /// 是否在新建分类。
     var isCreatingCategory = false
+
+    /// 待重命名的分类（`nil` = 没有）。
+    var pendingRenameCategory: (id: String, name: String)?
 
     /// 待删除的分类（`nil` = 没有）。
     var pendingDeleteCategory: (id: String, name: String)?

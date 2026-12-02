@@ -2,6 +2,7 @@
 // 位置未知、有效空目录和已有存档必须分开显示，按钮禁用不能代替操作入口的安全检查。
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import TsumigeyaCore
 
 struct SaveSection: View {
@@ -17,6 +18,7 @@ struct SaveSection: View {
 private struct SaveSessionContent: View {
     @Environment(AppStore.self) private var store: AppStore
     var session: SaveSession
+    @State private var isDropTargeted = false
 
     private var game: GameRecord { session.game }
     private var listing: SaveListing? { session.listing }
@@ -29,10 +31,10 @@ private struct SaveSessionContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(L("存档"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                 Spacer()
                 actionButtons
             }
@@ -40,14 +42,52 @@ private struct SaveSessionContent: View {
             content
 
             if let message {
-                Label(message.text, systemImage: message.isError
-                        ? "exclamationmark.triangle.fill"
-                        : "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(message.isError ? .orange : .secondary)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
+                HStack(alignment: .center, spacing: 10) {
+                    Label(message.text, systemImage: message.isError
+                            ? "exclamationmark.triangle.fill"
+                            : "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(message.isError ? .orange : .secondary)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 4)
+                    if let archivePath = session.lastExportedArchivePath, !message.isError {
+                        Button(L("在访达中显示")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: archivePath)])
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
+
+            if !isRunning && listing?.dir != nil {
+                Text(L("也可以直接把导出的存档 .zip 拖到这里恢复（现有存档会先备份）。"))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(isDropTargeted ? 10 : 0)
+        .background(
+            isDropTargeted ? Color.tsumigeyaAccent.opacity(0.08) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    isDropTargeted ? Color.tsumigeyaAccent : Color.clear,
+                    style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
+                )
+        )
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !isRunning, listing?.dir != nil,
+                  let zip = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "zip" }) else {
+                return false
+            }
+            session.importArchive(at: zip)
+            return true
+        } isTargeted: { targeted in
+            guard !isRunning, listing?.dir != nil else { isDropTargeted = false; return }
+            withAnimation(.easeInOut(duration: 0.14)) { isDropTargeted = targeted }
         }
         .onAppear { session.reload() }
         .onChange(of: store.runningGames[game.id]) { _, _ in session.reload() }
@@ -60,7 +100,6 @@ private struct SaveSessionContent: View {
         if isWorking {
             ProgressView().controlSize(.small)
         } else {
-            // 运行中时导出按钮要禁用并说明原因，只禁用不说话会让用户以为功能坏了。
             Button {
                 doExport()
             } label: {
@@ -87,7 +126,6 @@ private struct SaveSessionContent: View {
         }
     }
 
-    /// 能不能导出（运行中一律不能）。
     private var canExport: Bool {
         session.canExport
     }
@@ -98,7 +136,6 @@ private struct SaveSessionContent: View {
     private var content: some View {
         if let listing {
             if listing.dir == nil {
-                // unknown（不知道在哪）—— 与空目录必须区分。
                 stateRow(
                     icon: "questionmark.circle",
                     tint: .orange,
@@ -107,7 +144,6 @@ private struct SaveSessionContent: View {
                         ? L("这个引擎的存档位置可能还没实现，或者游戏目录结构不常见。")
                         : L("目录可能已被移动、删除或无法读取；请选择一个仍然存在的目录。"))
             } else if listing.items.isEmpty {
-                // empty（还没存过档）—— 正常状态。
                 stateRow(
                     icon: "tray",
                     tint: .secondary,
@@ -138,14 +174,11 @@ private struct SaveSessionContent: View {
             }
             Spacer()
         }
-        .padding(9)
-        .background(Color(nsColor: .controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 7))
+        .padding(10)
+        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.tsumigeyaBorder))
     }
 
-    /// 存档列表（槽 + 配置分开）。
-    /// 存档列表（槽 + 配置分开）。配置要压暗：`config.rpgsave` / `global.rpgsave` 是游戏设置，
-    /// 与槽同等显示会让用户以为是第 0 号档。
     private func saveList(_ listing: SaveListing) -> some View {
         VStack(spacing: 0) {
             let slots = listing.items.filter { !$0.isConfig }
@@ -162,8 +195,8 @@ private struct SaveSessionContent: View {
                 }
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 7))
+        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.tsumigeyaBorder))
     }
 
     private func saveRow(_ item: SaveItem, dimmed: Bool) -> some View {
@@ -189,7 +222,7 @@ private struct SaveSessionContent: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
     }
 
     // MARK: - 存档目录
@@ -259,9 +292,9 @@ private struct SaveSessionContent: View {
                 .disabled(isRunning || isWorking)
             }
         }
-        .padding(8)
-        .background(Color(nsColor: .controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 7))
+        .padding(10)
+        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.tsumigeyaBorder))
     }
 
     private func displayPath(_ path: String) -> String {
@@ -277,6 +310,7 @@ private struct SaveSessionContent: View {
         NSPasteboard.general.setString(path, forType: .string)
         session.reportCopiedPath()
     }
+
     private func chooseSaveDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -297,8 +331,17 @@ private struct SaveSessionContent: View {
     }
 
     private func doExport() {
-        let downloads = (NSHomeDirectory() as NSString).appendingPathComponent("Downloads")
-        session.exportArchive(outputDirectory: downloads)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("导出到这里")
+        panel.message = L("选择存放导出存档包的目录")
+        let downloads = URL(fileURLWithPath: (NSHomeDirectory() as NSString).appendingPathComponent("Downloads"))
+        panel.directoryURL = downloads
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        session.exportArchive(outputDirectory: url.path)
     }
 
     private func doImport() {
@@ -312,12 +355,8 @@ private struct SaveSessionContent: View {
         session.importArchive(at: url)
     }
 
-    // MARK: - 格式化
-
-    /// 1024 进制，实现见 `ByteFormat.human`（与引擎页共用同一份）。
     private func formatBytes(_ bytes: Int64) -> String { ByteFormat.human(bytes) }
 
-    /// 存档时间。按界面语言格式化，不写死 `zh_CN` —— 英文/日文界面下也该显示本地习惯的日期。
     private func shortDate(_ date: Date) -> String {
         let f = DateFormatter()
         f.locale = InterfaceLanguageStore.shared.resolved.locale

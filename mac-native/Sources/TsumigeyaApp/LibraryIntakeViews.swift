@@ -5,16 +5,33 @@ import TsumigeyaCore
 struct BatchImportView: View {
     @Environment(AppStore.self) private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    let initialRootFolder: String?
+
     @State private var candidates: [LibraryIntake.Candidate]
     @State private var selected: Set<String> = []
+    @State private var hideExisting = false
     @State private var scanTask: Task<Void, Never>?
     @State private var scanToken: UUID?
     @State private var summary = L("选择存放游戏的目录，扫描后勾选确认，不会自动添加或联网关联作品。")
     @State private var warnings: [String] = []
     @State private var error: String?
+    @State private var didAutoScan = false
 
-    init(previewCandidates: [LibraryIntake.Candidate] = []) {
+    init(previewCandidates: [LibraryIntake.Candidate] = [], initialRootFolder: String? = nil) {
         _candidates = State(initialValue: previewCandidates)
+        self.initialRootFolder = initialRootFolder
+    }
+
+    private var selectableIDs: [String] {
+        candidates.compactMap { candidate in
+            store.intakeConflict(candidate) == nil ? candidate.id : nil
+        }
+    }
+
+    private var visibleCandidates: [Binding<LibraryIntake.Candidate>] {
+        $candidates.filter { binding in
+            !hideExisting || store.intakeConflict(binding.wrappedValue) == nil
+        }
     }
 
     var body: some View {
@@ -24,33 +41,48 @@ struct BatchImportView: View {
                 Spacer()
                 if scanToken != nil {
                     ProgressView().controlSize(.small)
-                    Button {
-                        cancelScan()
-                    } label: {
-                        Text(L("取消扫描"))
-                    }
-                    .buttonStyle(.bordered)
+                    Button(L("取消扫描")) { cancelScan() }
+                        .buttonStyle(.bordered)
                 } else {
-                    Button {
-                        chooseRoot()
-                    } label: {
-                        Text(L("选择目录并扫描…"))
-                    }
-                    .buttonStyle(.bordered)
-
+                    Button(L("选择目录并扫描…")) { chooseRoot() }
+                        .buttonStyle(.bordered)
                 }
             }
             Text(summary).font(.callout).foregroundStyle(.secondary)
             Text(L("最多向下扫描三层、2000 个目录、200 个候选；命中后不再深入。无法识别的游戏请使用单个添加。"))
                 .font(.caption).foregroundStyle(.secondary)
+
+            if !candidates.isEmpty && scanToken == nil {
+                HStack(spacing: 10) {
+                    Button(L("全选可用项")) {
+                        selected = Set(selectableIDs)
+                    }
+                    .controlSize(.small)
+                    .disabled(selectableIDs.isEmpty)
+
+                    Button(L("取消全选")) {
+                        selected.removeAll()
+                    }
+                    .controlSize(.small)
+                    .disabled(selected.isEmpty)
+
+                    Spacer()
+
+                    Toggle(L("隐藏已入库项"), isOn: $hideExisting)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                }
+            }
+
             if !warnings.isEmpty {
                 DisclosureGroup(String(format: L("有 %@ 处目录无法读取"), "\(warnings.count)")) {
                     ScrollView { Text(warnings.joined(separator: "\n")).font(.caption).textSelection(.enabled) }
                         .frame(maxHeight: 80)
                 }
             }
+
             List {
-                ForEach($candidates) { $candidate in
+                ForEach(visibleCandidates) { $candidate in
                     let conflict = store.intakeConflict(candidate)
                     HStack(alignment: .top, spacing: 12) {
                         Toggle(L("选择游戏"), isOn: Binding(
@@ -91,20 +123,16 @@ struct BatchImportView: View {
             }
             if let error { Text(error).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
             HStack {
-                Button {
+                Button(L("取消")) {
                     cancelScan(); dismiss()
-                } label: {
-                    Text(L("取消"))
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button {
+                Button(String(format: L("添加所选（%@）"), "\(selected.count)")) {
                     let chosen = candidates.filter { selected.contains($0.id) }
                     if store.addBatch(chosen) { dismiss() }
                     else { error = store.lastAddGameError }
-                } label: {
-                    Text(String(format: L("添加所选（%@）"), "\(selected.count)"))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selected.isEmpty || scanToken != nil)
@@ -113,6 +141,13 @@ struct BatchImportView: View {
         .padding(22)
         .frame(width: 780, height: 590)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if !didAutoScan, let folder = initialRootFolder, !folder.isEmpty {
+                didAutoScan = true
+                store.pendingBatchScanFolder = nil
+                startScan(folder: folder)
+            }
+        }
         .onDisappear { scanTask?.cancel() }
     }
 
@@ -123,12 +158,16 @@ struct BatchImportView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let root = panel.url else { return }
+        startScan(folder: root.path)
+    }
+
+    private func startScan(folder: String) {
         selected.removeAll(); candidates.removeAll(); warnings.removeAll(); error = nil
         let token = UUID(); scanToken = token
         summary = L("正在扫描…")
         scanTask = Task { @MainActor in
             do {
-                let result = try await store.scanGames(folder: root.path)
+                let result = try await store.scanGames(folder: folder)
                 guard !Task.isCancelled, scanToken == token else { return }
                 candidates = result.candidates; warnings = result.warnings
                 let skipped = result.skippedUninstalled > 0
@@ -171,12 +210,8 @@ struct RelocateGameView: View {
             Text(L("选择移动后的同一游戏目录。只更新路径，保留作品信息、分类、游玩记录和启动参数；不会移动游戏文件或存档。"))
             Text(String(format: L("原引擎：%@"), "\(EngineRegistry.find(folder: expected.gameEngine)?.name ?? expected.gameEngine)"))
                 .font(.callout)
-            Button {
-                chooseFolder()
-            } label: {
-                Text(L("选择新目录…"))
-            }
-            .buttonStyle(.bordered)
+            Button(L("选择新目录…")) { chooseFolder() }
+                .buttonStyle(.bordered)
             if let candidate {
                 Text(candidate.folder).font(.callout).textSelection(.enabled)
                 Text(String(format: L("识别引擎：%@"), "\(EngineRegistry.find(folder: candidate.engine)?.name ?? candidate.engine)"))
@@ -186,20 +221,14 @@ struct RelocateGameView: View {
             if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             Spacer(minLength: 0)
             HStack {
-                Button {
-                    dismiss()
-                } label: {
-                    Text(L("取消"))
-                }
-                .buttonStyle(.bordered)
-                .keyboardShortcut(.cancelAction)
+                Button(L("取消")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button {
+                Button(L("保存新路径")) {
                     guard let candidate else { return }
                     if store.relocateGame(expected, folder: candidate.folder) { dismiss() }
                     else { error = store.lastAddGameError }
-                } label: {
-                    Text(L("保存新路径"))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(candidate == nil || !confirmed || store.runningGames[expected.id] != nil)
@@ -226,4 +255,3 @@ struct RelocateGameView: View {
         } catch { self.error = String(format: L("无法使用此目录：%@"), "\(error)") }
     }
 }
-

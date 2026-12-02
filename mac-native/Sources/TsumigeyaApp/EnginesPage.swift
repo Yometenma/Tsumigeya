@@ -34,8 +34,10 @@ struct EnginesPage: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.tsumigeyaCanvas)
         .task {
             store.refreshInstalledEngines()
             store.refreshEngineEntries()
@@ -61,6 +63,16 @@ struct EngineRow: View {
 
                 Text(entry.definition.name)
                     .font(.system(size: 13, weight: .medium))
+
+                let count = store.gameCount(usingEngine: entry.id)
+                if count > 0 {
+                    Text(String(format: L("库中 %@ 款"), "\(count)"))
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.tsumigeyaLink)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.tsumigeyaLink.opacity(0.16), in: Capsule())
+                }
 
                 if !entry.definition.launchable {
                     Text(L("仅识别"))
@@ -119,9 +131,9 @@ struct EngineRow: View {
         if !entry.definition.launchable { return .gray }
         // 复用运行时的引擎：颜色跟随它复用的那个（不独立表达「已装」）
         if EngineStatus.reusesRuntime(of: entry.definition) != nil {
-            return entry.installed ? .green : .orange
+            return entry.installed ? .green : Color.tsumigeyaCaution
         }
-        return entry.installed ? .green : .orange
+        return entry.installed ? .green : Color.tsumigeyaCaution
     }
 
     // MARK: 操作区
@@ -142,7 +154,7 @@ struct EngineRow: View {
                     .foregroundStyle(.secondary)
                 Image(systemName: entry.installed ? "checkmark.circle.fill" : "exclamationmark.circle")
                     .font(.caption)
-                    .foregroundStyle(entry.installed ? .green : .orange)
+                    .foregroundStyle(entry.installed ? .green : Color.tsumigeyaCaution)
             }
         } else if store.engineProgress[entry.id] != nil {
             Button(L("取消")) {
@@ -185,9 +197,9 @@ struct EngineRow: View {
 
     private func warningView(_ warning: EngineStatus.Warning) -> some View {
         HStack(alignment: .top, spacing: 5) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: "info.circle")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 switch warning {
                 case .unverified:

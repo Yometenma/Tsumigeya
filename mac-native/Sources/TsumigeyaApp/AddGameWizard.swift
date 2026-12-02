@@ -1,167 +1,183 @@
-// 添加游戏向导，三步：选文件 → 反推目录 → 识别引擎；确认引擎（认错了可以手动改）；填游戏信息后保存。
-// 不做「跳过，稍后安装」：跳过后存进去的是一个跑不起来的配置，用户会以为是游戏的问题。
-// 装失败仍然放行，断网不能卡死用户，但要说清「现在存进去还跑不起来」。
-// 不自动选引擎：识别是文件特征的推测，可能错（Unity 这类尤其），让用户点一下确认，错了能改。
+// 单页自适应添加游戏面板：支持拖拽文件夹或选择文件/目录，识别引擎后在同页完成确认、命名与缺失运行时就地安装。
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import TsumigeyaCore
 
 struct AddGameWizard: View {
     @Environment(AppStore.self) private var store: AppStore
 
-    /// 当前步骤。
-    enum Step: Int {
-        case pickFile = 0
-        case confirmEngine = 1
-        case nameAndSave = 2
+    let initialPath: String?
+
+    private struct ResolvedImport {
+        let resolvedFolder: String
+        let engine: EngineDefinition?
+        let ascendLevel: Int
     }
 
-    @State private var step: Step = .pickFile
     @State private var pickedPath: String = ""
-    @State private var outcome: GameImport.Outcome?
+    @State private var outcome: ResolvedImport?
     @State private var selectedEngine: String = ""
     @State private var windowsEntry = ""
     @State private var gameTitle: String = ""
     @State private var errorMessage: String?
+    @State private var isDropTargeted = false
+
+    init(initialPath: String? = nil) {
+        self.initialPath = initialPath
+    }
+
+    private var runtimeFolder: String {
+        store.effectiveRuntimeFolder(for: selectedEngine)
+    }
+
+    private var canSave: Bool {
+        guard outcome != nil,
+              !selectedEngine.isEmpty,
+              !gameTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        if selectedEngine == "wine" && windowsEntry.isEmpty { return false }
+        return true
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
-            content
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    pickZone
+                    if let outcome {
+                        detailsSection(outcome)
+                    }
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             Divider()
             footer
         }
         .frame(width: 600, height: 560)
         .background(Color(nsColor: .windowBackgroundColor))
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: \.isFileURL) else { return false }
+            inspect(path: url.path)
+            return true
+        } isTargeted: { targeted in
+            withAnimation(.easeInOut(duration: 0.14)) { isDropTargeted = targeted }
+        }
+        .onAppear {
+            if let initialPath, !initialPath.isEmpty, pickedPath.isEmpty {
+                inspect(path: initialPath)
+            }
+        }
     }
 
-    // MARK: - 头部（步骤指示）
-
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack {
             Text(L("添加游戏"))
                 .font(.title3.weight(.semibold))
             Spacer()
-            ForEach([Step.pickFile, .confirmEngine, .nameAndSave], id: \.rawValue) { s in
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(step.rawValue >= s.rawValue ? Color.accentColor : Color.secondary.opacity(0.3))
-                        .frame(width: 7, height: 7)
-                    Text(stepLabel(s))
-                        .font(.caption)
-                        .foregroundStyle(step == s ? .primary : .secondary)
-                }
-                if s != .nameAndSave {
-                    Rectangle()
-                        .fill(Color.secondary.opacity(0.2))
-                        .frame(width: 14, height: 1)
-                }
+            Button(L("批量入库…")) {
+                store.closeAddGame()
+                store.openBatchImport()
             }
+            .buttonStyle(.plain)
+            .font(.caption)
+            .foregroundStyle(Color.tsumigeyaLink)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
     }
 
-    private func stepLabel(_ s: Step) -> String {
-        switch s {
-        case .pickFile: return L("选文件")
-        case .confirmEngine: return L("确认引擎")
-        case .nameAndSave: return L("命名")
-        }
-    }
+    private var pickZone: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: pickedPath.isEmpty ? "folder.badge.plus" : "folder.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Color.tsumigeyaAccent)
 
-    // MARK: - 内容
-
-    @ViewBuilder
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                switch step {
-                case .pickFile: pickFileStep
-                case .confirmEngine: confirmEngineStep
-                case .nameAndSave: nameStep
-                }
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                        .textSelection(.enabled)
-                }
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    // MARK: 步骤 1：选文件
-
-    private var pickFileStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("选择游戏里的任意一个文件"))
-                .font(.headline)
-            Text(L("不用非得是可执行文件 —— 引擎会按「这个目录里有什么」来认。\n选错文件也没关系，会自动往上找一层。"))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-
-            Button {
-                pickFile()
-            } label: {
-                Label(L("选择文件…"), systemImage: "folder")
-            }
-            .controlSize(.large)
-
-            if !pickedPath.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("已选"))
-                        .font(.caption)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pickedPath.isEmpty ? L("选择游戏文件夹或里面的任意文件") : L("已选游戏位置"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(pickedPath.isEmpty
+                         ? L("支持直接把解压好的游戏目录拖到这里；选子目录里的文件也会自动向上识别。")
+                         : (outcome?.resolvedFolder ?? pickedPath))
+                        .font(pickedPath.isEmpty ? .caption : .system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    Text(pickedPath)
-                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
                         .textSelection(.enabled)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor),
-                            in: RoundedRectangle(cornerRadius: 6))
+
+                Spacer(minLength: 8)
+
+                Button {
+                    pickFileOrFolder()
+                } label: {
+                    Label(pickedPath.isEmpty ? L("选择文件或目录…") : L("重新选择…"), systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            isDropTargeted ? Color.tsumigeyaAccent.opacity(0.12) : Color.tsumigeyaSurface,
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    isDropTargeted ? Color.tsumigeyaAccent : Color.tsumigeyaBorder,
+                    style: StrokeStyle(lineWidth: isDropTargeted ? 1.8 : 1, dash: pickedPath.isEmpty ? [6, 4] : [])
+                )
+        )
     }
 
-    // MARK: 步骤 2：确认引擎
-
-    private var confirmEngineStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let outcome {
-                // 识别结果
-                if let engine = outcome.engine {
+    private func detailsSection(_ outcome: ResolvedImport) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 识别结论
+            if let engine = outcome.engine {
+                HStack(spacing: 8) {
                     Label(String(format: L("识别为 %@"), "\(engine.name)"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
                     if outcome.ascendLevel > 0 {
-                        // 必须告诉用户「往上找了一层」：否则他选的 `/x/y/z/Game.exe` 被存成 `/x/y`，以后想改都不知道为什么。
-                        Text(String(format: L("你选的文件在子目录里，游戏目录定为它的上 %@ 层：\n%@"), "\(outcome.ascendLevel)", "\(outcome.resolvedFolder)"))
-                            .font(.callout)
+                        Text(String(format: L("已自动上溯 %@ 层目录"), "\(outcome.ascendLevel)"))
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
                     }
-                } else {
-                    Label(L("没认出来"), systemImage: "questionmark.circle.fill")
-                        .foregroundStyle(.orange)
-                        .font(.headline)
-                    Text(L("这个目录的文件特征不匹配任何已知引擎。可以手动选一个 —— 或者点「取消」去看看是不是选错目录了。"))
-                        .font(.callout)
+                }
+            } else {
+                Label(L("未自动识别出已知引擎，可在下方手动选择，或确认是否选错目录。"),
+                      systemImage: "questionmark.circle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Text(L("游戏名"))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
+                        .frame(width: 96, alignment: .leading)
+                    TextField(L("游戏名"), text: $gameTitle)
+                        .formFieldStyle()
                 }
 
-                Divider()
-
-                // 引擎下拉永远可改：即使识别对了也让用户改，识别是推测，可能错。
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Text(L("引擎"))
-                        .font(.callout)
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
+                        .frame(width: 96, alignment: .leading)
                     Picker("", selection: $selectedEngine) {
                         Text(L("请选择引擎")).tag("")
                         ForEach(EngineRegistry.all, id: \.folder) { e in
@@ -170,85 +186,100 @@ struct AddGameWizard: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 240)
+                    .frame(maxWidth: 260, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
 
                 if selectedEngine == "wine" {
-                    Picker(L("Windows 启动文件"), selection: $windowsEntry) {
-                        Text(L("请选择启动文件")).tag("")
-                        ForEach(WineRuntime.executables(in: outcome.resolvedFolder), id: \.self) { file in
-                            Text((file as NSString).lastPathComponent).tag(file)
+                    HStack(spacing: 12) {
+                        Text(L("Windows 启动文件"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 96, alignment: .leading)
+                        Picker("", selection: $windowsEntry) {
+                            Text(L("请选择启动文件")).tag("")
+                            ForEach(WineRuntime.executables(in: outcome.resolvedFolder), id: \.self) { file in
+                                Text((file as NSString).lastPathComponent).tag(file)
+                            }
                         }
+                        .labelsHidden()
+                        Spacer(minLength: 0)
                     }
                     Text(L("请选择游戏本体的 EXE，不要选择安装、卸载或配置程序。首次启动需要初始化独立的 Windows 环境。"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                engineStatus
             }
+            .padding(14)
+            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+            engineStatusCard
         }
     }
 
     @ViewBuilder
-    private var engineStatus: some View {
+    private var engineStatusCard: some View {
         let folder = selectedEngine
         let installed = store.isEngineInstalled(folder)
+        let progress = store.engineProgress[runtimeFolder]
 
-        if selectedEngine.isEmpty {
+        if folder.isEmpty {
             EmptyView()
         } else if let e = EngineRegistry.find(folder: folder), !e.launchable {
-            // 只识别的引擎要明确说「跑不了」：没有运行时可装。
             Label(L("这个引擎 Tsumigeya 只能识别，不能启动（需要 Windows 兼容层）"),
                   systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(.orange)
+        } else if let progress {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    switch progress {
+                    case .step(let label):
+                        Text(label).font(.caption).foregroundStyle(.secondary)
+                    case .downloading(let name, let received, let total):
+                        if let total, total > 0 {
+                            Text("\(name)  \(Int(min(1.0, Double(received) / Double(total)) * 100))%")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text(String(format: L("%@  已下载 %@"), "\(name)", "\(ByteFormat.human(received))"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(L("取消")) { store.cancelEngineInstall(runtimeFolder) }
+                        .controlSize(.small)
+                }
+                ProgressView().progressViewStyle(.linear)
+            }
+            .padding(12)
+            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8))
         } else if installed {
-            Label(L("引擎组件已准备好，可以直接保存"), systemImage: "checkmark.circle.fill")
+            Label(L("引擎组件已准备好，保存后即可直接启动"), systemImage: "checkmark.circle.fill")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            // 没装也要能继续（断网不能卡死用户），但要说清存进去还跑不起来。
-            VStack(alignment: .leading, spacing: 8) {
-                Label(L("这个引擎组件还没准备好"), systemImage: "exclamationmark.circle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                Text(L("可以先保存游戏，之后到「引擎管理」准备好组件再启动。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(L("这个引擎组件还没准备好"), systemImage: "exclamationmark.circle")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(L("可立刻在此安装，或先保存游戏之后再装。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(String(format: L("安装 %@"), EngineRegistry.find(folder: runtimeFolder)?.name ?? runtimeFolder)) {
+                    store.installEngine(runtimeFolder, force: false)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
+            .padding(12)
+            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
         }
     }
-
-    // MARK: 步骤 3：命名
-
-    private var nameStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("给这个游戏起个名字"))
-                .font(.headline)
-
-            TextField(L("游戏名"), text: $gameTitle)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 14))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("游戏目录"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(outcome?.resolvedFolder ?? "")
-                    .font(.system(size: 11, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-
-            HStack(spacing: 6) {
-                Text(L("引擎"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(EngineRegistry.find(folder: selectedEngine)?.name ?? selectedEngine)
-                    .font(.caption)
-            }
-        }
-    }
-
-    // MARK: - 底部按钮
 
     private var footer: some View {
         HStack {
@@ -259,27 +290,18 @@ struct AddGameWizard: View {
 
             Spacer()
 
-            switch step {
-            case .pickFile:
-                Button(L("下一步")) { moveToConfirm() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(pickedPath.isEmpty)
-
-            case .confirmEngine:
-                Button(L("上一步")) { step = .pickFile }
-                Button(L("下一步")) { moveToName() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selectedEngine.isEmpty)
-
-            case .nameAndSave:
-                Button(L("上一步")) { step = .confirmEngine }
-                Button(L("保存")) { save() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(gameTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button(L("保存并查找作品")) {
+                save(openLookup: true)
             }
+            .buttonStyle(.bordered)
+            .disabled(!canSave)
+
+            Button(L("保存")) {
+                save(openLookup: false)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSave)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -287,60 +309,76 @@ struct AddGameWizard: View {
 
     // MARK: - 动作
 
-    private func pickFile() {
+    private func pickFileOrFolder() {
         errorMessage = nil
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = L("选游戏目录里的任意一个文件（.app 包也行）")
+        panel.message = L("选择游戏文件夹，或目录里的任意一个文件（.app 包也行）")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        pickedPath = url.path
-        outcome = GameImport.inspect(selectedPath: pickedPath)
-        // 识别出来了就预填，但仍然让用户确认。
+        inspect(path: url.path)
+    }
+
+    private func inspect(path: String) {
+        errorMessage = nil
+        pickedPath = path
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue,
+           let detected = try? store.inspectGameFolder(path) {
+            outcome = ResolvedImport(
+                resolvedFolder: detected.folder,
+                engine: EngineRegistry.find(folder: detected.engine),
+                ascendLevel: 0
+            )
+        } else {
+            let found = GameImport.inspect(selectedPath: path)
+            outcome = ResolvedImport(
+                resolvedFolder: found.resolvedFolder,
+                engine: found.engine,
+                ascendLevel: found.ascendLevel
+            )
+        }
+
         selectedEngine = outcome?.engine?.folder ?? ""
-        if WineRuntime.isExecutable(pickedPath) { windowsEntry = pickedPath }
-        else if let folder = outcome?.resolvedFolder, WineRuntime.executables(in: folder).count == 1 {
+        if WineRuntime.isExecutable(path) {
+            windowsEntry = path
+        } else if let folder = outcome?.resolvedFolder, WineRuntime.executables(in: folder).count == 1 {
             windowsEntry = WineRuntime.executables(in: folder)[0]
-        } else { windowsEntry = "" }
-        // 用目录名预填游戏名（用户可以改）
-        gameTitle = (outcome?.resolvedFolder as NSString?)?.lastPathComponent ?? ""
+        } else {
+            windowsEntry = ""
+        }
+        gameTitle = Self.suggestedTitle(forFolder: outcome?.resolvedFolder ?? path)
     }
 
-    private func moveToConfirm() {
-        errorMessage = nil
-        guard outcome != nil else {
-            errorMessage = L("还没选文件")
-            return
+    /// 避免把 `GameData`、`www` 这类常见通用子目录名直接当成游戏名。
+    static func suggestedTitle(forFolder folder: String) -> String {
+        let generic: Set<String> = ["gamedata", "www", "data", "game", "bin", "release", "build"]
+        let url = URL(fileURLWithPath: folder)
+        let last = url.lastPathComponent
+        if generic.contains(last.lowercased()) {
+            let parent = url.deletingLastPathComponent().lastPathComponent
+            if !parent.isEmpty && parent != "/" { return parent }
         }
-        step = .confirmEngine
+        return last
     }
 
-    private func moveToName() {
-        errorMessage = nil
-        guard !selectedEngine.isEmpty else {
-            errorMessage = L("请选择一个引擎")
-            return
-        }
-        if selectedEngine == "wine" && windowsEntry.isEmpty {
-            errorMessage = L("请选择 Windows 启动文件")
-            return
-        }
-        step = .nameAndSave
-    }
-
-    private func save() {
+    private func save(openLookup: Bool) {
         errorMessage = nil
         guard let outcome else { return }
-
         let ok = store.addGame(
             title: gameTitle,
             folder: outcome.resolvedFolder,
-            engine: selectedEngine, entryPath: windowsEntry
+            engine: selectedEngine,
+            entryPath: windowsEntry
         )
         if ok {
+            let addedID = store.lastAddedGameID
             store.closeAddGame()
+            if openLookup, let addedID {
+                store.beginManualRJ(gameId: addedID)
+            }
         } else {
             errorMessage = store.lastAddGameError ?? L("保存失败")
         }

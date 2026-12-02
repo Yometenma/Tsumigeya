@@ -202,15 +202,22 @@ enum UISnapshot {
                     dir: directory, appearance: appearance)
             }
             failures += captureWindow(
-                RootView(selection: previewStore.games.first?.id, loadsOnAppear: false)
+                RootView(selection: nil, loadsOnAppear: false)
                     .environment(previewStore),
-                size: CGSize(width: 900, height: 600), name: "11-library-minimum",
+                size: CGSize(width: 900, height: 620), name: "11-library-minimum",
                 dir: directory, appearance: appearance)
             failures += captureWindow(
-                RootView(selection: previewStore.games.first?.id, loadsOnAppear: false)
+                RootView(selection: nil, loadsOnAppear: false)
                     .environment(previewStore),
-                size: CGSize(width: 1100, height: 760), name: "12-library-light",
+                size: CGSize(width: 1180, height: 780), name: "12-library-light",
                 dir: directory, appearance: NSAppearance(named: .aqua))
+            if let firstGame = previewStore.games.first {
+                failures += captureWindow(
+                    AssistToolWindow(target: AssistWindowTarget(gameID: firstGame.id, initialMode: .translation))
+                        .environment(previewStore),
+                    size: CGSize(width: 560, height: 740), name: "24-assist-window",
+                    dir: directory, appearance: appearance)
+            }
             let intakeCandidates = [
                 LibraryIntake.Candidate(folder: "/示例游戏/很长的目录名称与中文路径/魔女的故事 完整版", title: "魔女的故事 完整版", engine: "kirikiri"),
                 LibraryIntake.Candidate(folder: "/示例游戏/另一部游戏", title: "另一部游戏", engine: "wine", entryPath: "/示例游戏/另一部游戏/启动.exe")
