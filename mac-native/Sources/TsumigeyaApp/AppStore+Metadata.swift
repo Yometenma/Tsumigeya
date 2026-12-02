@@ -101,3 +101,24 @@ extension AppStore {
         isBatchMetaPresented = false
     }
 }
+
+// MARK: - 列表 / 卡片展示派生
+
+extension AppStore {
+    func displayTitle(for game: GameRecord) -> String { game.gameTitle }
+
+    /// 返回作品图片。列表和卡片使用主封面；详情 Hero 优先使用刮削到的首张展示图。
+    func artworkURL(for game: GameRecord, preferPreview: Bool = false) -> URL? {
+        let work = meta(for: game.id)?.work
+        let address: String?
+        if preferPreview {
+            address = work?.sampleImageURLs.first ?? work?.coverUrl
+        } else {
+            address = work?.coverUrl ?? work?.sampleImageURLs.first
+        }
+        // 作品没有真实图片时返回空值，由界面处理缺图状态。
+        guard let address else { return nil }
+        guard let normalized = work?.isExternal == true ? MetadataNetwork.publicURL(address)?.absoluteString : DLsiteParser.normalizeCoverUrl(address) else { return nil }
+        return URL(string: normalized)
+    }
+}

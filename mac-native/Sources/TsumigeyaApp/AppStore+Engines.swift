@@ -4,6 +4,76 @@ import TsumigeyaCore
 
 @MainActor
 extension AppStore {
+
+    // MARK: - 安装进度状态
+
+    /// 一次安装的进度状态。
+    ///
+    /// ⚠️ 与 core 的 `InstallProgress` 不是同一个类型：
+    ///    core 的是「事件流」（step / download 两种 case），
+    ///    这里的是「UI 要显示的当前状态」（已经归约成一句话 + 一个数值）。
+    ///    直接绑 core 的事件会让 View 里写一堆 switch。
+    enum EngineProgress: Sendable {
+        /// 某阶段进行中（无法预知时长）→ 不确定进度条
+        case step(label: String)
+        /// 下载中（**total 可能为 nil** —— 服务器不给 content-length）
+        case downloading(name: String, received: Int64, total: Int64?)
+    }
+
+    // MARK: - 运行时是否就绪
+
+    /// 引擎运行时是否已装。
+    ///
+    /// ⚠️ 判据是「**二进制能找到**」而不是「目录存在」——
+    ///    目录存在但二进制缺失（下载中断）的情况实际发生过。
+    func isEngineInstalled(_ folder: String) -> Bool {
+        installedEngines.contains(folder)
+    }
+
+    /// 重新扫描已装引擎（打开引擎页 / 添加向导时调）。
+    func refreshInstalledEngines() {
+        var set: Set<String> = []
+        for engine in EngineRegistry.launchable {
+            var version = ""
+            if engine.folder == "nwjs" {
+                version = NwjsVersion.resolve(dataDir: dataDir, current: nil) ?? ""
+            }
+            if BinaryPaths.binary(
+                for: engine.folder, dataDir: dataDir,
+                version: version, arch: Arch.current().rawValue) != nil {
+                set.insert(engine.folder)
+            }
+        }
+        installedEngines = set
+    }
+
+    // MARK: - 引擎参数 schema
+
+    /// 读某个引擎的 manifest（带缓存）。
+    ///
+    /// ⚠️ 缓存的意义：编辑页的参数表单**每次重绘都要 schema**，
+    ///    每次都读盘会让打字输入变卡（用户每按一个键都触发一次文件读取）。
+    func manifest(for engine: String) -> Manifest? {
+        if let cached = manifestCache[engine] { return cached }
+        guard let loaded = ManifestStore.load(dataDir: dataDir, engine: engine) else {
+            return nil
+        }
+        manifestCache[engine] = loaded
+        return loaded
+    }
+
+    /// `multi-version` 参数的可选值（从磁盘上真实存在的版本目录扫）。
+    ///
+    /// ⚠️ **只有 nwjs 的 `version` 是这种类型**（当前 9 个引擎里）。
+    ///    其它引擎没有多版本运行时，传空数组即可
+    ///    （`EngineArgs.control` 会回落成「不可选」并提示）。
+    func availableVersions(for def: GameArgDef, engine: String) -> [String] {
+        guard def.type == "multi-version", engine == "nwjs" else { return [] }
+        return NwjsVersion.availableVersions(dataDir: dataDir)
+    }
+
+    // MARK: - 引擎状态与安装
+
     /// 刷新引擎状态表。
     func refreshEngineEntries() {
         engineEntries = EngineStatus.scan(dataDir: dataDir)
@@ -210,5 +280,4 @@ extension AppStore {
         EngineInstaller.uninstall(root: root)
         refreshEngineEntries()
     }
-
 }
