@@ -1,25 +1,12 @@
 // 「选文件 → 反推游戏目录」的判据（纯函数，唯一来源）。
 //
-// 契约：M5.0 S3（U5）
+// 引擎识别看的是目录里有哪些文件，而用户只能选文件，所以要能反推。需要上退的情况有
+// 两种：选中的文件本身不是判据（`readme.txt`、`www/package.json`），以及 Ren'Py 的
+// 入口在子目录（`游戏名/game/script.rpy`，`renpy/` 在上一级）。
 //
-// ===== 为什么需要「反推」这一层 =====
-//
-// 去掉「选择文件夹」后，用户只能选**文件**。而引擎识别看的是「目录里有哪些文件」，
-// 所以选任何一个标志性文件都能反推目录 —— 但有两个例外：
-//
-//   ① **用户选错文件**（`readme.txt`、`www/package.json` 之类）
-//      文件本身认不出引擎，但它的**目录或上一层**就是游戏根。
-//   ② **Ren'Py 的入口常在子目录**（`游戏名/game/script.rpy`）
-//      直接取父目录得到 `游戏名/game`，而 `renpy/` 在 `游戏名/` 里 → 认不出来。
-//
-// 两例外都是同一个解法：**这一层认不出来就往上退一层再认**。
-//
-// ⚠️ **退几层必须有上限** —— 否则一路退到 `/Users` 甚至 `/`，
-//    可能撞上完全无关目录里的残骸文件，认出一个「看起来对」的引擎。
-//    上限 2 层的依据：
-//      · Ren'Py 的 `game/xx.rpy` 只差 1 层
-//      · mac 的 `Xxx.app/Contents/MacOS/xxx` 差 2 层
-//    再深就不是「游戏目录」而是别的目录结构了。
+// 退层必须有上限：一路退到 `/Users` 甚至 `/` 会撞上无关目录里的残骸文件，认出一个
+// 「看起来对」的引擎。上限 2 层 —— Ren'Py 的 `game/xx.rpy` 差 1 层，mac 的
+// `Xxx.app/Contents/MacOS/xxx` 差 2 层，再深就不是游戏目录结构了。
 import Foundation
 
 public enum ImportTarget {
@@ -42,7 +29,7 @@ public enum ImportTarget {
 
     /// 去掉尾部分隔符（`/x/y/` → `/x/y`）。
     ///
-    /// ⚠️ 根 `/` 这类保持原样 —— 全剥掉会变成空串，后续拼路径会出错。
+    /// 根 `/` 这类保持原样 —— 全剥掉会变成空串，后续拼路径会出错。
     public static func stripTrailingSep(_ input: String?) -> String {
         guard var result = input?.trimmingCharacters(in: .whitespacesAndNewlines),
               !result.isEmpty else { return "" }
@@ -59,7 +46,7 @@ public enum ImportTarget {
     ///   - selectedPath: 用户选的文件（或目录）的绝对路径
     ///   - maxAscend: 最多退几层（注入用，测试可以传 0 验「不退」）
     ///
-    /// - Returns: 尝试序列。**顺序有意义**：先试最具体的，再逐层上退。
+    /// - Returns: 尝试序列。顺序有意义：先试最具体的，再逐层上退。
     public static func attempts(
         selectedPath: String, maxAscend: Int = ImportTarget.maxAscend
     ) -> [Attempt] {
@@ -69,9 +56,9 @@ public enum ImportTarget {
         var out: [Attempt] = [Attempt(path: base, level: 0)]
         var current = base
 
-        // ⚠️ **`maxAscend <= 0` 必须直接返回**（不能写 `1...(max(maxAscend,0))`）：
-        //    Swift 的 `1...0` 会**运行时 crash**（`Range requires lowerBound <= upperBound`），
-        //    不是静默跳过。这个坑实测踩到过一次。
+        // `maxAscend <= 0` 必须直接返回，不能写 `1...(max(maxAscend, 0))`：
+        // Swift 的 `1...0` 会运行时崩溃（Range requires lowerBound <= upperBound），
+        // 不是静默跳过。
         guard maxAscend > 0 else { return out }
 
         for level in 1...maxAscend {
@@ -84,17 +71,15 @@ public enum ImportTarget {
         return out
     }
 
-    /// 从「尝试序列」里挑出**第一个识别成功**的结果。
+    /// 从「尝试序列」里挑出第一个识别成功的结果。
     ///
     /// - Parameter detect: 识别器。传进来是纯的，便于测试传假实现。
     ///
     /// - Returns: 成功的那次尝试；全失败返回 nil。
     ///
-    /// ⚠️ **必须按顺序取第一个成功的**，不能「全都试一遍然后挑某个」——
-    ///    越具体的路径越可能是用户真正的意图。比如用户选了
-    ///    `游戏名/www/package.json`：level 0 认不出（package.json 本身不是判据），
-    ///    level 1 是 `www/`（可能认不出），level 2 是 `游戏名/`（这里才对）。
-    ///    如果先从 level 2 试，用户选了个子目录深一点的路径就可能认错。
+    /// 必须按顺序取第一个成功的，不能全试一遍再挑某个 —— 越具体的路径越接近用户意图。
+    /// 例如选中 `游戏名/www/package.json`：level 0 `package.json` 认不出，level 1 是
+    /// `www/`，level 2 才是 `游戏名/`。
     public static func resolve<T>(
         selectedPath: String,
         maxAscend: Int = ImportTarget.maxAscend,

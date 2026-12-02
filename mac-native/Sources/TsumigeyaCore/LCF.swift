@@ -1,15 +1,14 @@
 // LCF：RPG Maker 2000／2003 的数据库（`.ldb`）、地图树（`.lmt`）与存档（`.lsd`）共用的容器格式。
 //
-// ===== 格式（照 liblcf 的 `Struct::ReadLcf` 实现） =====
+// 格式（照 liblcf 的 `Struct::ReadLcf` 实现）：
+// 文件   = 头部 + chunk 序列
+// 头部   = `BER 11` + "LcfDataBase"（存档是 "LcfSaveData"）
+// chunk  = `BER ID` + `BER 长度` + `长度` 字节数据
+// 数组   = `BER 元素数` + （`BER 元素ID` + 元素自身的 chunk 序列）*
 //
-//   文件   = 头部 + chunk 序列
-//   头部   = `BER 11` + "LcfDataBase"（存档是 "LcfSaveData"）
-//   chunk  = `BER ID` + `BER 长度` + `长度` 字节数据
-//   数组   = `BER 元素数` + （`BER 元素ID` + 元素自身的 chunk 序列）*
+// `BER` 是大端 7 位变长整数：`value = (value << 7) | (b & 0x7F)`，直到某字节高位为 0。
 //
-// `BER` 是**大端 7 位**变长整数：`value = (value << 7) | (b & 0x7F)`，直到某字节高位为 0。
-//
-// ⚠️ 只读。写回要重建整棵 chunk 树并逐层重算长度，没有真实存档可回归就做不了。
+// 只读。写回要重建整棵 chunk 树并逐层重算长度，没有真实存档可回归就做不了。
 import Foundation
 
 public struct LCFChunk: Sendable, Equatable {

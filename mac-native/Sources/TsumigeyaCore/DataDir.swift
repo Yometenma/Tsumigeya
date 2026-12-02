@@ -1,29 +1,18 @@
 // 数据目录解析。
 //
-// 契约：D4（环境变量优先）/ D58
-//
-// ===== 这里踩过的坑 =====
-//
-// ① **优先级顺序不能变**：环境变量 > mac 默认 > 回退
-//    环境变量优先是为了「开发隔离」：`TSUMIGEYA_DATA_DIR=... npm run dev`
-//
-// ② **mac 的默认路径是 `~/Library/Application Support/Tsumigeya`**（D58）
-//    ⚠️ 不迁移旧的 `Xenolauncher` 目录 —— 迁移要在代码里永久留下旧目录字符串，
-//    且只能搬索引、搬不动存档本体（D58 的完整理由）。
-//
-// ③ **不能靠 `APP_NAME` 自动推**：靠 `app.setName()` 之类的运行时名字推路径，
-//    改个 productName 数据目录就跟着漂。所以这里「显式决定」——
-//    路径不从 Bundle 名推。
-//
-// ④ **目录不可用时要有降级**：`~/Library/Application Support` 在某些沙箱/权限状态下会拒写。
-//    这里的策略：**先建再验**，建不出来就退到 `~/Library/Caches/Tsumigeya`，
-//    并把「降级了」这件事**告诉调用方**（不是静默改）。
+// 优先级顺序不能变：环境变量 > macOS 默认 > 回退（环境变量优先用于开发隔离）。
+// 默认路径是 `~/Library/Application Support/Tsumigeya`，不从 Bundle 名推导：
+// 改 productName 会让数据目录跟着漂，所以这里显式决定。
+// 不迁移旧的 `Xenolauncher` 目录：迁移要在代码里永久留下旧目录字符串，
+// 且只能搬索引、搬不动存档本体。
+// 目录不可用时降级到 `~/Library/Caches/Tsumigeya`：先建再验，
+// 并必须把「降级了」告知调用方，而不是静默改路径。
 import Foundation
 
 /// 数据目录解析结果。
 ///
-/// `warning` 非空 = 发生了降级，UI 应该告诉用户。
-/// **静默降级是错的**：用户会以为数据在 A，其实在 B，出问题时找不到。
+/// `warning` 非空表示发生了降级，UI 必须告诉用户：
+/// 静默降级会让人以为数据在 A、实际在 B，出问题时找不到。
 public struct DataDirResolution: Sendable {
     public let path: String
     public let source: Source
@@ -44,7 +33,7 @@ public struct DataDirResolution: Sendable {
 
 public enum DataDir {
 
-    /// 应用目录名。**显式常量**，不从 Bundle 名推（见文件头 ③）。
+    /// 应用目录名。显式常量，不从 Bundle 名推导。
     public static let appFolderName = "Tsumigeya"
 
     /// 解析数据目录，并按需创建。
@@ -84,9 +73,8 @@ public enum DataDir {
             return DataDirResolution(path: preferred.path, source: .userDefault, warning: nil)
         }
 
-        // ---- 3. 降级：~/Library/Caches/Tsumigeya ----
-        // ⚠️ 用 Caches 而不是临时目录：macOS 会清 Caches，但至少比 /tmp 慢、
-        //    且这个降级本身已经是异常路径，目标只是「别崩、别丢数据」。
+        // 降级到 `~/Library/Caches/Tsumigeya`。用 Caches 而不是临时目录：
+        // 它至少比 /tmp 存得久，且这条路径本身已是异常分支，目标只是别崩、别丢数据。
         let fallback = homeDirectory
             .appendingPathComponent("Library/Caches", isDirectory: true)
             .appendingPathComponent(appFolderName, isDirectory: true)

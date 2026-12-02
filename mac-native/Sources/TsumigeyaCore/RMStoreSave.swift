@@ -1,14 +1,10 @@
 // RPG Maker MZ 的存档：`save/file1.rmmzsave`。
 //
 // 格式链（与引擎 `StorageManager.objectToJson` 完全一致）：
+// LZString.compressToBase64( JsonEx.stringify(contents) )
 //
-//     LZString.compressToBase64( JsonEx.stringify(contents) )
-//
-// 而 `JsonEx.stringify` 的产物是 **8 位 hash 前缀 + JSON**（hash 由循环引用表算出，
-// 但引擎的 `parse` 只是跳过它、不校验），所以这里把前缀原样留着，只改 JSON 部分。
-//
-// ⚠️ hash 前缀原样留着：引擎自己的 `parse` 只是跳过它、不校验，
-//    但去掉它等于在做一个没人要求的格式变更。
+// `JsonEx.stringify` 的产物是 8 位 hash 前缀 + JSON，引擎自己的 `parse` 只是跳过它、不校验。
+// 所以前缀原样留着，只改 JSON 部分——去掉它等于做一个没人要求的格式变更。
 import Foundation
 
 public struct RMStoreDocument: Sendable {

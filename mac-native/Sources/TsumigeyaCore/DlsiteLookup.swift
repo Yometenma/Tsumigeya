@@ -1,28 +1,12 @@
-// 「怎样才能找到这个作品的 DLsite 元数据」—— 决策链。
+// 查找作品 DLsite 元数据的决策链。
 //
-// ===== ⚠️ 决策链 =====
+// ① 路径里能提取到 RJ → 直接用 RJ 抓详情（最可靠）
+// ② 提取不到 → 用游戏标题作关键词搜索
+// ③ 搜索返回候选列表 → 由用户点选，不自动取首条
+// ④ 都没有 → 提示手动输入 RJ
 //
-//   「自动识别如果有直接能找到rj号就用rj号，不能就按名字来」
-//
-//   ① 路径里能提取到 RJ      → **直接用 RJ 抓详情**（最可靠）
-//   ② 提取不到 → 用**游戏标题**作关键词搜索
-//   ③ 搜索返回候选列表 → **让用户点选**（绝不自动选，D24）
-//   ④ 都没有 → 提示手动输入 RJ
-//
-// ===== ⚠️ 为什么第 ②③ 步不能合并成「搜到了就用第一个」=====
-//
-// 实测（搜 `Karryn`）：返回 4 条 —— 正片 + 3 个 DLC。
-// 首条碰巧是正片，但**别的关键词经常不是**（同名续作 / DLC / 合集）。
-// 自动选第一条 = 拿错的封面 + 错的简介，而用户不会意识到。
-//
-// ===== ⚠️ 搜索关键词怎么选 =====
-//
-// 用**游戏标题**（`gameTitle`）而不是路径名：标题是用户能改的、
-// 也是他认知中的名字。路径名可能是 `Unholy_maiden_Ver.1.0.10` 这种带版本号的。
-//
-// ⚠️ 但标题里常有**版本后缀**（`Ver.1.0.10` / `【アップデート版】`），
-//    带着搜会搜不到。所以清洗：去掉版本号、括号副标题。
-//    清洗规则保守 —— **宁可搜到更多候选，也不要搜不到**。
+// 搜索用游戏标题而不是路径名：路径名常带版本号（如 `Unholy_maiden_Ver.1.0.10`）。
+// 标题里的版本后缀会让搜索落空，因此清洗；清洗保持保守，宁可多候选也不洗空。
 import Foundation
 
 public enum DlsiteLookup {
@@ -97,19 +81,13 @@ public enum DlsiteLookup {
         return .manual
     }
 
-    /// 把游戏标题洗成**适合搜索的关键词**。
+    /// 把游戏标题洗成适合搜索的关键词。
     ///
-    /// 清洗规则（每条都有理由）：
-    ///   · 去掉版本号后缀（`Ver.1.0.10` / `v1.2` / `Ver1.0`）
-    ///   · 去掉**末尾**的括号副标题（`【…】` / `（…）` / `[…]`）
-    ///     —— 但**只在副标题看起来像版本说明时**（`アップデート版` / `DL版` 之类）
-    ///   · 去掉多余空白
+    /// 去掉版本号后缀（`Ver.1.0.10` / `v1.2` / `Ver1.0`）；
+    /// 只删末尾且内部含版本标记的括号副标题（`【…】` / `（…）` / `[…]`）；
+    /// 压缩多余空白。主标题内部的括号属于标题本身，保留。
     ///
-    /// ⚠️ **保守原则**：宁可搜到更多候选（用户在候选里挑），
-    ///    也不要洗过头导致**一条都搜不到**。
-    ///
-    ///    所以：**不删主标题里的括号**（`□■魔法少女□■` 这种是标题的一部分），
-    ///    只删「末尾且像版本标注」的那一个。
+    /// 保守原则：宁可搜到更多候选，也不要洗过头导致一条都搜不到。
     public static func searchKeyword(from title: String) -> String {
         var value = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return "" }
@@ -140,7 +118,7 @@ public enum DlsiteLookup {
             // 找配对的 open（从末尾往前）
             guard let range = value.range(of: open, options: .backwards) else { continue }
             let inner = String(value[range.upperBound..<value.index(before: value.endIndex)])
-            // ⚠️ **只在内部含版本标记时才删**（否则它是标题的一部分）
+            // 只在内部含版本标记时才删（否则它是标题的一部分）
             if versionMarkers.contains(where: { inner.contains($0) }) {
                 value = String(value[..<range.lowerBound])
                     .trimmingCharacters(in: .whitespaces)
@@ -160,8 +138,7 @@ public enum DlsiteLookup {
 
     /// 从路径推断一个「可能是游戏名」的目录名（标题为空时的兜底）。
     ///
-    /// ⚠️ 只在 `gameTitle` 为空时用。它比标题脏（带版本号 / 下划线），
-    ///    但**总比搜不到好**。
+    /// 只在 `gameTitle` 为空时使用。名称比标题脏（带版本号 / 下划线），但总比搜不到好。
     public static func fallbackKeyword(fromPath gamePath: String) -> String {
         var isDirectory: ObjCBool = false
         let exists = FileManager.default.fileExists(atPath: gamePath, isDirectory: &isDirectory)

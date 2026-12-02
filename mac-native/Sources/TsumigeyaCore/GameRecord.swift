@@ -1,21 +1,15 @@
 // 游戏记录模型。
 //
-// 契约：D10（**与上游 games.json schema 兼容**，未知字段保留）
+// `games.json` 的磁盘形态是 `{ "<id>": { gameTitle, gamePath, gameEngine, ... } }`，
+// id 是 map 的键，不在记录内部。这个形状必须原样保留，否则读不出用户的旧数据。
 //
-// ===== 关键约束：schema 必须与上游一致（D10）=====
-//
-// `games.json` 的磁盘形态是 `{ "<id>": { gameTitle, gamePath, gameEngine, ... } }`
-// —— **id 是 map 的键，不在记录内部**。这个形状必须原样保留，因为：
-//   · 用户的旧数据就是长这样，改了就读不出来
-//
-// ⚠️ **未知字段必须保留**：老数据里有本版本不认识的键（旧版本写下的），
-//    Swift 的 decoder 默认忽略未知字段 = **会丢数据**。
-//    所以这里用手写的 `decode` 把原始字典也存下来，写回时合并回去。
+// 未知字段必须保留：Swift 的 decoder 默认忽略不认识的键等于丢数据，所以这里手写
+// `decode` 把原始字典也存下来，写回时合并回去。
 import Foundation
 
 /// 一条游戏记录。
 ///
-/// ⚠️ 故意**不用 Codable 自动合成**：要保留未知字段（见文件头）。
+/// 不用 Codable 自动合成：要保留未知字段（见文件头）。
 public struct GameRecord: Sendable, Equatable {
     public var id: String
     public var gameTitle: String
@@ -33,11 +27,10 @@ public struct GameRecord: Sendable, Equatable {
     }
     public var iconPath: String?
     public var tags: [String]?
-    /// 引擎参数。用 `JSONValue` 因为它的形状由各引擎的 manifest 决定，
-    /// 不是固定结构（D61 精简后仍有 bool / string / number / 多版本选择）。
+    /// 引擎参数。用 `JSONValue` 因为它的形状由各引擎的 manifest 决定，不是固定结构。
     public var gameArgs: [String: JSONValue]?
 
-    /// 磁盘上出现过、但本版本不认识的字段。**写回时必须带回去。**
+    /// 磁盘上出现过、但本版本不认识的字段。写回时必须带回去。
     public var unknownFields: [String: JSONValue]
 
     public init(
@@ -65,7 +58,7 @@ public struct GameRecord: Sendable, Equatable {
     }
 }
 
-/// `games.json` 的磁盘形态：键是 id，值是不含 id 的记录（D10）。
+/// `games.json` 的磁盘形态：键是 id，值是不含 id 的记录。
 public struct GameMap: Sendable, Equatable {
     public var games: [String: GameRecord]
 
@@ -75,8 +68,8 @@ public struct GameMap: Sendable, Equatable {
 
     /// 按 id 数值排序后的列表（库页显示顺序）。
     ///
-    /// ⚠️ 按**数值**排序而不是字符串：id 是 `"1"` `"2"` `"10"` 这种，
-    /// 字符串排序会把 10 排在 2 前面 —— id 是数字递增的，这里必须一致。
+    /// id 形如 `"1"` `"2"` `"10"`，按字符串排序会把 10 排在 2 前面；id 是数字递增的，
+    /// 这里必须按数值比较。
     public var ordered: [GameRecord] {
         games.values.sorted { a, b in
             let na = Int(a.id) ?? Int.max
@@ -163,7 +156,7 @@ extension GameMap: Codable {
         var games: [String: GameRecord] = [:]
         for key in container.allKeys {
             var record = try container.decode(GameRecord.self, forKey: key)
-            record.id = key.stringValue    // id 来自 map 的键（D10）
+            record.id = key.stringValue    // id 来自 map 的键
             games[key.stringValue] = record
         }
         self.games = games

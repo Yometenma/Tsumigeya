@@ -1,51 +1,27 @@
-// 引擎自动识别。
-//
-// 契约：D57 / D88
-//
-// ===== 这个算法必须逐条照搬，不要"简化" =====
-//
-// 打分语义来自上游 `module.js`（分发仓库里两处完全相同的代码，这里合成了一份）。
-// 它是「引擎识别对不对」的全部依据。四条规则：
-//
-//   ① `all_required: true` —— **硬门槛**
-//      有扩展名规则就必须命中，有文件规则就必须**全部**在场。
-//      通过的进强命中集合，**不参与分数竞争**。
-//
-//   ② `all_required: false` —— **打分**
-//      `score = (扩展名命中 ? 1 : 0) + 命中文件数 / 文件总数`
-//
-//   ③ 多个强命中时：文件命中数多的优先 → 扩展名命中的优先 → 先出现的（注册顺序）
-//
-//   ④ **强命中永远压过打分命中**
-//      这就是「easyrpg 的 RPG_RT.ini 只命中 1/3，但 mkxpz 的四个文件全在场」时
-//      必须选 mkxpz 的原因。
-//
-// ⚠️ 打分段的 `bestStart.fileMatches` 初值是 **-1**（不是 0）：
-//    这样「第一个 score > 0 的规则」一定被选上，不会因为同分且 fileMatches 都是 0
-//    而永远返回 nil。**上游就是这个初值，别改。**
-//
-// ===== ⚠️ R1：`.app` 包与「文件在子目录里」（三处细节，每处都有测试钉着）=====
-//
-//   ① **`.app` 是目录，探测点就是它本身，不是它的父目录**
-//      `/x/Game.app` → 探测点 `/x/Game.app`
-//      `/x/Game.exe` → 探测点 `/x`
-//      漏掉的话：mac 的 Ren'Py / NW.js 包内文件探测会全落在父目录 → 一个都探不到。
-//
-//   ② **路径可能以斜杠结尾**：`/x/Game.app/` 也是 .app
-//      取扩展名之前**必须先剥尾分隔符**，否则 `path.extname('/x/Game.app/')` = ""。
-//      mac 上从 Finder 拖进来的路径**经常带尾斜杠**。
-//
-//   ③ 剥尾斜杠要正反斜杠都剥（Windows 上粘贴的路径可能是反斜杠）。
+// 引擎自动识别。打分语义来自上游 `module.js`（分发仓库里两处完全相同的代码，这里合成了一份），
+// 是「引擎识别对不对」的全部依据，需要逐条照搬：
+// ① `all_required: true` 是硬门槛——有扩展名规则必须命中，有文件规则必须全部在场；
+//   通过的进强命中集合，不参与分数竞争。
+// ② `all_required: false` 打分：`score = (扩展名命中 ? 1 : 0) + 命中文件数 / 文件总数`。
+// ③ 多个强命中时，文件命中数多的优先 → 扩展名命中的优先 → 先出现的（注册顺序）。
+// ④ 强命中永远压过打分命中：
+//   这就是 easyrpg 只命中 `RPG_RT.ini` 1/3、而 mkxpz 四个文件全在场时必须选 mkxpz 的原因。
+// 打分段的 `bestStart.fileMatches` 初值是 -1 而不是 0，这样第一个 `score > 0` 的规则一定被选上，
+// 不会因同分且 fileMatches 都是 0 而永远返回 nil；上游就是这个初值。
+// `.app` 包的处理有三处细节：
+// - `/x/Game.app` 的探测点是它自己而不是 `/x`，
+//   漏掉的话 mac 上 Ren'Py / NW.js 的包内文件探测会全落在父目录，一个都探不到。
+// - `/x/Game.app/` 也是 .app，取扩展名前必须先剥尾分隔符，Finder 拖进来的路径经常带尾斜杠。
+// - 剥尾斜杠要正反斜杠都剥。
 import Foundation
 
 // MARK: - 路径工具
 
 public enum DetectPath {
 
-    /// 归一化扩展名：**不带点、小写**。
-    ///
-    /// 剥**任意多个**前导点：`.py` / `py` / `..py` 都是 `py`。
-    /// **不剥中间的点**：`tar.gz` 保持 `gz`（取最后一段）。
+    /// 归一化扩展名：不带点、小写。
+    /// 剥任意多个前导点（`.py` / `py` / `..py` 都是 `py`），
+    /// 但不剥中间的点（`tar.gz` 取最后一段，仍是 `gz`）。
     public static func normalizeExt(_ ext: String?) -> String {
         guard let ext, !ext.isEmpty else { return "" }
         var result = ext
@@ -55,7 +31,7 @@ public enum DetectPath {
         return result.lowercased()
     }
 
-    /// 取路径扩展名（不带点、小写），**先剥尾分隔符**（R1 第 ② 条）。
+    /// 取路径扩展名（不带点、小写），先剥尾分隔符，见文件头说明。
     public static func pathExtLower(_ input: String?) -> String {
         guard let input else { return "" }
         var trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -67,19 +43,15 @@ public enum DetectPath {
         return String(trimmed[trimmed.index(after: dotIndex)...]).lowercased()
     }
 
-    /// 是不是 macOS 的 `.app` 包（**只看扩展名，不碰文件系统**）。
-    ///
-    /// 「不碰 fs」是有意的（上游注释就是 "by extension only"）：
-    /// 好处是单测不依赖真实目录；坏处是 `MyFiles.app` 这种普通目录也会被判成 .app
-    /// —— 那种名字在游戏库里不会出现，可接受。
+    /// 是不是 macOS 的 `.app` 包，只看扩展名、不碰文件系统。
+    /// 不碰 fs 是有意的（上游注释即 "by extension only"）：单测不依赖真实目录；
+    /// 代价是 `MyFiles.app` 这类普通目录也会被判成 .app，那种名字在游戏库里不会出现。
     public static func isAppBundle(_ input: String?) -> Bool {
         normalizeExt(pathExtLower(input)) == "app"
     }
 
-    /// 「探测 autodetect 的 files 时该看哪个目录」（R1 第 ① 条）。
-    ///
-    /// · `.app` 包 → **它自己**（包里才该有 `renpy/` / `package.json`）
-    /// · 普通可执行文件 → 它的**父目录**
+    /// 探测 autodetect 的 files 时该看哪个目录。
+    /// `.app` 包看它自己（包里才该有 `renpy/` / `package.json`），普通可执行文件看它的父目录。
     public static func gameDirForFiles(_ exe: String) -> String {
         if isAppBundle(exe) {
             var trimmed = exe.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -99,7 +71,7 @@ public struct DetectRule: Sendable, Equatable {
     public var extensions: [String]?
     /// 上游也支持单数 `extension`，两种都要认。
     public var extension_: String?
-    /// **相对游戏目录**的路径列表。
+    /// 相对游戏目录的路径列表。
     public var files: [String]?
     public var allRequired: Bool?
 
@@ -137,7 +109,7 @@ public enum EngineDetector {
     ///
     /// - Parameters:
     ///   - exe: 可执行文件路径
-    ///   - rules: 有序的 (key, rule) 列表。**顺序有意义**（同分时保持注册顺序）
+    ///   - rules: 有序的 (key, rule) 列表，顺序有意义（同分时保持注册顺序）
     ///   - fileExists: 注入用（单测传假实现，生产传 FileManager）
     public static func pickBestRule(
         exe: String,
@@ -159,7 +131,7 @@ public enum EngineDetector {
             let hasExtRule = !extList.isEmpty
             let extMatch = hasExtRule ? extList.contains(extOnPath) : false
 
-            // 文件探测：files 是**相对游戏目录**的路径
+            // 文件探测：files 是相对游戏目录的路径
             let files = rule.files ?? []
             var fileMatches = 0
             for rel in files where !rel.isEmpty {
@@ -169,7 +141,7 @@ public enum EngineDetector {
             let fileTotal = files.count
 
             if rule.allRequired == true {
-                // ① 硬门槛。空规则（既无扩展名也无文件）**通过** —— 上游两个 need 都是 true。
+                // ① 硬门槛：空规则（既无扩展名也无文件）通过——上游两个 need 都是 true。
                 let needExt = hasExtRule ? extMatch : true
                 let needFiles = fileTotal > 0 ? (fileMatches == fileTotal) : true
                 if needExt && needFiles {
@@ -193,7 +165,7 @@ public enum EngineDetector {
 
         // ③ 有强命中就只在强命中里挑（强命中永远压过打分命中）
         if !strongMatches.isEmpty {
-            // 排序必须**稳定**：同分同扩展名时保持注册顺序（引擎页顺序）。
+            // 排序必须稳定：同分同扩展名时保持注册顺序（引擎页顺序）。
             // Swift 的 sort 不稳定，所以显式带原始 index。
             var indexed = strongMatches.enumerated().map { ($0.offset, $0.element) }
             indexed.sort { a, b in

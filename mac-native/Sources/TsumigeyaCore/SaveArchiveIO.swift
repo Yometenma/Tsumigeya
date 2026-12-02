@@ -1,26 +1,11 @@
-// 存档的导出与导入（**两条路径的判据都在这里**）。
+// 存档的导出与导入。
 //
-// 契约：M4 S3/S4，D81 / D82 / D86
+// 导入顺序铁律：先校验 sha256 → 再备份 → 才写。写与备份的交界处出事（磁盘满、断电、
+// 进程被杀）时，先备份的最坏结果只是「没导进来」，先写则会留下半新半旧的存档 ——
+// 既不能玩，也无法回退。存档是不可再生的用户数据，本模块没有解析或修复它的能力。
 //
-// ===== ⚠️⚠️ 导入的顺序铁律（这条是本案最重要的东西）=====
-//
-// **先校验 sha256 → 再备份 → 才写**
-//
-// 为什么顺序不能变：
-//   写与备份的交界处出事（磁盘满 / 断电 / 用户强杀）：
-//     · **先备份**的最坏结果：只是「没导进来」—— 原来的存档完好
-//     • **先写**的最坏结果：**半新半旧，既不能玩也不能回退**
-//
-//   而存档是**不可再生的用户数据**（游戏里几十小时的进度），
-//   我们没有解析它的能力，也就没有修复它的能力。
-//
-// ===== 备份幂等 =====
-//
-// 已有 `.tsumigeya-bak` **不覆盖**。
-//
-// ⚠️ 为什么：第二次导入时，如果覆盖备份，那个"备份"里的内容就变成了
-//    **「导入后的版本」**，而不是用户原本的存档 —— 备份失去回退意义，
-//    而用户会以为「我有备份啊」。
+// 备份幂等：已有 `.tsumigeya-bak` 不覆盖，否则第二次导入会把备份本身覆盖成导入后的
+// 内容，备份失去回退意义。
 import Foundation
 
 public enum SaveArchiveError: Error, Sendable, Equatable {
@@ -69,7 +54,7 @@ public enum SaveArchiveIO {
     ///   - engine: 引擎 folder
     ///   - gameTitle: 游戏标题（写进 manifest，也是文件名的一部分）
     ///   - outputDir: 输出目录
-    ///   - isRunning: 游戏是否在运行（**运行中禁止导出**，D82）
+    ///   - isRunning: 游戏是否在运行；运行中禁止导出
     ///   - fileManager: 注入用
     ///
     /// - Returns: 成功返回结果；失败返回错误
@@ -85,7 +70,7 @@ public enum SaveArchiveIO {
             gamePath: gamePath, engine: engine,
             overrideDirectory: overrideDirectory, fileManager: fileManager)
 
-        // ② 判阻断（**顺序很重要**：先判运行再判位置，见 `SaveExportPolicy`）
+        // ② 判阻断（先判运行再判位置，见 `SaveExportPolicy`）
         if let block = SaveExportPolicy.blocked(
             running: isRunning,
             hasLocation: listing.dir != nil,
@@ -98,8 +83,8 @@ public enum SaveArchiveIO {
 
         // ③ 收集要打包的文件
         //
-        // ⚠️ **打整个目录**（D81），不是只打槽 —— 插件写的
-        //    `lastsave.autobak` / `sync_data.rpgsave` 也是存档数据。
+        // 打整个目录而不是只打槽：插件写下的 `lastsave.autobak` / `sync_data.rpgsave`
+        // 同样是存档数据。
         let entries: [String]
         do {
             entries = try fileManager.contentsOfDirectory(atPath: saveDir)
@@ -186,7 +171,7 @@ public enum SaveArchiveIO {
 
     /// 从 zip 导入存档。
     ///
-    /// ⚠️ **顺序铁律：先校验 → 再备份 → 才写**（见文件头）。
+    /// 顺序：先校验 sha256 → 再备份 → 才写（见文件头）。
     ///
     /// - Parameters:
     ///   - archivePath: 存档包路径
@@ -198,7 +183,7 @@ public enum SaveArchiveIO {
         overrideDirectory: String? = nil, fileManager: FileManager = .default
     ) -> Result<ImportResult, SaveArchiveError> {
 
-        // ① 解到临时目录（**先不动用户的存档**）
+        // ① 解到临时目录（先不动用户的存档）
         let temp = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("tsmg-import-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(atPath: temp) }
@@ -215,6 +200,7 @@ public enum SaveArchiveIO {
             return .failure(.notOurArchive)
         }
 
+        // ③ 逐个校验 sha256（与清单不符就中止，此时用户的存档还没被碰过）
         guard !manifest.files.isEmpty else { return .failure(.nothingToImport) }
 
         var verified: [(name: String, data: [UInt8])] = []
@@ -245,7 +231,7 @@ public enum SaveArchiveIO {
             return .failure(.writeFailed(error.localizedDescription))
         }
 
-        // ⑤ **备份现有文件**（幂等：已有备份不覆盖）
+        // ⑤ 备份现有文件（幂等：已有备份不覆盖）
         var backups: [String] = []
         for entry in verified {
             let target = (saveDir as NSString).appendingPathComponent(entry.name)
@@ -275,7 +261,7 @@ public enum SaveArchiveIO {
             }
         }
 
-        // ⑥ **才写**
+        // ⑥ 才写
         var written: [String] = []
         for entry in verified {
             let target = (saveDir as NSString).appendingPathComponent(entry.name)
@@ -304,8 +290,8 @@ public enum SaveArchiveIO {
 
     /// 布局名（写进 manifest，导入端据此判断是否同一个布局）。
     ///
-    /// ⚠️ **不解析存档内容**，只看目录路径的形态：
-    ///    `…/www/save` → `nwjs-mv`；`…/save` → `nwjs-mz`；`…/Data` → `rgss-data`
+    /// 不解析存档内容，只看目录路径的形态：
+    /// `…/www/save` → `nwjs-mv`；`…/save` → `nwjs-mz`；`…/Data` → `rgss-data`
     static func layoutName(saveDir: String, engine: String) -> String {
         let lower = saveDir.lowercased()
         switch engine {

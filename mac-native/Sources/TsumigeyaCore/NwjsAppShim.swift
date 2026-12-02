@@ -1,39 +1,22 @@
-// NW.js 应用目录的 package.json 兼容层。
-//
-// 对应契约：D53（不碰游戏文件）
-//
-// ===== 这是运行时差异，不是游戏文件损坏 =====
-//
-// 同一个游戏在 Windows 上正常，因为它自带的是 **NW.js 0.72.0**
-// （`nw.dll` 里能看到 `0.72.0` 与 `nw72_win32` 的构建路径），老运行时容忍 `name` 为空。
-// macOS 这边启动器用的是 **v0.106.1**（Chromium 143），它按 Chrome 扩展的语义校验
-// app 清单，`name` 必须是非空字符串 —— 同一份 `package.json` 就被拒了。
-//
-// 实测：v0.106.1 直接传游戏目录会弹
-//   “无法加载以下来源的扩展程序：… Required value 'name' is missing or invalid.”
-// 之后进程**还活着**（它在等用户点确定），所以启动器看起来「启动成功」，实际上
-// 游戏窗口从来没出现。这类失败只能由启动器兜住：兼容是我们的职责，不是让用户去改游戏。
-//
-// 同一台机器上另外四个 nwjs 游戏（`karrynsprison50` / `rmmz-game` / `celesphonia_mv`）
-// 的 `name` 都正常，说明这不是「nwjs 支持不了」，而是**清单字段的校验差异**。
-//
-// ===== 怎么做（不改游戏文件）=====
-//
-// 在数据目录里生成一个「兼容 app 目录」，只在需要时生成：
-//
-//   <dataDir>/nwjs-apps/<sha1(游戏目录) 前 12>/
-//       package.json        ← 只把 name 补成 <slug>-<hash8>，其余字段原样保留
-//       www/   → 游戏目录/www      （绝对符号链接）
-//       data/  → 游戏目录/data     （其余顶层条目逐个链接）
-//
-// 传给 nw.js 的是兼容目录；游戏的真实文件经符号链接读取。
-// **存档位置不变**：MV 的 `StorageManager.localFileDirectoryPath()` 取
-// `path.dirname(process.mainModule.filename) + 'save/'`，那条路径经 `www` 链接
-// 仍然落在游戏真实的 `www/save/` 下（本游戏就是文件式存档）。
-//
-// ⚠️ name 同时决定 nw.js 的 profile 目录（localStorage 等）。这里用
-//    `<目录名 slug>-<路径哈希前8>`：不同游戏不会共用 profile（避免 localStorage 串档），
-//    同一游戏在同一路径下每次都得到同一个 name（稳定）。
+// NW.js 应用目录的 package.json 兼容层。不碰游戏文件。
+// 同一个游戏在 Windows 上正常，是运行时差异而非文件损坏：游戏自带 NW.js 0.72.0，
+// 老运行时容忍 `name` 为空；启动器用的是 v0.106.1（Chromium 143），
+// 它按 Chrome 扩展的语义校验 app 清单，`name` 必须是非空字符串，同一份 `package.json` 就被拒。
+// 被拒时 v0.106.1 会弹「无法加载以下来源的扩展程序：… Required value 'name'
+// is missing or invalid.」，之后进程还活着（在等用户点确定），
+// 所以启动器看起来启动成功、实际游戏窗口从未出现；这类失败只能由启动器兜住。
+// 同一台机器上其它 nwjs 游戏的 `name` 都正常，说明是清单字段的校验差异，不是 nwjs 支持不了。
+// 做法是在数据目录里按需生成一个兼容 app 目录：`<dataDir>/nwjs-apps/<sha1(游戏目录) 前 12>/`，
+// 其中 `package.json` 只把 name 补成 `<slug>-<hash8>`、其余字段原样保留，
+// 游戏目录的顶层条目逐个建绝对符号链接（`www/`、`data/` 等）。传给 nw.js 的是兼容目录，
+// 真实文件经符号链接读取。
+// 存档位置不变：
+// MV 的 `StorageManager.localFileDirectoryPath()` 取
+// `path.dirname(process.mainModule.filename) + 'save/'`，
+// 那条路径经 `www` 链接仍落在游戏真实的 `www/save/` 下。
+// `name` 同时决定 nw.js 的 profile 目录（localStorage 等），
+// 这里用 `<目录名 slug>-<路径哈希前8>`：不同游戏不会共用 profile，
+// 同一游戏在同一路径下每次得到同一个 name。
 import Foundation
 
 public enum NwjsAppShim {
@@ -54,19 +37,15 @@ public enum NwjsAppShim {
         (folder as NSString).appendingPathComponent("package.json")
     }
 
-    /// 一份 `package.json` 在「能不能被 nw.js 当 app 清单加载」这个维度上的状态。
-    ///
-    /// 这几类的处置不同，不能混成一个布尔：
-    ///   · `missing`     —— 没有清单，不是标准 nw.js app（或清单在子目录里）；不介入
-    ///   · `unreadable`  —— 有清单但连解析都做不到（截断、编码损坏、根本不是 JSON）；
-    ///                      **修不了，只能解释**
-    ///   · `nameInvalid` —— 清单能解析但 `name` 不合格；用兼容目录补上
-    ///   · `loose`       —— 能解析、`name` 也合格，但**原文不是严格 JSON**
-    ///                      （尾逗号之类）；nw.js 会拒收，所以也要重写成标准 JSON
-    ///
-    /// ⚠️ 判据是 Foundation 的 JSON 解析，比 Chromium 的 `JSON.parse` 宽容
-    ///    （实测容忍尾逗号）。所以「能解析」不代表 nw.js 一定吃得下 ——
-    ///    `loose` 这一档就是用来补这个差集的（见 `StrictJSON`）。
+    /// 一份 `package.json` 在「能不能被 nw.js 当 app 清单加载」这个维度上的状态。几类处置不同，
+    /// 不能混成一个布尔：
+    /// `missing` 是没有清单，不是标准 nw.js app（或清单在子目录里），不介入；
+    /// `unreadable` 是有清单但解析不了（截断、编码损坏、根本不是 JSON），修不了，只能解释；
+    /// `nameInvalid` 是能解析但 `name` 不合格，用兼容目录补上；`loose` 是能解析、`name` 也合格，
+    /// 但原文不是严格 JSON（尾逗号之类），nw.js 会拒收，同样重写成标准 JSON。
+    /// 判据是 Foundation 的 JSON 解析，比 Chromium 的 `JSON.parse` 宽容（容忍尾逗号），
+    /// 所以「能解析」不代表 nw.js 一定吃得下，
+    /// `loose` 这一档就是用来补这个差集的（见 `StrictJSON`）。
     public enum ManifestStatus: Sendable, Equatable {
         case missing
         case unreadable
@@ -200,13 +179,10 @@ public enum NwjsAppShim {
         return shim
     }
 
-    /// 删除游戏时清掉它的兼容目录。
-    ///
-    /// 兼容目录是可再生的派生产物（只有补过 name 的清单和符号链接），不含用户数据；
-    /// 留着会在 `nwjs-apps/` 里堆成垃圾，所以跟着游戏记录一起清。
-    ///
-    /// ⚠️ 只在「目录里全是链接 + package.json」时才删：万一用户在数据目录里
-    /// 手放了真实文件，不动它（宁可留一个目录，也不误删用户的东西）。
+    /// 删除游戏时清掉它的兼容目录。兼容目录是可再生的派生产物（只有补过 name 的清单和符号链接），
+    /// 不含用户数据，留着会在 `nwjs-apps/` 里堆成垃圾。
+    /// 只在「目录里全是链接 + package.json」时才删：万一用户在数据目录里手放了真实文件，
+    /// 宁可留一个目录也不误删。
     public static func removeCache(
         dataDir: String, folder: String, fileManager: FileManager = .default
     ) {

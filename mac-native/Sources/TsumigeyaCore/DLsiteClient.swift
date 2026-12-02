@@ -1,27 +1,11 @@
 // DLsite 抓取层（网络 + 缓存 + 限速）。
 //
-// 契约：D9（走系统代理）/ D20（只在主进程抓）/ D21（绕队列）
+// 三条约束：
+// ① 限速：两次请求至少间隔 800ms，避免连续刷新变成密集请求。
+// ② 缓存：`<dataDir>/dlsite/<RJ>.json`，TTL 内直接命中，超时才重抓。
+// ③ 错误返回结构化结果而非抛异常，调用方据此区分断网 / 状态码 / 解析失败。
 //
-// ===== 三条必须守的判据 =====
-//
-// ① **限速：两次请求至少间隔 800ms**
-//    这是**对 DLsite 的基本礼貌**，也是防止被封的最直接手段。
-//    用户可能连续点「刷新元数据」十几次 —— 没有限速就是十几次密集请求。
-//
-// ② **缓存：`<dataDir>/dlsite/<RJ>.json`**
-//    元数据**不会天天变**。缓存能让「打开详情页」变成零请求。
-//    ⚠️ 但要尊重 TTL（TTL 内直接用缓存，超时才重抓）。
-//
-// ③ **错误必须是结构化结果，不是抛异常**
-//    网络失败的原因很多（断网 / 代理没开 / DLsite 改版 / RJ 不存在），
-//    而**用户需要知道是哪一种** —— 抛一个 Error 他只会看到「操作失败」。
-//
-// ===== ⚠️ 这一层与解析层分开 =====
-//
-// `DLsiteParser` 是纯字符串操作（可以 100% 单测）；
-// 本文件依赖网络（只能端到端验 + 注入假实现）。
-// 分开的好处：解析器的每一条判据都能用真数据钉住，
-// 而网络层只需验「限速/缓存/错误分类」这三件结构性的事。
+// 本层依赖真实网络，与纯字符串解析器分开，便于注入假实现验证。
 import Foundation
 
 // MARK: - 传输抽象
@@ -30,8 +14,8 @@ import Foundation
 public protocol DLsiteTransport: Sendable {
     /// 请求一个 URL，返回 (状态码, 响应体)。
     ///
-    /// ⚠️ **不做 redirect 处理**：DLsite 的「作品下架」会 302 到首页，
-    ///    而我们靠 `parseWork` 的 RJ 校验来发现它 —— 那比解析 redirect 链更可靠。
+    /// 不做 redirect 处理：作品下架会 302 到首页，由 `parseWork` 的 RJ 校验发现，
+    /// 比解析 redirect 链更可靠。
     func fetch(url: String, timeout: TimeInterval) async throws -> (status: Int, body: String)
 }
 
@@ -47,15 +31,11 @@ public struct DLsiteURLTransport: DLsiteTransport {
         }
         var request = URLRequest(url: parsed)
         request.timeoutInterval = timeout
-        // ⚠️ **不吃系统 `URLCache`**：本层已经有自己的缓存
-        //    （`<dataDir>/dlsite/<RJ>.json` + TTL + `refresh` 开关），
-        //    两套缓存叠在一起时，「强制刷新」这条用户指令会被 `URLSession.shared`
-        //    的默认 `.useProtocolCachePolicy` 吃掉 —— 磁盘缓存里那份旧 HTML
-        //    原样返回，页面看着「刷新了但内容没变」。
+        // 不使用系统 `URLCache`：本层已有 `<dataDir>/dlsite/<RJ>.json` + TTL + `refresh` 开关。
+        // 两套缓存叠加时，`URLSession.shared` 的 `.useProtocolCachePolicy` 会让强制刷新
+        // 命中磁盘缓存里的旧 HTML，页面看着刷新了但内容没变。
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        // ⚠️ 伪装成浏览器：DLsite 会对无 UA 的请求返回 403。
-        //    这不是「绕过反爬」，而是**最基本的 HTTP 规范遵循**
-        //    （默认的 URLSession UA 会被当作脚本）。
+        // 伪装成浏览器 UA：DLsite 对无 UA 的请求返回 403，默认的 URLSession UA 会被当作脚本。
         request.setValue(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
@@ -94,11 +74,8 @@ public enum DLsiteError: Error, Sendable, Equatable {
 
     /// 给用户看的说明。
     ///
-    /// ⚠️ **每种错误说不同的话** —— 用户要做的动作完全不同：
-    ///    · network    → 「检查网络/代理」
-    ///    · httpStatus → 「DLsite 可能出问题了，稍后再试」
-    ///    · parseFailed→ 「这个 RJ 可能不存在」（要去核对）
-    ///    · rjMismatch → 「作品可能下架或改名了」
+    /// 每种错误对应不同处置：network 查网络/代理，httpStatus 稍后重试，
+    /// parseFailed 核对 RJ，rjMismatch 可能已下架或改名。
     public var message: String {
         switch self {
         case .storage(let detail): return String(format: L10n.string("保存作品缓存失败，原件未覆盖：%@"), "\(detail)")
@@ -142,8 +119,8 @@ public struct CachedWork: Sendable, Codable {
 extension CachedWork {
     /// 磁盘格式的键。
     ///
-    /// ⚠️ 必须定义在 `CachedWork` 的 extension **内部**
-    ///    （Swift 的手写 Codable 要求 `CodingKeys` 在同类型的声明或扩展里）。
+    /// 必须定义在 `CachedWork` 的 extension 内部：手写 Codable 要求 `CodingKeys`
+    /// 与类型在同一处声明。
     enum CodingKeys: String, CodingKey, CaseIterable {
         case rj, title, titleSub, circle, coverUrl, workType, ageRating, description, fetchedAt
         case cachedAt, formatVersion
@@ -151,7 +128,7 @@ extension CachedWork {
         case source, externalID, sourceURLs, metadataLanguage, requestedLanguage, fieldEvidence
     }
 
-    // ⚠️ 手写 Codable 而不是合成：加字段时不会静默改掉磁盘格式。
+    // 手写 Codable 而非合成：新增字段时不会静默改变磁盘格式。
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(work.externalID, forKey: .externalID)
@@ -212,7 +189,7 @@ extension CachedWork {
         work.fieldEvidence = try c.decodeIfPresent([String: String].self, forKey: .fieldEvidence) ?? [:]
         self.work = work
         self.formatVersion = try c.decodeIfPresent(Int.self, forKey: .formatVersion) ?? 1
-        // ⚠️ `cachedAt` 缺失时用 0 → 视为「过期」（重新抓）
+        // `cachedAt` 缺失时按 0 处理，视为已过期并重抓。
         self.cachedAt = try c.decodeIfPresent(TimeInterval.self, forKey: .cachedAt) ?? 0
     }
 }

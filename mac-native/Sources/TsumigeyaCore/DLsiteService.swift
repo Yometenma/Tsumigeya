@@ -1,19 +1,13 @@
-// DLsite 抓取服务：限速 + 缓存 + 错误分类。
-//
-// 接上 `DLsiteParser`（纯解析）与 `DLsiteTransport`（纯网络）。
-//
-// ===== 这一层要守的三件事 =====
-//
-// ① **限速**：两次请求之间至少 `minIntervalMs`（默认 800ms）
-// ② **缓存**：TTL 内直接用缓存，不打网络
-// ③ **错误不抛**：返回结构化 `Result`，让 UI 能按类型说不同的话
+// DLsite 抓取服务：限速 + 缓存 + 错误分类，接上 `DLsiteParser`（纯解析）与 `DLsiteTransport`（纯网络）。
+// 三件事：两次请求之间至少 `minIntervalMs`（默认 800ms）；TTL 内直接用缓存不打网络；
+// 错误不抛，返回结构化结果，让 UI 能按类型说不同的话。
 import Foundation
 
 public actor DLsiteService {
 
     private let dataDir: String
     private let transport: DLsiteTransport
-    /// 最小请求间隔（毫秒）。**测试传 0，生产用 800**。
+    /// 最小请求间隔（毫秒）。测试传 0，生产用 800。
     private let minIntervalMs: Int
     /// 单次请求超时（秒）。
     private let timeoutSeconds: TimeInterval
@@ -50,7 +44,7 @@ public actor DLsiteService {
             .appendingPathComponent("\(rj).json")
     }
 
-    /// 读缓存（**不校验 TTL**，调用方决定）。
+    /// 读缓存，不校验 TTL，由调用方决定。
     public func readCache(rj: String, language: MetadataLanguage? = nil) -> CachedWork? {
         let path = cachePath(rj: rj, language: language)
         guard let data = FileManager.default.contents(atPath: path),
@@ -81,21 +75,15 @@ public actor DLsiteService {
     func isCacheFresh(_ cached: CachedWork) -> Bool {
         guard cached.formatVersion >= 2 else { return false }
         let age = now() - cached.cachedAt
-        // ⚠️ **未来时间戳当过期**（时钟回拨 / 用户改了系统时间）
+        // 未来时间戳当过期（时钟回拨或用户改了系统时间）。
         guard age >= 0 else { return false }
         return age < cacheTTL
     }
 
     // MARK: - 抓取
 
-    /// 抓一部作品的元数据。
-    ///
-    /// - Parameters:
-    ///   - rj: RJ 号（会先规范化）
-    ///   - category: DLsite 的分类（`maniax` = R18 / `home` = 一般向）
-    ///   - refresh: 强制重抓（忽略缓存 TTL）
-    ///
-    /// - Returns: 成功返回作品；失败返回**结构化错误**（不抛异常）
+    /// 抓一部作品的元数据。`category` 是 DLsite 的分类（`maniax` = R18 / `home` = 一般向），
+    /// `refresh` 为真时忽略缓存 TTL。失败返回结构化错误，不抛异常。
     public func fetchWork(
         rj rawRJ: String, category: String = "maniax", refresh: Bool = false, language: MetadataLanguage? = nil
     ) async -> Result<DlsiteWork, DLsiteError> {
@@ -136,11 +124,8 @@ public actor DLsiteService {
             return .failure(.parseFailed(rj: rj))
         }
 
-        // ⑥ ⚠️ **RJ 必须对得上**（`parseWork` 内部也校验，这里再确认一次）
-        //
-        //    为什么两处都查：`parseWork` 只在 JSON 里查；
-        //    如果页面连 JSON 都没有（纯 meta 兜底成功），那个校验会跳过。
-        //    所以这里再确认一次 —— **拿到错作品的元数据比拿不到更糟**。
+        // RJ 必须对得上。`parseWork` 只在 JSON 里校验；页面连 JSON 都没有（纯 meta 兜底成功）时那条会跳过，
+        // 所以这里再确认一次 —— 拿到错作品的元数据比拿不到更糟。
         guard work.rj == rj else {
             return .failure(.rjMismatch(requested: rj, got: work.rj))
         }
@@ -155,13 +140,8 @@ public actor DLsiteService {
         return .success(work)
     }
 
-    /// 按名字搜索作品。
-    ///
-    /// ⚠️ **只返回候选列表，绝不自动选**（D24 —— 实测搜 `Karryn` 返回
-    ///   正片 + 3 个 DLC，首条虽然碰巧是对的，但别的关键词常不是）。
-    ///
-    /// - Returns: 成功返回候选列表（可能为空 = 真没搜到）；
-    ///   失败返回结构化错误（与 `fetchWork` 同一套错误类型）。
+    /// 按名字搜索作品。只返回候选列表，绝不自动选：实测搜 `Karryn` 返回正片 + 3 个 DLC，
+    /// 首条碰巧对，别的关键词常不是。空列表表示真没搜到，与失败返回的错误是两件事。
     public func search(
         keyword: String, category: String = "maniax", language: MetadataLanguage? = nil
     ) async -> Result<[DLsiteSearch.Hit], DLsiteError> {
@@ -185,8 +165,7 @@ public actor DLsiteService {
         }
 
         if Self.isVerificationPage(response.body) { return .failure(.verificationRequired) }
-        // ⚠️ **必须确认是结果页**：搜不到时 DLsite 返回普通页面，
-        //    直接解析会得到空列表，而用户分不清「没有这个作品」与「解析失败」。
+        // 必须确认是结果页：搜不到时 DLsite 返回普通页面，直接解析会得到空列表。
         guard DLsiteSearch.isResultPage(response.body) else {
             return .failure(.parseFailed(rj: String(format: L10n.string("搜索：%@"), "\(keyword)")))
         }
@@ -195,8 +174,7 @@ public actor DLsiteService {
             DLsiteSearch.Hit(rj: $0.rj, title: $0.title, circle: $0.circle,
                              coverUrl: $0.coverUrl, order: $0.order, category: category)
         }
-        // ⚠️ 结果页成立但解析出 0 条 → 这是**真的没搜到**，不是错误
-        //    （`Result.success([])` 与 `parseFailed` 是两件事）
+        // 结果页成立但解析出 0 条，是真的没搜到，不是错误。
         return .success(hits)
     }
 
@@ -293,9 +271,7 @@ public actor DLsiteService {
         return title.contains("just a moment") || title.contains("captcha") || title.contains(L10n.string("年齢確認"))
     }
 
-    /// 页面 URL（**唯一有效的格式**）。
-    ///
-    /// `https://www.dlsite.com/{category}/work/=/product_id/{RJ}.html`
+    /// 页面 URL（唯一有效的格式）：`https://www.dlsite.com/{category}/work/=/product_id/{RJ}.html`。
     public nonisolated static func pageURL(category: String, rj: String, language: MetadataLanguage? = nil) -> String {
         "https://www.dlsite.com/\(category)/work/=/product_id/\(rj).html" + (language.map { "?locale=" + $0.rawValue } ?? "")
     }

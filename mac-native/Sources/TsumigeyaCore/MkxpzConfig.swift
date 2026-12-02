@@ -1,30 +1,25 @@
 // mkxp.json 的构造与写入。
 //
-// 契约：D71 / D72（配置位置与非 ASCII 处置）
+// 三个处置的顺序不能错：
+// ① 先修 `Game.ini` 的 Title —— 不改则 mkxp-z 读不出 ini，回落 RGSS 1
+// ② 再建 ASCII 符号链接 —— 路径含非 ASCII 字节会崩
+// ③ 最后写配置到 app 包内 `Contents/Game`（不是游戏目录，不是 cwd）
 //
-// ⚠️ 这个文件的核心不是"拼 JSON"，而是**三个顺序不能错的处置**：
-//   ① 先修 Game.ini 的 Title（D71）—— 不改的话 mkxp-z 连 ini 都读不出来
-//   ② 再建 ASCII 符号链接（D72）—— 路径里只要有一个非 ASCII 字节它就崩
-//   ③ 最后写配置到 **app 包内**（不是游戏目录，不是 cwd）
-//
-// 顺序反了会怎样：
-//   · 先写配置再修 Title → 配置写对了，但 mkxp-z 还是因为 ini 读不出而回落 RGSS 1
-//   · 先写配置再建链接 → 配置里的 gameFolder 是中文路径 → 它直接 `Unknown encoding`
+// 顺序反了：先写配置会让 gameFolder 停在中文路径（`Unknown encoding`），
+// 或 ini 读失败使配置失效。
 import Foundation
 
 /// mkxp.json 的形态。
 ///
-/// 用 `[String: JSONValue]` 而不是强类型 struct，因为：
-///   · `gameArgs` 里有一堆可选参数（fullscreen / vsync / windowTitle / ...），
-///     形状由 manifest 决定，不是固定结构（D61 精简后仍有 10 个）
-///   · 我们用「原样透传 + 只算三项（gameFolder / RTP / rgssVersion）」的策略
+/// 用 `[String: JSONValue]` 而非强类型 struct：`gameArgs` 的形状由 manifest 决定，
+/// 且策略是原样透传，只自算 gameFolder / RTP / rgssVersion 三项。
 public typealias MkxpConfig = [String: JSONValue]
 
 public enum MkxpzConfig {
 
     /// 构造配置。
     ///
-    /// - Parameter folder: 已解析成 ASCII 的**游戏目录**（调用方负责，见 `prepare`）
+    /// - Parameter folder: 已解析成 ASCII 的游戏目录（调用方负责，见 `prepare`）
     public static func build(
         context ctx: LaunchContext,
         folder: String,
@@ -43,7 +38,7 @@ public enum MkxpzConfig {
         }
 
         // 其余参数原样透传（转成 mkxp.json 认的类型）。
-        // ⚠️ rgssVersion 与 RTP 跳过 —— 上面已经算出来了。
+        // rgssVersion 与 RTP 跳过，上面已算出。
         for (key, value) in ctx.gameArgs
             where key != "rgssVersion" && key != "RTP" {
             config[key] = value
@@ -53,8 +48,7 @@ public enum MkxpzConfig {
 
     /// 写配置。
     ///
-    /// ⚠️ 4 空格缩进 —— 与 mkxp-z 的示例配置一致，便于用户手改时看。
-    /// （这是给人看的文件，不是机器专用；JSON 的可读性在这里有意义。）
+    /// 4 空格缩进，与 mkxp-z 示例配置一致；这个文件供用户手改，可读性有意义。
     public static func write(_ config: MkxpConfig, to file: String) -> String? {
         let dir = (file as NSString).deletingLastPathComponent
         do {
@@ -152,10 +146,9 @@ public enum MkxpzConfig {
             }
         }
 
-        // ⚠️ M3 的判据只从 `RTP=` 推出**目录名**，`rgssVersion` 要靠 `Library=` 才拿得到。
-        //    但目录名本身就确定了版本（`RPGVXace` 必是 3）—— 所以这里反查一次。
-        //    不反查的后果：`RTP=RPGVXace` 但没写 `Library=` 的游戏会得到 rgssVersion=0，
-        //    于是我们告诉 mkxp-z「你自己判断」，它可能要试几次才知道该起哪个 RGSS 运行时。
+        // 从 `RTP=` 只能得到目录名，`rgssVersion` 要靠 `Library=` 才拿得到，
+        // 但目录名本身已确定版本（`RPGVXace` 必是 3），所以这里反查一次。
+        // 不反查会让 rgssVersion 落到 0，mkxp-z 需自行试运行时。
         // XP 使用编号 RTP 键；所有非空路径都必须保留，否则已安装素材仍会缺失。
         var rtpNames: [String] = []
         for name in ini.rtpNames.compactMap(RtpTable.normalizeRtpName) where !rtpNames.contains(name) {
@@ -176,16 +169,13 @@ public enum MkxpzConfig {
             source: version != nil ? "gameIni" : "none")
     }
 
-    // MARK: - Game.ini 的 Title 处置（D71）
+    // MARK: - Game.ini 的 Title 处置
 
-    /// 把 `Game.ini` 的 `Title=` 改成纯 ASCII（**先备份，幂等**）。
+    /// 把 `Game.ini` 的 `Title=` 改成纯 ASCII（先备份，幂等）。
     ///
-    /// ⚠️ 为什么要做（实测日志）：
-    ///   `Could not read Game.ini` + `Could not determine encoding of Game.Title`
-    ///   → **整份 ini 都读不出来** → 回落到 RGSS 1 (XP) → 找不到 `Scripts.rxdata`
-    ///   → mkxp-z 弹「No script file has been specified」
-    ///
-    /// `Title` 只是显示用，**不参与启动逻辑** —— 所以改它是安全的。
+    /// 非 ASCII Title 会让 mkxp-z 报 `Could not determine encoding of Game.Title`，
+    /// 整份 ini 读不出来 → 回落 RGSS 1 → 找不到 `Scripts.rxdata`。
+    /// `Title` 仅用于显示，不参与启动逻辑，改写安全。
     public static func sanitizeGameIniTitle(
         gameDir: String, fileManager: FileManager = .default
     ) -> String? {
@@ -197,10 +187,10 @@ public enum MkxpzConfig {
             return nil   // 没有 Game.ini（MZ 之类）—— 正常，不是错误
         }
 
-        // 找出 `Title=` 那一行是不是含非 ASCII
+        // 找出 `Title=` 那一行是否含非 ASCII。
         //
-        // ⚠️ 同样必须用 `components(separatedBy: .newlines)`（见 GameIniReader 的教训）：
-        //    CRLF 文件用 `split(separator: "\n")` 会把整份文件当成 1 行。
+        // 必须用 `components(separatedBy: .newlines)`：CRLF 文件用 `split(separator: "\n")`
+        // 会把整份文件当成一行。
         var lines = text.components(separatedBy: .newlines)
         var needsFix = false
         var titleIndex: Int?
@@ -233,15 +223,13 @@ public enum MkxpzConfig {
 
         guard needsFix, let idx = titleIndex else { return nil }
 
-        // 备份（幂等：已有备份不覆盖）
-        //
-        // ⚠️ 为什么幂等：这个文件是**用户的原件**。第二次启动时再覆盖备份，
-        //    备份里就会变成「已经改过的那份」，原件永久丢失。
+        // 备份（幂等：已有备份不覆盖）。
+        // 第二次启动再覆盖备份，备份里就是已改过的版本，原件永久丢失。
         if !fileManager.fileExists(atPath: backup) {
             do {
                 try fileManager.copyItem(atPath: file, toPath: backup)
             } catch {
-                // 备份失败 → **不改**。没有回退点的修改，风险高于收益。
+                // 备份失败 → 不改。没有回退点的修改风险高于收益。
                 return String(format: L10n.string("备份失败，跳过 Title 修正: %@"), "\(error.localizedDescription)")
             }
         }

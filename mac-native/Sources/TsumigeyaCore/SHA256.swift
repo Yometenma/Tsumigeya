@@ -1,19 +1,10 @@
 // sha256（存档包的校验用）。
 //
-// ===== 为什么需要它 =====
+// 导出时记下每个文件的 sha256，导入时逐个校验，这是「文件在传输中没被改过」的唯一判据。
+// 导出端与导入端必须用同一份实现：分成两处各写一遍的漂移表现是自己导出的包自己拒收。
 //
-// 导出时记下每个文件的 sha256，导入时逐个校验。这是「文件在传输中没被改过」
-// 的唯一判据 —— **没有它，导入就是拿用户的存档冒险**。
-//
-// ⚠️ **导出端与导入端必须用同一个算法**（就是本文件）：
-//    分成两处各写一遍的话，漂移的表现是「自己导出的包自己拒收」。
-//
-// ⚠️ 现在**没用 CryptoKit** 的 `Insecure.SHA256` —— 那在 macOS 上能用，
-//    但本文件先给一个纯 Swift 实现，理由：
-//      · 归档/导入是**低频操作**（一次几百 KB），纯 Swift 慢一点无所谓
-//      · 零 import 意味着**单测能在任何平台跑**（Windows 上也能验判据）
-//
-//    如果将来存档变大到几百 MB，再换成 CryptoKit（接口不变）。
+// 用纯 Swift 实现而非 CryptoKit：归档 / 导入是低频操作（一次几百 KB），
+// 零 import 也让单测能在任何平台跑。存档大到几百 MB 时可换 CryptoKit，接口不变。
 import Foundation
 
 public enum SHA256 {
@@ -25,7 +16,7 @@ public enum SHA256 {
 
     /// 计算文件内容的 sha256。
     ///
-    /// - Returns: 小写十六进制；读不到文件时返回 nil（**不猜空字符串**）
+    /// - Returns: 小写十六进制；读不到文件时返回 nil（不猜空字符串）
     public static func hexOfFile(at path: String) -> String? {
         guard let data = FileManager.default.contents(atPath: path) else { return nil }
         return compute([UInt8](data))

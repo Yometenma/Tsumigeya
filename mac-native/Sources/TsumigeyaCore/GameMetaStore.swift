@@ -1,24 +1,16 @@
 // 游戏元数据的读写（`library-meta.json` 里的非分类部分）。
 //
-// 契约：D18（元数据**旁挂**，删了游戏照样能启动）/ D26（editedFields 保护）
-//       D25（可编辑字段不含 rj）
+// 一份文件装着两样东西：游戏元数据（键 = 数字 gameId）与分类（键 = `categories` /
+// `assignments`）。保存是整体覆写，所以写游戏元数据时必须把非数字键原样带回，漏了
+// 就等于改一次 DLsite 信息，把用户的分类全抹掉。
 //
-// ===== ⚠️ 这个文件最容易犯的错：把分类抹掉 =====
-//
-// `library-meta.json` 是**同一份文件装着两样东西**：
-//   · 游戏元数据（键 = 数字 gameId）
-//   · 分类（键 = `categories` / `assignments`，**非数字**）
-//
-// 而保存是**整体覆写**。所以写游戏元数据时**必须把非数字键原样带回** ——
-// 漏了就等于「改一次 DLsite 信息，用户的分类全没了」。
-//
-// 这是 S7 实施时踩到的真 bug（有回归测试守着）。
+// 元数据旁挂，删了游戏照样能启动；`editedFields` 记录的字段刷新时不覆盖。
 import Foundation
 
 /// 一部游戏的 DLsite 元数据（存在 `library-meta.json[gameId].dlsite`）。
 public struct GameDlsiteMeta: Sendable, Equatable, Codable {
     public var work: DlsiteWork
-    /// 用户手动改过哪些字段（D26：刷新时不覆盖）。
+    /// 用户手动改过哪些字段（刷新时不覆盖）。
     public var editedFields: [String]
 
     public init(work: DlsiteWork, editedFields: [String] = []) {
@@ -33,9 +25,8 @@ public struct GameDlsiteMeta: Sendable, Equatable, Codable {
         }
     }
 
-    // ⚠️ 手写 Codable：`DlsiteWork` 本身不是 Codable（它刻意不带，
-    //    只有 `CachedWork` 需要磁盘格式）。这里显式展开，
-    //    加字段时不会静默改掉磁盘结构。
+    // 手写 Codable：`DlsiteWork` 刻意不带 Codable（只有 `CachedWork` 需要磁盘
+    // 格式）。这里显式展开，加字段时不会静默改掉磁盘结构。
     enum CodingKeys: String, CodingKey {
         case rj, title, titleSub, circle, coverUrl, workType, ageRating
         case description, fetchedAt, editedFields
@@ -123,7 +114,7 @@ public enum GameMetaStore {
 
     /// 读一部游戏的元数据。
     ///
-    /// - Returns: 元数据；没有 / 解析失败返回 nil（**不猜**）
+    /// - Returns: 元数据；没有或解析失败返回 nil（不猜）
     public static func load(
         dataDir: String, gameId: String, fileManager: FileManager = .default
     ) -> GameDlsiteMeta? {
@@ -142,7 +133,7 @@ public enum GameMetaStore {
 
     /// 保存一部游戏的元数据。
     ///
-    /// ⚠️⚠️ **必须把非数字键原样带回**（见文件头）。
+    /// 必须把非数字键原样带回（见文件头）。
     ///
     /// - Returns: 写入失败时返回错误说明；成功返回 nil
     @discardableResult
@@ -189,7 +180,7 @@ public enum GameMetaStore {
 
     /// 删一部游戏的元数据（删游戏时调）。
     ///
-    /// ⚠️ 只删这个 gameId 的条目，**不动分类**（D31 的精神）。
+    /// 只删这个 gameId 的条目，不动分类。
     @discardableResult
     public static func remove(
         dataDir: String, gameId: String, fileManager: FileManager = .default
@@ -238,7 +229,7 @@ public enum GameMetaStore {
         return try JSONDecoder().decode([String: JSONValue].self, from: data)
     }
 
-    /// 读整份文件（**保留所有键，包括非数字的**）。
+    /// 读整份文件（保留所有键，包括非数字的）。
     static func readRaw(
         dataDir: String, fileManager: FileManager = .default
     ) -> [String: JSONValue] {

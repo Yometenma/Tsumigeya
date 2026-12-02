@@ -1,27 +1,9 @@
-// DLsite 按名字搜索（解析 + URL 构造）。
-//
-// 契约：D23（优先结构化锚点 `data-list_item_product_id`）/ D24（**绝不自动选第一条**）
-//
-// ===== ⚠️ 为什么绝不自动选第一条（D24）=====
-//
-// 实测：搜 `Karryn` 返回 4 条 —— **正片 + 3 个 DLC**：
-//   · RJ331590   カリンズ・プリズン KARRYN'S PRISON     ← 正片
-//   · RJ01063435 カリンズ・プリズン ジムトレーナーDLC
-//   · RJ01036147 カリンズ・プリン ン 毛DLC
-//   · RJ01260870 カリンズ・プリズン 魔乳DLC
-//
-// 如果是别的关键词，首条**经常不是**目标作品（同名续作、DLC、合集）。
-// 自动选第一条 = 拿错的封面 + 错的简介，而用户不会意识到「这是别的作品的」。
-//
-// → 搜索只**返回候选列表**，由用户点选。（UI 侧负责展示。）
-//
-// ===== ⚠️ 结构化锚点优先于 href 正则（D23）=====
-//
-// 真实结果页每个作品都带 `data-list_item_product_id="RJ…"`，
-// 而且每个 RJ 在整条记录里会**重复 5 次**（缩略图 / 链接 / 购物车按钮…）
-// → **必须按 RJ 去重**。
-//
-// 用纯 href 正则（`product_id/RJ\d+`）会把按钮文案里的 RJ 也扫进来。
+// DLsite 按名字搜索（解析 + URL 构造）。搜索只返回候选列表，由用户点选，绝不自动选第一条：
+// 搜 `Karryn` 返回正片 + 3 个 DLC，别的关键词首条经常不是目标作品（同名续作、DLC、合集），
+// 自动取第一条等于拿错的封面与简介。
+// 结构化锚点优先于 href 正则：结果页每个作品都带 `data-list_item_product_id="RJ…"`，
+// 同一 RJ 在整条记录里重复 5 次（缩略图 / 链接 / 购物车按钮），必须按 RJ 去重；
+// 纯 href 正则会把按钮文案里的 RJ 也扫进来。
 import Foundation
 
 public enum DLsiteSearch {
@@ -31,15 +13,9 @@ public enum DLsiteSearch {
 
     // MARK: - URL
 
-    /// 构造搜索 URL。
-    ///
-    /// **唯一有效的格式**（M2.5 §1.1 实测）：
-    /// `https://www.dlsite.com/{category}/fsr/=/keyword/{编码关键词}`
-    ///
-    /// ⚠️ 其余写法（`/fs?keyword=`、`/fsr/=/keywords/`）要么 404，
-    ///    要么返回「条件搜索页」而非结果页。
-    ///
-    /// ⚠️ `category` **必须是纯小写字母**（注入别的字符会拼出非法 URL）。
+    /// 构造搜索 URL。唯一有效的格式是 `https://www.dlsite.com/{category}/fsr/=/keyword/{编码关键词}`：
+    /// 其余写法（`/fs?keyword=`、`/fsr/=/keywords/`）要么 404，要么返回条件搜索页而非结果页。
+    /// `category` 必须是纯小写字母。
     public static func searchURL(
         keyword: String, category: String = "maniax", language: MetadataLanguage? = nil
     ) -> String? {
@@ -51,17 +27,15 @@ public enum DLsiteSearch {
             (0x61...0x7A).contains($0.value)
         } && !category.isEmpty ? category : "maniax"
 
-        // ⚠️ 用 `addingPercentEncoding` 而不是手拼 —— 日文关键词必须编码
+        // 用 `addingPercentEncoding` 而不是手拼：日文关键词必须编码。
         guard let encoded = trimmed.addingPercentEncoding(
             withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))) else { return nil }
 
         return "https://www.dlsite.com/\(safeCategory)/fsr/=/keyword/\(encoded)" + (language.map { "?locale=" + $0.rawValue } ?? "")
     }
 
-    /// 搜索结果页判据：`<title>` 含「検索結果」。
-    ///
-    /// ⚠️ 为什么要这条：搜不到时 DLsite 返回的是**普通页面**（不是空列表），
-    ///    直接解析会得到空结果，而用户分不清「没有这个作品」与「解析失败」。
+    /// 结果页判据：`<title>` 含「検索結果」。搜不到时 DLsite 返回的是普通页面而不是空列表，
+    /// 直接解析会得到空结果，用户分不清「没有这个作品」与「解析失败」。
     public static func isResultPage(_ html: String) -> Bool {
         guard let title = extractTitle(html) else { return false }
         return ["検索結果", "搜索结果", "搜尋結果", "search results", "검색결과", "검색 결과"].contains { title.lowercased().contains($0) }
@@ -110,12 +84,8 @@ public enum DLsiteSearch {
         }
     }
 
-    /// 解析搜索结果页。
-    ///
-    /// - Returns: 按 RJ 去重、**保持页面顺序**的候选列表。
-    ///
-    /// ⚠️ **保持页面顺序**：DLsite 的排序是它算的相关性，
-    ///    我们重排（比如按 RJ 大小、按标题长度）会打乱那个信号。
+    /// 解析搜索结果页。返回按 RJ 去重、保持页面顺序的候选列表：DLsite 的排序是它算的相关性，
+    /// 重排会打乱那个信号。
     public static func parse(
         _ html: String, limit: Int = DLsiteSearch.resultLimit
     ) -> [Hit] {
@@ -168,10 +138,8 @@ public enum DLsiteSearch {
         let range: NSRange
     }
 
-    /// 找所有结构化锚点。
-    ///
-    /// ⚠️ 锚点形如 `data-list_item_product_id="RJ331590"`。
-    ///    用正则找而不是字符串查找 —— 要**位置**（切记录范围用）。
+    /// 找所有结构化锚点（`data-list_item_product_id="RJ331590"`）。用正则找是因为要位置，
+    /// 切记录范围要用。
     public static func anchorPositions(in html: String) -> [Anchor] {
         let pattern = "data-list_item_product_id=\"([^\"]+)\""
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
@@ -189,12 +157,8 @@ public enum DLsiteSearch {
 
     // MARK: - 字段提取
 
-    /// 从一条记录里提取标题（`work_name` 块的 `title` 属性）。
-    ///
-    /// ⚠️ 真实结构：
-    /// `<dd class="work_name"><a href="…" title="カリンズ・プリズン KARRYN&#039;S PRISON">`
-    ///
-    /// ⚠️ **必须解码 HTML 实体**（`&#039;` → `'`），否则标题里会出现 `&#039;`。
+    /// 从一条记录里提取标题（`work_name` 块的 `title` 属性）。必须解码 HTML 实体（`&#039;` → `'`），
+    /// 否则标题里会出现 `&#039;`。
     static func extractWorkName(_ chunk: String) -> String? {
         guard let blockStart = chunk.range(of: "class=\"work_name\""),
               let blockEnd = chunk.range(
@@ -214,14 +178,8 @@ public enum DLsiteSearch {
 
     /// 从一条记录里提取社团名（`maker_name` 块）。
     static func extractCircle(_ chunk: String) -> String? {
-        // ⚠️ **从 `class="maker_name"` 之后才开始找 `</dd>`**。
-        //
-        //    **最后一条记录**的 chunk 范围会延伸到文件末尾（没有下一条记录），
-        //    里面还可能含 `</dd>` 之外的 HTML（`</div></body></html>`）。
-        //    实测第 4 条返回 nil、前 3 条正常 —— 正是这个边界差。
-        //
-        //    所以必须明确限定「这条 `maker_name` 块的 `</dd>`」，
-        //    找不到就说明结构不完整 → 返回 nil（不猜）。
+        // 从 `class="maker_name"` 之后才开始找 `</dd>`：最后一条记录的 chunk 范围会延伸到文件末尾，
+        // 里面还可能含 `</div></body></html>`。必须明确限定「这条 `maker_name` 块的 `</dd>`」，找不到就返回 nil。
         guard let blockStart = chunk.range(of: "class=\"maker_name\""),
               let blockEnd = chunk.range(
                 of: "</dd>", range: blockStart.upperBound..<chunk.endIndex) else {
@@ -229,23 +187,8 @@ public enum DLsiteSearch {
         }
         let block = String(chunk[blockStart.lowerBound..<blockEnd.upperBound])
 
-        // 标签之间的文本：`<a ...>Remtairy (レムテイリー)</a>`
-        //
-        // ⚠️⚠️ **必须从 `<dd class="maker_name"` 之后开始找 `>`**。
-        //
-        //    `block.range(of: ">")` 从 block **开头**找，而 block 本身就含
-        //    `<dd class="maker_name"><a href="...">`，于是第一个 `>` 落在
-        //    `<dd ...>` 的结尾 → 切出来的文本里**混进了整个 `<a href="...">` 标签**。
-        //
-        //    正确做法：先定位到 `class="maker_name"` 之后，再从那个位置找 `>`。
-        // ⚠️⚠️ **必须找 `<a` 标签的 `>`，不是 dd 的 `>`**（探针实测）。
-        //
-        //    真实结构是：`<dd class="maker_name"><a href="...">Remtairy</a></dd>`
-        //
-        //    从 `class="maker_name"` 往后找第一个 `>` → 那是 **`<dd ...>` 的结尾**
-        //    → 切出来的文本会从 `<a href=...` 开始，**混进整个 a 标签**。
-        //
-        //    正确做法：先定位 `<a`，再从 `<a` 往后找 `>`。
+        // 标签之间的文本（`<a ...>社团名</a>`）。必须先从 `<dd class="maker_name"` 之后定位到 `<a`，
+        // 再从 `<a` 往后找 `>`：从 block 开头找第一个 `>` 会落在 `<dd ...>` 的结尾，切出来的文本混进整个 a 标签。
         guard let classRange = block.range(of: "class=\"maker_name\"") else {
             return nil
         }
@@ -264,11 +207,8 @@ public enum DLsiteSearch {
         return decoded.isEmpty ? nil : decoded
     }
 
-    /// 从一条记录里提取封面。
-    ///
-    /// ⚠️ 真实结构里缩略图是 `//img.dlsite.jp/.../RJ331590_img_main_240x240.webp`。
-    ///    用 `img_main` 而不是 `_240x240` —— 前者是原图在 `alt` 附近，
-    ///    但**搜索页只给了缩略图**，所以取缩略图即可（列表里不需要大图）。
+    /// 从一条记录里提取封面。真实结构里缩略图是 `//img.dlsite.jp/.../RJ331590_img_main_240x240.webp`，
+    /// 搜索页只给缩略图，列表里不需要大图。
     static func extractCover(_ chunk: String) -> String? {
         // 找第一个 `img.dlsite.jp` 的图片地址
         guard let range = chunk.range(of: "//img.dlsite.jp/") else { return nil }
@@ -301,9 +241,7 @@ public enum DLsiteSearch {
         return nil
     }
 
-    /// 按字符索引切子串（`NSRange` 是 UTF-16 单位的，`String` 索引要转换）。
-    ///
-    /// ⚠️ **不能用 `String.prefix(n)`**（那是按 Character 数，与 UTF-16 对不上）。
+    /// 按 UTF-16 偏移切子串（`NSRange` 的单位）。不能用 `String.prefix(n)`：那是按 Character 数，对不上。
     static func substring(_ text: String, from: Int, to: Int) -> String {
         let ns = text as NSString
         let length = ns.length

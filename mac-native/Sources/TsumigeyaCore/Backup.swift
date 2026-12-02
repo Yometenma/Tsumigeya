@@ -1,9 +1,8 @@
 // 备份后缀：全仓只有这一个来源。
 //
-// 为什么单独一个文件：`Assistance` / `JSONStore` / `NativeAssistance` 曾经各自
-// `appendingPathExtension("bak")`，而存档与离线脚本用 `.tsumigeya-bak`。同一个数据目录里
-// 于是同时出现两种备份名，用户看不出哪份是启动器留的。统一在这里定义，
-// 各处只引用 `Backup.suffix`。
+// `Assistance` / `JSONStore` / `NativeAssistance` 各自拼扩展名，而存档与离线脚本用
+// `.tsumigeya-bak`，同一个数据目录会同时出现两种备份名，用户看不出哪份是启动器留的。
+// 统一在这里定义，各处只引用 `Backup.suffix`。
 import Foundation
 
 public enum Backup {

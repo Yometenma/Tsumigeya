@@ -1,39 +1,9 @@
-// 引擎安装 / 更新 / 卸载的编排。
-//
-// 契约：D62 / D66 / D69
-//
-// ===== 本文件是整个 P3 最难的一块，有三个「看着能简化、实际一改就坏」的点 =====
-//
-// ① **依赖解压后必须保留单层目录**（D69）
-//
-//    为什么默认保留：
-//       RTP      zip 顶层 `RTP/`                    → deps/RTP/RTP/RPGVXace（诊断查这个）
-//       nwjs     zip 顶层 `nwjs-sdk-…-osx-arm64/`   → deps/version/v0.106.1/nwjs-sdk-…/nwjs.app/…
-//       mkxpz    zip 顶层 `Z-Universal.app/`        → deps/mkxpz/Z-Universal.app/…
-//       easyrpg  zip 顶层 `EasyRPG Player.app/`     → deps/player/EasyRPG Player.app/…
-//       kawariki zip 顶层 `kawariki/`                → deps/kawariki/kawariki/preload.rb
-//     **全部都要保留那一层。**
-//
-//    ⚠️ M4.2 之前用「顶层目录名 ≠ 依赖名就拍平」的启发式 → nwjs 被误拍平
-//    （依赖名 `version/v0.106.1` 与目录名 `nwjs-sdk-…` 天然不同）→ 二进制路径少一层
-//    → **mac 上 NW.js 游戏启动失败**（Windows 上无法复现）。
-//    → 判据是**显式声明** `keepSingleDir`，默认 true，**绝不靠目录名猜**。
-//
-// ② **`updateEngine` 的多版本保留**（D66）
-//
-//    多版本依赖（`version/v0.106.1` 这种）在更新时**必须原样搬回**，一个字节都不碰。
-//    三条不变量（测试钉死）：
-//      a. 更新后用户选的版本目录还在
-//      b. 那个目录的内容**没被换成本次 registry 指定的版本**（用户可能选了别的版本）
-//      c. 失败路径也要搬回（否则多版本运行时留在 `.update-preserve/` 等于全坏）
-//
-//    ⚠️ 还有一条 S3 实施时才发现的真语义：**更新前要先清空非多版本依赖的 deps 子目录**。
-//    不清就会变成「新 manifest + 旧二进制叠加」——
-//    界面显示「已更新到 1.4.4」，启动时加载的却可能是旧二进制。
-//
-// ③ **可选依赖失败不能让整个安装失败**
-//    easyrpg 的音源站有 Cloudflare 人机验证，程序化请求**恒 403**。
-//    可容忍失败的依赖（`optional: true`）失败时记一条警告、跳过。
+// 引擎依赖的安装 / 更新 / 卸载编排。
+// 依赖表顺序即安装顺序（进度条先动主二进制）。
+// `keepSingleDir` 决定解压后是否保留 zip 顶层目录：默认保留，只有显式 false 才拍平。
+// 依赖名可带层级（`version/v0.106.1`），与 zip 顶层目录名天然不同，靠目录名猜会少一层、二进制找不到。
+// 更新时多版本依赖原样搬回（`.update-preserve/`，成功失败都搬），并先清空非多版本依赖的 deps 子目录，
+// 否则新 manifest 会配旧二进制。可选依赖失败只记警告并跳过，不拖垮整体安装。
 import Foundation
 import CryptoKit
 
@@ -43,9 +13,9 @@ import CryptoKit
 public struct DependencySpec: Sendable {
     /// 各架构的下载地址：`["x86_64": {link, unzip}, "arm64": {...}]`
     public var builds: [String: DependencyBuild]
-    /// 可选依赖：下载失败不中断整个安装（见文件头 ③）。
+    /// 可选依赖：下载失败不中断整个安装。
     public var optional: Bool
-    /// 解压后**是否保留单层目录**（D69）。默认 **true**（保留）。
+    /// 解压后是否保留单层目录。默认 true（保留），显式 false 才拍平。
     public var keepSingleDir: Bool
 
     public init(
@@ -121,11 +91,8 @@ public enum InstallError: Error, Sendable, Equatable {
 
 public enum DependencyPath {
 
-    /// 校验依赖名并转成可用的相对路径。
-    ///
-    /// ⚠️ 依赖名**可以带斜杠**（`version/v0.106.1`，斜杠 = 子目录，
-    /// 落地成 `deps/version/v0.106.1/`）。所以要校验：不能有 `..`、不能是绝对路径、
-    /// 不能有控制字符。
+    /// 校验依赖名并转成可用相对路径。名字可带 `/`（斜杠即子目录），
+    /// 因此要拒绝 `..`、绝对路径、盘符与控制字符。
     public static func safe(_ name: String) throws -> String {
         guard !name.isEmpty else { throw InstallError.invalidDependency(name: name) }
         // 控制字符
@@ -151,10 +118,8 @@ public enum DependencyPath {
         return name
     }
 
-    /// 是不是「多版本」依赖（D66 的判据）。
-    ///
-    /// 判据是**依赖名里出现 `version/` 前缀**（不是「目录名里带数字」——
-    /// 那会把 `soundfont/gmgsx-plus.sf2` 之类误判）。
+    /// 是不是「多版本」依赖：判据是名字里有 `version/` 段，而不是目录名里带数字
+    /// （后者会把 `soundfont/gmgsx-plus.sf2` 之类误判）。
     public static func isMultiVersion(_ name: String) -> Bool {
         name.hasPrefix("version/") || name.contains("/version/")
     }
@@ -163,14 +128,8 @@ public enum DependencyPath {
 // MARK: - 安装器
 
 /// 一次安装/更新需要的外部能力（注入用，便于单测替换）。
-///
-/// ⚠️ `@unchecked Sendable` 的理由：`FileManager` 不是 `Sendable`
-/// （Apple 没给它加标注），但它**实际是线程安全的**（Foundation 的
-/// 文档明确 FileManager 的实例方法可以并发调用，只是它没标注 conformance）。
-/// 这个 struct 里的所有字段在创建后都不再被修改，所以跨并发域传递是安全的。
-///
-/// 替代方案是每个方法都传 `fileManager` 参数 —— 那样调用点会多一层噪音，
-/// 而这个 struct 的语义就是「一次安装的环境快照」，放进来更自然。
+/// `@unchecked Sendable`：`FileManager` 未标注 Sendable，但实例方法可并发调用，
+/// 且本 struct 的字段创建后不再变更。
 public struct InstallEnvironment: @unchecked Sendable {
     /// 下载 `url` 到 `destination`，可选地报告字节进度。
     ///
@@ -203,17 +162,14 @@ public struct InstallEnvironment: @unchecked Sendable {
 public enum EngineInstaller {
 
     /// 装一个引擎的全部依赖。
-    ///
     /// - Parameters:
     ///   - root: 引擎目录（`<dataDir>/modules/<引擎>`）
-    ///   - dependencies: engine 定义里的依赖表（**顺序有意义**：用户看到进度条先动主二进制）
+    ///   - dependencies: 依赖表，顺序即安装顺序（先主二进制）
     ///   - env: 注入的下载/解压能力
-    ///   - onProgress: 进度回调（**抛错不能中断安装**，见下）
-    ///
+    ///   - onProgress: 进度回调，抛错不打断安装（进度只是 UI 反馈）
     /// - Returns: 装好的依赖名列表
-    ///
-    /// ⚠️ **进度回调抛错不能打断安装**：
-    ///    进度只是 UI 反馈，不该成为失败原因。
+    /// wine 先过宿主检查（arch 与 Rosetta 许可）；依赖装进暂存目录，二进制可执行且 `--version`
+    /// 通过后才替换正式目录，任何一步失败都保留原有运行时。装好与否只看二进制能否执行，半截目录不算。
     public static func install(
         root: String,
         dependencies: [(name: String, spec: DependencySpec)],
@@ -268,7 +224,7 @@ public enum EngineInstaller {
                 _ = try await env.download(build.link, archivePath, byteProgress)
             } catch {
                 if spec.optional {
-                    // 见文件头 ③：可选依赖失败不能让整个安装失败
+                    // 可选依赖失败不能让整个安装失败。
                     continue
                 }
                 throw InstallError.download(
@@ -340,20 +296,9 @@ public enum EngineInstaller {
     }
 
     /// 选对应架构的构建。
-    ///
-    /// ⚠️ **键名有三种写法，实测都遇到过**：
-    ///   · `{"x86_64": {...}, "arm64": {...}}`   ← nwjs 这类分架构的包
-    ///   · `{"universal": {...}}`                ← mkxpz / RTP 这类通用包（**实测确认**）
-    ///   · `{"main": {...}}` / 单个键           ← 单一包
-    ///
-    /// ⚠️ 还有一层映射：我们的 `currentArch()` 返回 `x64` / `arm64`，
-    /// 而 manifest 里写的是 `x86_64` / `arm64`。
-    ///
-    /// 判据（按优先级）：
-    ///   ① 精确匹配 arch（含 x64 → x86_64 映射）
-    ///   ② `universal` 键（通用包，任何架构都能用）
-    ///   ③ 所有 build 的 link 都相同 → 随便取一个（写法上分了架构但其实是同一个包）
-    ///   ④ 只有一个 build → 用它
+    /// build 的键有三种写法：分架构（`x86_64` / `arm64`）、`universal`、单一键。
+    /// 另需映射：`currentArch()` 返回 `x64`，manifest 里写的是 `x86_64`。
+    /// 优先级：精确匹配 arch → `universal` → 所有 link 相同则任取 → 只有一个 build。
     public static func pickBuild(spec: DependencySpec, arch: String) -> DependencyBuild? {
         let builds = spec.builds
 
@@ -363,7 +308,7 @@ public enum EngineInstaller {
             if let build = builds[key] { return build }
         }
 
-        // ② universal（实测：mkxpz 与 RTP 都用这个键）
+        // ② universal（mkxpz 与 RTP 都用这个键）
         if let universal = builds["universal"] { return universal }
 
         // ③ 所有 link 相同 → 随便取
@@ -382,19 +327,17 @@ public enum EngineInstaller {
         return last.isEmpty ? "download.bin" : last
     }
 
-    /// 安全的进度回调：**抛错不能打断安装**（见 install 的注释）。
+    /// 安全的进度回调：抛错不能打断安装（见 install 的注释）。
     private static func safeProgress(
         _ onProgress: (@Sendable (InstallProgress) -> Void)?, _ event: InstallProgress
     ) {
         guard let onProgress else { return }
-        // 这里不能 throw —— 进度回调没有 throws 签名，但调用方可能在里面搞事情。
-        // Swift 的闭包不是 throws，所以这里的「安全」指的是：我们不依赖它的返回值，
-        // 也不把它的异常（它抛不出去）当成失败。
+        // 进度回调没有 throws 签名，这里只做转发，不把它的结果当成败判据。
         onProgress(event)
     }
 }
 
-// MARK: - 更新（D66 的核心）
+// MARK: - 更新
 
 /// 一次更新的结果。
 public struct UpdateEngineResult: Sendable, Equatable {
@@ -411,16 +354,10 @@ public struct UpdateEngineResult: Sendable, Equatable {
 
 extension EngineInstaller {
 
-    /// 更新一个引擎，**保住多版本依赖**（D66）。
-    ///
-    /// 步骤（每一步都有它存在的理由）：
-    ///   ① 找出旧 manifest 里所有多版本依赖，**rename** 到 `.update-preserve/`
-    ///      （rename 不是 cp：保留目录动辄 100+ MB，cp 会慢且中途失败会留半份）
-    ///   ② 写新 manifest（registry 生成，D62）
-    ///   ③ **先清空**非多版本依赖的 deps 子目录，再装
-    ///      （见文件头 ②，不清会变成「新 manifest + 旧二进制叠加」）
-    ///   ④ **finally 里搬回**（成功也搬、失败也搬）
-    ///
+    /// 更新一个引擎，保住多版本依赖。
+    /// ① 旧 manifest 里的多版本依赖 rename 到 `.update-preserve/`（rename 而非拷贝：目录上百 MB）。
+    /// ② 写新 manifest，再清空非多版本依赖的 deps 子目录后重装，否则新 manifest 配旧二进制。
+    /// ③ 装完在 defer 里搬回，成功失败都搬，失败时用户的运行时不会留在暂存区。
     /// - Parameters:
     ///   - root: 引擎目录
     ///   - previousDependencies: 旧 manifest 的依赖表（用来找多版本依赖）
@@ -466,8 +403,7 @@ extension EngineInstaller {
             throw InstallError.extract(dependency: L10n.string("多版本保留"), reason: error.localizedDescription)
         }
 
-        // ⚠️ 用 defer 保证「失败也搬回」。
-        //    否则用户的多版本运行时留在 `.update-preserve/` 里等于全坏。
+        // 用 defer 保证失败也搬回，否则多版本运行时留在 `.update-preserve/` 等于全坏。
         defer {
             for item in moved {
                 let target = (depsRoot as NSString).appendingPathComponent(item.relative)
@@ -480,7 +416,7 @@ extension EngineInstaller {
             try? env.fileManager.removeItem(atPath: preserveRoot)
         }
 
-        // ③ 清空非多版本依赖的 deps 子目录（见文件头 ②）
+        // ③ 清空非多版本依赖的 deps 子目录，避免新 manifest 配旧二进制
         let wanted = newDependencies.filter { !DependencyPath.isMultiVersion($0.name) }
         for (name, _) in wanted {
             guard let relative = try? DependencyPath.safe(name) else { continue }
@@ -498,13 +434,8 @@ extension EngineInstaller {
             kept: moved.map(\.relative), installed: installed)
     }
 
-    /// 卸载引擎：删掉整个模块目录。
-    ///
-    /// 一个删除就够 —— **不需要**额外清理什么：
-    /// 卸载的语义就是「这个引擎我不要了」，用户装过的运行时也一起删才是用户预期。
-    /// （对比 update：那里是「我还要用，只是刷新定义」，所以必须保住多版本。）
-    ///
-    /// 目录不存在时静默成功 —— 卸载本来就该幂等。
+    /// 卸载引擎：删掉整个模块目录。目录不存在时静默成功（幂等）。
+    /// 卸载不需要额外清理：用户装过的运行时随引擎一起删才是预期；更新相反，必须保住多版本。
     public static func uninstall(root: String, fileManager: FileManager = .default) {
         try? fileManager.removeItem(atPath: root)
     }

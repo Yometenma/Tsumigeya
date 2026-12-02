@@ -21,8 +21,8 @@ public enum LibraryIntake {
         public var cancelled = false
         /// 因为「引擎还没装好」被调用方滤掉的候选数。
         ///
-        /// ⚠️ 由 App 层（`AppStore.scanGames`）按设置 `nonInstalledAutodetect` 填写，
-        ///    扫描本身不认识设置。**必须告诉用户**：否则结果变少会被当成扫描漏了。
+        /// 由 App 层（`AppStore.scanGames`）按设置 `nonInstalledAutodetect` 填写，扫描本身不认识设置。
+        /// 必须告诉用户，否则结果变少会被当成扫描漏了。
         public var skippedUninstalled = 0
     }
 

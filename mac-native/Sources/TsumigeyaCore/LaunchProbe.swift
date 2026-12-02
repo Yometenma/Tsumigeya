@@ -1,44 +1,9 @@
 // 启动后的「真的跑起来了吗」判定。
-//
-// ===== 为什么「进程还在」不够（实测）=====
-//
-// 「spawn 成功 + 2.5 秒后进程还在」会漏掉一种真失败（`那个佣兵的冒险` 即如此）：
-//
-//   进程确实活着，但它**卡在一个 Ruby 异常上**：
-//     `Failed loading .../kernel32: dlopen(...): no such file`
-//     `from WF-RGSS Scripts rev-29:776:in initialize'`
-//
-//   这游戏带的是 **WOLF RPG Editor 风格的 Windows 专用脚本**，
-//   它要 `kernel32.dll` —— macOS 上不存在。
-//
-//   而 mkxp-z 遇到脚本异常**不退出**，它弹一个错误对话框等人点确定。
-//   于是「进程存活」=看起来成功，实际是**卡在错误框上**。
-//
-// ===== 正确的判据 =====
-//
-// 「进程活着」是**必要不充分**条件。必须再看它**有没有正常走到游戏主循环**。
-//
-// 判据来源：mkxp-z 启动时会往 stdout 打一串固定格式的启动横幅。正常启动会看到：
-//
-//     RGSS version 3 (RPG Maker VX Ace)
-//     Backend           : Metal
-//     ...
-//     Loading path cache...
-//     Path cache completed.
-//     <然后进游戏主循环，不再输出>
-//
-// 而**失败**时会在横幅之后立刻打出 Ruby 异常：
-//
-//     ...in `initialize': Failed loading .../kernel32: ...
-//     from 002:WF-RGSS Scripts ...
-//
-// 所以判据是：**收它的 stderr/stdout，看有没有异常特征**。
-//
-// ⚠️ 这要求**不接 nullDevice**（否则看不到）。而 D55 要求 stdio 不挂在启动器上……
-//
-// 解法：**启动器启动时不接 nullDevice 会违反 D55**。
-// 所以这里走另一条路：**启动后单独探一次**（不改变 Launcher 的语义）。
-// 具体的做法放在 `LaunchProbe`，只在验收命令里用 —— 生产启动路径仍然是 D55 的 nullDevice。
+// 「进程还在」是必要不充分条件：mkxp-z 遇到脚本异常不退出，而是弹错误框等人点确定，
+// 进程因此活着（例如缺 kernel32 的 Windows 专用脚本），看起来启动成功、实际卡死。
+// 判据按可靠性排序：窗口存在 > CPU 时间在增长 > 日志有正常启动特征 > 进程存在。
+// 日志判据要求能看到 stdout/stderr，而生产启动路径把 stdio 接到 nullDevice，
+// 所以这里单独再探一次，不改启动器的语义。
 import Foundation
 import CoreGraphics
 
@@ -46,7 +11,7 @@ import CoreGraphics
 public enum RuntimeVerdict: Sendable, Equatable {
     /// 进程活着，且没看到异常特征 → 认为正常。
     case running(windowCount: Int, evidence: String)
-    /// 进程活着，但看到了 Ruby/引擎异常 → **实际是失败的**。
+    /// 进程活着，但看到 Ruby/引擎异常 → 实际是失败的。
     case stalled(error: String)
     /// 进程已退出。
     case exited
@@ -57,13 +22,8 @@ public enum RuntimeVerdict: Sendable, Equatable {
 public enum LaunchProbe {
 
     /// 判定某个引擎进程的实际运行状态。
-    ///
-    /// 判据（按可靠性排序）：
-    ///   ① **窗口存在**（最硬的证据：能开窗口说明它过了初始化）
-    ///   ② **CPU 时间在增长**（次硬：说明它在跑主循环，而不是卡在错误框上没有动作）
-    ///   ③ **日志里有正常启动特征**（次之：说明它走完了初始化）
-    ///   ④ 进程存在性（最弱，只排「已退出」）
-    ///
+    /// 判据（按可靠性排序）：① 窗口存在（过了初始化）② CPU 时间在增长（在跑主循环，不是卡在错误框）
+    /// ③ 日志有正常启动特征 ④ 进程存在（最弱，只排「已退出」）。
     /// - Parameter cpuSampleInterval: 采两次 CPU 时间的间隔（秒）
     public static func verdict(
         pid: Int32,
@@ -81,13 +41,8 @@ public enum LaunchProbe {
             return .running(windowCount: windowCount, evidence: String(format: L10n.string("窗口 %@ 个"), "\(windowCount)"))
         }
 
-        // ② 次硬：CPU 时间有没有在增长
-        //
-        // ⚠️ 这一条专门用来区分「在跑主循环」与「卡在错误弹窗」：
-        //    卡在弹窗上的进程 CPU 时间**不涨**（它只是在等用户点确定）；
-        //    正常跑游戏的进程每帧都要渲染，CPU 一定在涨。
-        //
-        //    实测教训：mkxp-z 卡在 `kernel32` 错误框时，进程活着但 CPU 不动。
+        // ② 次硬：CPU 时间有没有在增长。卡在错误弹窗的进程只是在等用户点确定，CPU 不涨；
+        // 正常跑主循环的进程每帧都要渲染，CPU 必涨。
         let cpuBefore = cpuTimeNanos(pid: pid)
         Thread.sleep(forTimeInterval: cpuSampleInterval)
         let cpuAfter = cpuTimeNanos(pid: pid)
@@ -174,18 +129,9 @@ public enum LaunchProbe {
     }
 
     /// 从日志里找「正常启动」的证据。
-    ///
-    /// ⚠️ 特征全部来自**实测**，不是猜的：
-    ///
-    /// **mkxp-z** 正常启动会打出这几行（本机实测）：
-    ///     `RGSS version 3 (RPG Maker VX Ace)`
-    ///     `Backend           : Metal`
-    ///     `Loading path cache...` → `Path cache completed.`
-    /// 走到 `Path cache completed.` 说明**脚本层已经初始化完成**，正在进主循环。
-    ///
-    /// **NW.js** 正常启动的特征比较弱（Chromium 的日志很杂），
-    /// 所以这里只找最明确的：没有 `Cannot open ... app.nw` **之后的**致命错误，
-    /// 且进程活着 —— 那归到 unknown（诚实：NW.js 在 SSH 里确实难判）。
+    /// mkxp-z 启动横幅里有 `RGSS version …` / `Backend …`，走到 `Path cache completed.` 说明
+    /// 脚本层初始化完成、正在进主循环。NW.js 侧日志噪声大，只排除 `Cannot open … app.nw` 类致命错误，
+    /// 判不出来时归 unknown。
     public static func normalStartEvidence(from text: String, engine: String) -> String? {
         switch engine {
         case "mkxpz":
@@ -203,14 +149,9 @@ public enum LaunchProbe {
 
     // MARK: - 窗口统计
 
-    /// 统计某个进程拥有的窗口数。
-    ///
-    /// 用 CoreGraphics 的 `CGWindowListCopyWindowInfo`（**不需要辅助功能权限**，
-    /// 与 `System Events` 的 AppleScript 不同 —— 后者在 SSH 里会报
-    /// `osascript is not allowed assistive access`）。
-    ///
-    /// ⚠️ 在**无图形会话**（SSH）里这个列表可能是空的 —— 那是环境限制，
-    ///    不是「游戏没开窗口」。所以窗口数 0 **不能**直接判失败。
+    /// 统计某个进程拥有的窗口数。用 `CGWindowListCopyWindowInfo`，不需要辅助功能权限
+    /// （`System Events` 的 AppleScript 在 SSH 里会报 assistive access 拒绝）。
+    /// 无图形会话里列表可能为空，那是环境限制，窗口数 0 不能直接判失败。
     public static func countWindows(ofPID pid: Int32) -> Int {
         guard let list = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -231,14 +172,10 @@ public enum LaunchProbe {
 
     // MARK: - 日志分析
 
-    /// 从日志文本里提取**致命错误**（没有就返回 nil）。
-    ///
-    /// ⚠️ 这里的特征字符串是**实测来的**，不是猜的：
-    ///   · mkxp-z 的 Ruby 异常形如
-    ///     `` `initialize': Failed loading ... (RuntimeError) `` + `from 002:...in ...`
-    ///   · 要排除的**误报**：正常启动也有若干 `ERROR:` 开头的 Chromium 日志
-    ///     （`Keychain lookup failed` / `SharedImageManager::ProduceOverlay` / `Invalid mailbox`），
-    ///     那些**不影响游戏运行**，不能当致命错误。
+    /// 从日志文本里提取致命错误（没有就返回 nil）。
+    /// mkxp-z 的 Ruby 异常形如 `` `initialize': Failed loading … (RuntimeError) `` 加 `from 002:…`。
+    /// 正常启动也会出现 `ERROR:` 开头的 Chromium 日志（Keychain lookup failed /
+    /// SharedImageManager::ProduceOverlay / Invalid mailbox），那些不影响游戏运行，不能当致命错误。
     public static func extractFatalError(from text: String, engine: String) -> String? {
         let lines = text.components(separatedBy: .newlines)
 

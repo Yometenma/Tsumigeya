@@ -1,39 +1,19 @@
-// 引擎依赖表（下载 URL）。
-//
-// 契约：D62（安装时从 registry 生成 manifest）/ D69（保留单层目录）
-//
-// ===== 为什么单独一个文件 =====
-//
-// P1 阶段**刻意没搬**这张表（那时搬了也验证不了，是"写了但没人用"）。
-// P3 装引擎时它成了硬需求 —— 全新安装没有本地 manifest，URL 只能从 registry 来。
-//
-// 单独放一个文件而不是塞进 EngineRegistry.swift：那张表是本文件的唯一内容，
-// 让它自己成一篇，改 URL 时不用在 400 行里翻。
-//
-// ===== 数据来源 =====
-//
-// 全部**逐条照抄**上游 registry 的 dependencies 段（不是从行为反推的）。
-// 九条 URL 都实测过可达（其中三个下载解开看过包内结构，见 BinaryPaths 的注释）。
-// tyrano **没有依赖**（复用 nwjs 的运行时，D87）。
+// 引擎依赖表（下载 URL）。全新安装没有本地 manifest，URL 只能从 registry 来，所以安装时由本表生成 manifest。
+// 数据逐条照抄上游 registry 的 dependencies 段，不是从行为反推的。tyrano 没有依赖：复用 nwjs 的运行时。
 import Foundation
 
 public enum EngineDependencies {
 
-    /// 可启动引擎的依赖表（按 folder 索引，**顺序即依赖声明顺序**）。
-    ///
-    /// ⚠️ 顺序有意义：mkxpz 本体在前、RTP / kawariki / soundfont 在后
-    /// —— 用户看到进度条先动主二进制，心理上「它在装引擎」，
-    /// 而不是先下 244MB 的 RTP 却不知道在装什么。
+    /// 可启动引擎的依赖表（按 folder 索引）。顺序即依赖声明顺序：mkxpz 本体在前，RTP / kawariki / soundfont 在后，
+    /// 用户看到进度条先动主二进制，而不是先下 244MB 的 RTP 却不知道在装什么。
     public static func dependencies(for engine: String) -> [(name: String, spec: DependencySpec)] {
         switch WineRuntime.canonicalEngine(engine) {
         case "wine":
             return [("wine", DependencySpec(builds: ["universal": DependencyBuild(
                 link: "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.21/wine-devel-11.21-osx64.tar.xz",
                 unzip: true, sha256: "9909b486657e10ab66c7279371ae1f990345b596b3b1b3a0cf21f28af24fa0ce")]))]
-        // ---- NW.js（RPG Maker MV / MZ）----
-        //
-        // ⚠️ 分架构包：arm64 与 x86_64 是两个完全不同的下载。
-        //    版本目录名是 `version/v0.106.1`（**带 v**），落成 deps/version/v0.106.1/
+        // NW.js（MV / MZ）。分架构包：arm64 与 x86_64 是两个完全不同的下载。
+        // 版本目录名带 v（`version/v0.106.1`），落成 `deps/version/v0.106.1/`。
         case "nwjs":
             return [
                 ("version/v0.106.1", .split(
@@ -41,10 +21,8 @@ public enum EngineDependencies {
                     x86_64: "https://dl.nwjs.io/v0.106.1/nwjs-sdk-v0.106.1-osx-x64.zip")),
             ]
 
-        // ---- mkxp-z（RPG Maker XP / VX / VX Ace）----
-        //
-        // 四个依赖，顺序就是这里写的顺序。
-        // ⚠️ soundfont 的 `unzip: false` —— 它是裸的 .sf2 文件，不是压缩包。
+        // mkxp-z（XP / VX / VX Ace）。四个依赖，顺序就是这里写的顺序。
+        // soundfont 的 `unzip: false`：它是裸的 .sf2 文件，不是压缩包。
         case "mkxpz":
             return [
                 ("mkxpz", .universal(
@@ -58,10 +36,8 @@ public enum EngineDependencies {
                     unzip: false)),
             ]
 
-        // ---- EasyRPG（RPG Maker 2000 / 2003）----
-        //
-        // ⚠️ `soundfont` 是 **optional**：它的站有 Cloudflare 人机验证，
-        //    程序化请求**恒 403**。可容忍失败的依赖不该让整个安装失败。
+        // EasyRPG（2000 / 2003）。`soundfont` 是 optional：它的站有 Cloudflare 人机验证，程序化请求恒 403。
+        // 可容忍失败的依赖不该让整个安装失败。
         case "easyrpg":
             return [
                 ("player", .universal(
@@ -77,7 +53,7 @@ public enum EngineDependencies {
                 ("renpy", .universal("https://www.renpy.org/dl/8.5.2/renpy-8.5.2-sdk.zip")),
             ]
 
-        // ---- TyranoScript ----（**没有依赖**：复用 NW.js 的运行时，D87）
+        // TyranoScript 没有依赖：复用 NW.js 的运行时。
         case "tyrano":
             return []
 
@@ -88,30 +64,12 @@ public enum EngineDependencies {
                     "https://github.com/krkrsdl2/krkrsdl2/releases/download/latest/krkrsdl2-macos.zip")),
             ]
 
-        // ---- NScripter（ONSyuri）----
-        //
-        // ===== 为什么换成 ONSyuri（实测）=====
-        //
-        // tmkk 的 `onscripter-20230825bin.tar.bz2` 里那个 `onscripter` 是 ppc + i386，
-        // 现代 macOS 直接 `bad CPU type in executable`；同包的 `onscripter-sdl2` 虽然是
-        // x86_64 + arm64，但要外挂 SDL2（缺库时静默挂死），而且只有 SJIS 转换表 ——
-        // 中文脚本必乱码、`nt2`/`nt3` 加密脚本读不出。
-        //
-        // ONSyuri（OnscripterYuri 0.7.7beta）给 arm64 原生 + `--enc:gbk|sjis|utf8`
-        // + `nt2`/`nt3`，与 Launcher 按同一套约定启动。
-        //
-        // ⚠️ **必须自托管**：上游的 mac 包只动态链接 `/opt/homebrew/opt/...` 下的
-        //    lua/sdl2 全家（用户机器上没有 Homebrew 就起不来）。所以这里下载的是
-        //    我方重新打包的产物：二进制 + `lib/*.dylib`，依赖全部改写成 `@loader_path/lib`，
-        //    并做了 ad-hoc 签名。解包后落成：
-        //        deps/onsyuri/onsyuri
-        //        deps/onsyuri/lib/*.dylib
-        //    与其它运行时一样，**只有用户在「引擎」页点安装时才会下载**。
-        //
-        // ⚠️ `lib/libSDL3.dylib` 是必需的：brew 的 `libSDL2-2.0.0.dylib` 实际是
-        //    **sdl2-compat**，它运行时会 dlopen `@loader_path/libSDL3.dylib`。
-        //    dylibbundler 看不见这种加载 —— 漏了它 macOS 上启动即
-        //    `Fatal error! Failed loading SDL3 library.`
+        // NScripter（ONSyuri）。tmkk 包里的 `onscripter` 是 ppc + i386，现代 macOS 直接 bad CPU type；
+        // 同包的 `onscripter-sdl2` 虽含 arm64，但要外挂 SDL2，且只有 SJIS 表（中文必乱码、nt2/nt3 读不出）。
+        // ONSyuri 给 arm64 原生 + `--enc:gbk|sjis|utf8` + nt2/nt3。必须自托管：上游 mac 包动态链接
+        // `/opt/homebrew/opt/...`，这里下的是重新打包的产物（二进制 + `lib/*.dylib`，依赖改写成
+        // `@loader_path/lib`，ad-hoc 签名）。`lib/libSDL3.dylib` 是必需的：brew 的 libSDL2 实际是
+        // sdl2-compat，运行时会 dlopen 它，dylibbundler 看不见这种加载，漏了启动即失败。
         case "nscripter":
             return [
                 ("onsyuri", DependencySpec(builds: ["universal": DependencyBuild(
@@ -120,10 +78,8 @@ public enum EngineDependencies {
                     sha256: "c9cd731e85d159d02d5cc94f42ea99e833c350b75b5c01e169fce501c10a6f4b")])),
             ]
 
-        // ---- Siglus（siglus_rs）----
-        //
-        // ⚠️ 分架构包。**app 名里带架构后缀**（`Siglus-arm64.app` / `Siglus-x86_64.app`），
-        //    所以 BinaryPaths.siglusBinary 要扫目录，不能写死名字。
+        // Siglus（siglus_rs）。分架构包，app 名里带架构后缀（`Siglus-arm64.app` / `Siglus-x86_64.app`），
+        // 所以 `BinaryPaths.siglusBinary` 要扫目录，不能写死名字。
         case "siglus":
             return [
                 ("siglus_rs", .split(
@@ -144,31 +100,12 @@ public enum EngineDependencies {
 
     // MARK: - NW.js 的额外版本
 
-    /// 一个可选装到 NW.js 的运行时版本。
-    ///
-    /// ===== 为什么需要「装第二个版本」=====
-    ///
-    /// NW.js 的行为随版本变化很大（Chromium 的 JS/DOM 行为、清单校验都变），
-    /// 老游戏可能需要老运行时才跑得起来。启动器本来就支持多版本共存
-    /// （D66：`deps/version/<v>/`，更新时保留已装版本），缺的只是**装第二个的入口**。
-    ///
-    /// ===== 候选表为什么这么短（Mac 实测）=====
-    ///
-    /// 只放 `osx-arm64` 原生包 —— 只有 x64 的老版本在现代 macOS 上不可用：
-    ///   · v0.72.0（x64，Rosetta 2 已装）：进程能起来，但**根本没有窗口**
-    ///     （Chromium 74 的旧窗口路径在这套系统上不工作）。
-    ///     装上去只会让用户以为「启动器坏了」，所以不进候选表。
-    ///   · v0.60.0 同理（也是纯 x64），未单独复测，按同一结论排除。
-    ///
-    /// ⚠️ `verified` 是**窗口能否真的出现**的实测标记，不是「URL 能不能下载」：
-    ///    v0.106.1 / v0.90.0 在这台机器上开过窗口；v0.100.0 / v0.80.0 只验证了
-    ///    下载地址可达（`curl -I` 200），没在 macOS 26 上验证窗口，所以标 false。
-    ///    UI 要把这个区别如实显示出来，别把「能下载」说成「能用」。
-    ///
-    /// ⚠️ 还有一条实测结论：**换版本解决不了清单校验问题**。
-    ///    v0.90.0 对 `name: ""` 的清单照样弹
-    ///    “Required value 'name' is missing or invalid.” —— 这条校验在 0.90 就已经存在，
-    ///    所以清单类问题一律交给 `NwjsAppShim`，跟版本无关。
+    /// 一个可选装到 NW.js 的运行时版本。NW.js 的行为随版本变化很大，老游戏可能需要老运行时。
+    /// 候选表只放 `osx-arm64` 原生包：纯 x64 的老版本（v0.72.0 / v0.60.0）进程能起来但根本没有窗口，
+    /// 装上去只会让用户以为启动器坏了。
+    /// `verified` 是「窗口能否真的出现」的实测标记，不是「URL 能不能下载」：能下载不等于能用，
+    /// UI 要如实显示这个区别。换版本也解决不了清单校验问题（v0.90.0 照样报 name 缺失），
+    /// 清单类问题一律交给 `NwjsAppShim`。
     public struct NwjsRuntimeChoice: Sendable, Equatable {
         public let version: String
         public let hasArm64: Bool
@@ -189,7 +126,7 @@ public enum EngineDependencies {
         }
     }
 
-    /// 可选的 NW.js 版本（**顺序 = 界面顺序**，新的在前）。
+    /// 可选的 NW.js 版本，顺序即界面顺序，新的在前。
     public static let nwjsRuntimeChoices: [NwjsRuntimeChoice] = [
         NwjsRuntimeChoice(version: "v0.106.1", hasArm64: true, hasX64: true, verified: true),
         NwjsRuntimeChoice(version: "v0.100.0", hasArm64: true, hasX64: true, verified: false),
@@ -220,12 +157,9 @@ public enum EngineDependencies {
         return ("version/\(version)", spec)
     }
 
-    /// 按依赖表生成一份 manifest（D62：字段名兼容上游）。    ///
-    /// ⚠️ **字段名一个不能差**：这份 manifest 要能被我方读回，
-    /// 也要能让原版 Xenolauncher 读（万一用户的 modules 目录被两边共用）。
-    ///
-    /// ⚠️ 依赖表从 `dependencies(for:)` 取，**不从 `definition.dependencies`** ——
-    /// 那个字段在 registry 里是空的（数据实际放在本文件）。
+    /// 按依赖表生成一份 manifest，字段名必须与上游一致：这份 manifest 要能被我方读回，也要能让原版
+    /// Xenolauncher 读（modules 目录可能被两边共用）。依赖表从 `dependencies(for:)` 取，
+    /// 不从 `definition.dependencies` —— 那个字段在 registry 里是空的。
     public static func buildManifest(for definition: EngineDefinition) -> [String: JSONValue] {
         var deps: [String: JSONValue] = [:]
         for (name, spec) in dependencies(for: definition.folder) {
@@ -237,7 +171,7 @@ public enum EngineDependencies {
             }
             var depObj = builds
             if spec.optional { depObj["optional"] = .bool(true) }
-            // ⚠️ D69：只有在**明确要拍平**时才写这个字段（默认是保留）
+            // 只有在明确要拍平（`keepSingleDir`）时才写这个字段，默认是保留单层目录。
             if !spec.keepSingleDir { depObj["keepSingleDir"] = .bool(false) }
             deps[name] = .object(depObj)
         }
@@ -264,18 +198,10 @@ public enum EngineDependencies {
         ]
     }
 
-    /// 每个引擎写进 manifest 的参数 schema。
-    ///
-    /// ⚠️ 判据是「**这个参数会被启动流程读，或用户已经填过**」：
-    ///    · wine → Windows 启动文件与语言环境
-    ///    · nscripter → 脚本编码（判错就是乱码）与全屏
-    ///    · easyrpg / renpy / nwjs / tyrano → 见各自的常量
-    ///    kirikiri / siglus / godot 的启动参数只有游戏目录，没有可填的项，
-    ///    给它们塞默认项会让用户改完发现没用（D61）。
-    ///
-    /// ⚠️ **已装 manifest 里的参数不能因为新版本不生成就消失**：
-    ///    那是用户磁盘上的数据，`prepare` 只补缺不覆盖，但重装会用这份 schema
-    ///    重写 manifest —— 少一个键，用户填过的值就没有控件可看了。
+    /// 每个引擎写进 manifest 的参数 schema。判据是「这个参数会被启动流程读，或用户已经填过」；
+    /// kirikiri / siglus / godot 的启动参数只有游戏目录，没有可填的项，塞默认项会让用户改完发现没用。
+    /// 已装 manifest 里的参数不能因为新版本不生成就消失：重装会用这份 schema 重写 manifest，
+    /// 少一个键，用户填过的值就没有控件可看。
     static func argumentSchema(for folder: String) -> [String: JSONValue] {
         switch WineRuntime.canonicalEngine(folder) {
         case "wine": return WineRuntime.argumentSchema
@@ -288,15 +214,10 @@ public enum EngineDependencies {
         }
     }
 
-    /// mkxp-z 的参数 schema。
-    ///
-    /// ⚠️ 这 10 项**全部**会被启动流程读：`MkxpzConfig.resolveRtp` 读 `rgssVersion` /
-    ///    `RTP`，`MkxpzConfig.build` 把其余原样透传进 `mkxp.json`。
-    ///
-    /// ⚠️ 而 `argumentSchema(for:)` **从来没有生成过它们** —— 已装 manifest 里的这些键
-    ///    是旧版本写进去的，重装 mkxpz 会**静默丢掉用户填的全部参数**。
-    ///    这里按已装 manifest 的真实形状补齐；`preloadScript` 的默认值带
-    ///    `<dataDir>` 占位符，由 `GameArgs.prepare` 在启动时展开（顺序不能反）。
+    /// mkxp-z 的参数 schema。这 10 项全部会被启动流程读：`MkxpzConfig.resolveRtp` 读 `rgssVersion` / `RTP`，
+    /// `MkxpzConfig.build` 把其余原样透传进 `mkxp.json`。按已装 manifest 的真实形状补齐，
+    /// 否则重装会静默丢掉用户填的全部参数。`preloadScript` 的默认值带 `<dataDir>` 占位符，
+    /// 由 `GameArgs.prepare` 在启动时展开。
     static let mkxpzSchema: [String: JSONValue] = [
         "rgssVersion": .object([
             "type": .string("dropdown"),
@@ -332,15 +253,9 @@ public enum EngineDependencies {
         ]),
     ]
 
-    /// NW.js / Tyrano 的参数 schema。
-    ///
-    /// ⚠️ `version` 必须是 `multi-version`：已装 manifest 里它是这个类型，
-    ///    选项来自磁盘上真实存在的版本目录（`AppStore.availableVersions`）。
-    ///    写成普通 text 会让「换 NW.js 版本」那条路径失去下拉。
-    ///
-    /// ⚠️ `fullscreen` 是**本次补上的**：启动计划一直在读
-    ///    `gameArgs["fullscreen"]`（`nwjsPlan`），旧 manifest 里却没有这个键，
-    ///    用户根本没有打开全屏的入口。
+    /// NW.js / Tyrano 的参数 schema。`version` 必须是 `multi-version`：选项来自磁盘上真实存在的版本目录，
+    /// 写成普通 text 会让「换 NW.js 版本」失去下拉。`fullscreen` 也是必需的：启动计划一直在读
+    /// `gameArgs["fullscreen"]`，manifest 里没有这个键就没有打开全屏的入口。
     static let nwjsSchema: [String: JSONValue] = [
         "version": .object([
             "type": .string("multi-version"),
@@ -355,12 +270,8 @@ public enum EngineDependencies {
         ]),
     ]
 
-    /// EasyRPG 的参数 schema。
-    ///
-    /// ⚠️ 这些是**已装 manifest 里真实存在**的参数（旧版本写进去的），
-    ///    所以 schema 必须继续生成它们，否则重装后用户填过的值没有控件可改。
-    ///    启动计划目前只读 `fullscreen`；其余参数照样传给 EasyRPG，
-    ///    但 `soundfontPath` 由安装期探测决定，`rtpPath` 等仅作透传。
+    /// EasyRPG 的参数 schema。这些是已装 manifest 里真实存在的参数，必须继续生成，否则重装后用户填过的值
+    /// 没有控件可改。启动计划目前只读 `fullscreen`，其余照传；`soundfontPath` 由安装期探测决定。
     static let easyrpgSchema: [String: JSONValue] = [
         "encoding": .object(["type": .string("string"), "label": .string("Encoding"), "default": .string("")]),
         "language": .object(["type": .string("string"), "label": .string("Language"), "default": .string("")]),
@@ -386,10 +297,8 @@ public enum EngineDependencies {
         ]),
     ]
 
-    /// Ren'Py 的参数 schema。
-    ///
-    /// ⚠️ 同样是已装 manifest 里的真实参数，`renpyPlan` 目前只传游戏目录，
-    ///    但删掉它们会让用户填过的存档目录与启动命令失去控件。
+    /// Ren'Py 的参数 schema。同样是已装 manifest 里的真实参数：`renpyPlan` 目前只传游戏目录，
+    /// 但删掉它们会让用户填过的存档目录与启动命令失去控件。
     static let renpySchema: [String: JSONValue] = [
         "savedir": .object([
             "type": .string("string"),

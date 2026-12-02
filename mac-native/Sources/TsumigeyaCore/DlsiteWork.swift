@@ -1,15 +1,7 @@
-// DLsite 元数据的数据模型与**本地判据**（纯函数，零网络）。
+// DLsite 元数据的数据模型与本地判据（纯函数，零网络）。
 //
-// 契约：D18（元数据**旁挂** library-meta.json）/ D19（只解析 contents JSON）/ D24（搜索不自动选）
-//       D25（可编辑字段不含 rj）/ D26（editedFields 保护）
-//
-// ===== 这一层特意与网络抓取分开 =====
-//
-// RJ 提取与 HTML 解析是**纯字符串操作**，可以 100% 单测；
-// 而网络抓取（`DLsiteClient`）依赖真实站点，只能端到端验。
-//
-// ⚠️ 分开的好处：先证明「从路径/readme 里正确提取 RJ」，
-//    再去碰网络 —— 而后者才是最不稳定、最难断言的。
+// RJ 提取与 HTML 解析是纯字符串操作，可单测；网络抓取在 `DLsiteClient` 中单独验证。
+// 元数据旁挂 `library-meta.json`，只解析 contents JSON，搜索不自动取首条。
 import Foundation
 
 // MARK: - RJ 号
@@ -22,8 +14,7 @@ public enum RJNumber {
     ///
     /// - Returns: 规范化后的 `RJ<6-8位数字>`；非法返回 nil。
     ///
-    /// ⚠️ **6~8 位**：DLsite 的 RJ 号目前是 6 位（如 RJ294126），
-    ///    但历史上出现过更长的，留 8 位余量。
+    /// 位数取 6~8：现有 RJ 号为 6 位，历史上出现过更长的，留 8 位余量。
     public static func normalize(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -43,12 +34,8 @@ public enum RJNumber {
 
     /// 从任意文本里提取 RJ 号候选（按出现顺序去重）。
     ///
-    /// ⚠️ **不加词边界前缀**：`RJ294126` 常紧跟中文或下划线，
-    ///    加 `\b` 反而漏掉（`_` 在正则里算单词字符，`RJ294126_作品` 就匹配不到词边界）。
-    ///
-    /// ⚠️ **尾部必须有 `(?!\d)`**：防止把 `RJ29412699` 截成 `RJ294126`。
-    ///    这个负向断言是本文件最容易漏掉的一条 —— 少了它，
-    ///    一个 9 位数字会被当成合法的 8 位 RJ。
+    /// 不加词边界前缀：`RJ294126` 常紧跟中文或下划线，加 `\b` 会漏匹配
+    /// （`_` 在正则里算单词字符）。尾部必须有 `(?!\d)`，否则 9 位数字会被截成 8 位 RJ。
     public static func candidates(in value: String?) -> [String] {
         guard let value, !value.isEmpty else { return [] }
 
@@ -70,13 +57,9 @@ public enum RJNumber {
 
     /// 从游戏路径猜 RJ 号。
     ///
-    /// 优先级（§4.6）：
-    ///   ① **目录名**（用户多半把游戏解到 `RJ294126 作品名/`）
-    ///   ② 路径各段（从最深层往上）
-    ///   ③ readme 文件（只读头部若干字节，别整份进内存）
+    /// 优先级：目录名 → 路径各段（由深到浅）→ readme 头部。
     ///
-    /// - Returns: **按优先级排序**的候选。UI 默认取 `[0]`，
-    ///   多个不同 RJ 时**让用户选**（不瞎猜，D24 的取向）。
+    /// - Returns: 按优先级排序的候选。UI 默认取 `[0]`，出现多个不同 RJ 时交由用户选择。
     public static func detectFromPath(
         gamePath: String,
         maxReadmeBytes: Int = 256 * 1024,
@@ -140,8 +123,7 @@ public enum RJNumber {
 
     /// 只读文件头部若干字节。
     ///
-    /// ⚠️ **别整份读**：readme 可能很大（有些是几百 KB 的游戏说明），
-    ///    而 RJ 号总在开头附近。整份读进内存是浪费，还可能卡住 UI。
+    /// readme 可能达数百 KB 而 RJ 号总在开头附近，整份读入既浪费内存又可能阻塞 UI。
     static func readHead(file: String, limit: Int, fm: FileManager) -> String {
         guard let handle = FileHandle(forReadingAtPath: file) else { return "" }
         defer { try? handle.close() }
@@ -164,7 +146,7 @@ public struct DlsiteWork: Sendable, Equatable {
     public var titleSub: String?
     /// 社团名。
     public var circle: String?
-    /// 封面 URL（**必须已经在 `img.dlsite.jp` 白名单内**，D22）。
+    /// 封面 URL（必须已在 `img.dlsite.jp` 白名单内）。
     public var coverUrl: String?
     /// 作品类型码（`ADV` / `RPG` / `SLN` ...）。
     public var workType: String?
@@ -233,23 +215,20 @@ public struct DlsiteWork: Sendable, Equatable {
     }
 }
 
-/// 用户手动改过的字段（刷新时不覆盖，D26）。
+/// 用户手动改过的字段（刷新时不覆盖）。
 public enum EditedFields {
     /// 哪些字段被用户改过（存成 `[String]`）。
     ///
-    /// ⚠️ **`rj` 不在可编辑列表里**（D25）：改 RJ 等于换一部作品，
-    ///    那应该在查找界面重新确认，而不是在编辑页手打。
+    /// `rj` 不在可编辑列表内：改 RJ 等于换一部作品，应在查找界面重新确认。
     public static let editable = [
         "title", "titleSub", "circle", "coverUrl",
         "workType", "ageRating", "description", "releaseDate", "series", "tags", "languages",
         "creators", "voiceActors", "supportedSystems",
     ]
 
-    /// 合并新旧元数据：**被用户改过的字段刷新时不覆盖**。
+    /// 合并新旧元数据：被用户改过的字段刷新时不覆盖。
     ///
-    ///
-    /// ⚠️ 这是 D26 的核心。用户手改的值属于用户 ——
-    ///    刷新元数据（比如重新抓一次）不该把他改过的标题变回去。
+    /// 用户手改的值优先于新抓取结果，避免刷新把自定义标题改回去。
     public static func merge(
         old: DlsiteWork?, incoming: DlsiteWork, edited: Set<String>
     ) -> DlsiteWork {
@@ -276,7 +255,7 @@ public enum EditedFields {
             !edited.contains(String(key.split(separator: ".").first ?? ""))
         }
 
-        // ⚠️ **RJ 永远以 incoming 为准**（它不可编辑，是作品的唯一标识）
+        // RJ 永远以 incoming 为准（不可编辑，是作品的唯一标识）
         result.rj = incoming.rj
         return result
     }

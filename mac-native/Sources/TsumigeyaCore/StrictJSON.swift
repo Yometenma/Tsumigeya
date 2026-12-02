@@ -1,27 +1,19 @@
 // RFC 8259 严格 JSON 校验（只判合法性，不构造值）。
 //
-// ===== 为什么需要这一层 =====
+// macOS 26 的 Foundation `JSONSerialization` 容忍尾逗号（`{"name":"x",}` 能解析成功），
+// 而 nw.js 读 app 清单走 Chromium 的 `JSON.parse`，严格拒绝。
+// 判据不同会留下难查的空档：启动器解析成功、判定清单没问题，nw.js 却拒绝加载，
+// 用户看到的是点了没反应。
 //
-// macOS 26 的 Foundation `JSONSerialization` **容忍尾逗号**（实测：`{"name":"x",}`
-// 能解析成功），而 nw.js 读 app 清单走的是 Chromium 的 `JSON.parse` —— 严格拒绝。
+// 所以清单状态不能只按「能不能解析」判，还要判原文是否是严格 JSON。
+// 不严格的清单可以在兼容目录里重写成标准 JSON 交给 nw.js（不改游戏文件）。
 //
-// 判据不同会造成一个很难查的空档：
-//   启动器解析成功 → 判定「清单没问题，不用兼容」→ 直接交给 nw.js
-//   nw.js 却因为尾逗号拒绝加载 → 用户看到的是「点了没反应」
+// 不用 JSONSerialization 转一遍再比对：它能产出合法 JSON，但发现不了原文的问题；
+// 这里要的是「原文是否合法」。BOM 不算问题——Chromium 的 JSON 读取器会跳过 UTF-8 BOM，
+// 这里与之对齐，避免为正常游戏白白生成兼容目录。
 //
-// 所以清单状态不能只用「能不能解析」来判，还要判「原文是不是严格 JSON」。
-// 不严格的清单同样可以在兼容目录里重写成标准 JSON 交给 nw.js（不改游戏文件）。
-//
-// ===== 为什么不用 JSONSerialization 转一遍再比对 =====
-//
-// 它能把对象重新序列化成严格 JSON，但**发现不了原文的问题** ——
-// 我们要的是「原文是否合法」，不是「能不能转成合法」。
-//
-// ⚠️ BOM 不算问题：Chromium 的 JSON 读取器会跳过 UTF-8 BOM，这里与之对齐，
-//    避免为正常游戏白白生成兼容目录。
-//
-// ⚠️ switch 的 case pattern 里不能写 `UInt8(ascii:)`（那是初始化器调用，不是常量），
-//    所以 pattern 一律用十六进制字面量，旁边标注对应字符。
+// `switch` 的 case pattern 里不能写 `UInt8(ascii:)`（那是初始化器调用，不是常量），
+// 所以 pattern 一律用十六进制字面量，旁边标注对应字符。
 import Foundation
 
 public enum StrictJSON {
@@ -101,7 +93,7 @@ public enum StrictJSON {
                 switch bytes[index] {
                 case 0x2C:                       // ,
                     index += 1
-                    // 关键：`,` 后面必须是下一个成员，**不能直接是 `}`**（那正是尾逗号）
+                    // `,` 后面必须是下一个成员，不能直接是 `}`（那正是尾逗号）
                 case 0x7D:                       // }
                     index += 1
                     return true

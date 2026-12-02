@@ -1,31 +1,21 @@
 // JSON 读写层（原子写）。
 //
-// 契约：写文件规则照上游 worker.cjs:38-48
+// 写文件序列：校验旧文件 → 备份 .tsumigeya-bak → 写 .tmp → rename。
+// rename 在同一文件系统上是原子的，最坏结果是仍是旧的那份；
+// 直接覆写若中途断电或磁盘满，会得到半新半旧的文件，新数据读不出、旧数据也回不去。
 //
-// ===== 为什么要原子写（不是"保险起见"）=====
+// 备份是「写进去的是坏数据」时唯一的回退点（比如序列化写了个空对象）。
+// 顺序不能调：先备份再写，反过来备份到的可能是已经写坏的新内容。
 //
-// 写文件序列必须是：**校验旧文件 → 备份 .tsumigeya-bak → 写 .tmp → rename**
-//
-// 为什么 `.tmp` + `rename`：POSIX 的 `rename` 对同一文件系统是**原子**的。
-// 直接覆写若在中途断电/磁盘满，后果是**文件半新半旧** —— 既读不出新数据，
-// 也回不去旧数据。而 rename 的最坏结果是「还是旧的那份」，那是可接受的。
-//
-// 为什么还要备份：rename 保住了「不半截」，但保不住「写进去的是坏数据」
-// （比如序列化逻辑有 bug 写了个空对象）。这时候备份是唯一回退点。
-//
-// ⚠️ **顺序不能调**：先备份再写。反过来（先写后备份）意味着
-//    备份的那份可能是**已经写坏了的新内容**，等于没有备份。
-//
-// ⚠️ **读坏了不要删**：读到非法 JSON 时把它改名成 `.corrupt-<时间戳>`
-//    再继续，**绝不静默删除**。用户的数据可能只是格式错了，
-//    他还有机会拿回来；静默删掉就是永久丢。
+// 读到非法 JSON 时改名为 `.corrupt-<时间戳>` 再继续，绝不静默删除：
+// 用户数据可能只是格式错了，静默删掉就是永久丢失。
 import Foundation
 
 /// 一次读盘的结果。
 public enum LoadResult<Value: Sendable>: Sendable {
     /// 读到了并且能解析。
     case loaded(Value)
-    /// 文件不存在（**正常状态**，不是错误 —— 首次运行就是这样）。
+    /// 文件不存在（正常状态，不是错误：首次运行就是这样）
     case missing
     /// 文件存在但读不出/解析失败。`backupPath` 是改名保留的那份。
     case corrupt(LoadFailure)
@@ -104,7 +94,7 @@ public enum JSONStore {
 
     /// 原子写：备份 `.bak` → 写 `.tmp` → rename。
     ///
-    /// - Returns: 成功时返回 nil，失败时返回错误描述（**不抛** —— 调用方要能继续）。
+    /// - Returns: 成功时返回 nil，失败时返回错误描述（不抛，调用方要能继续）
     public static func save<T: Encodable>(
         _ value: T,
         to url: URL,
@@ -127,7 +117,7 @@ public enum JSONStore {
                 _ = try JSONDecoder().decode(JSONValue.self, from: previous)
                 try previous.write(to: bak, options: .atomic)
             } catch {
-                // 备份失败就**不继续**。没有回退点的新写入，风险高于收益。
+                // 备份失败就不继续：没有回退点的新写入，风险高于收益。
                 return "backup failed: \(error.localizedDescription)"
             }
         }
@@ -142,7 +132,7 @@ public enum JSONStore {
         }
     }
 
-    /// 把坏文件改名保留（**绝不删除**，见文件头）。
+    /// 把坏文件改名保留（绝不删除）。
     /// - Returns: 改名后的路径；改名失败时返回 nil（原文件原地不动）。
     private static func quarantine(_ url: URL, fileManager: FileManager) -> String? {
         let stamp = ISO8601DateFormatter().string(from: Date())
@@ -161,9 +151,8 @@ public enum JSONStore {
 
     /// 默认 Encoder：输出可读的 JSON（带缩进 + 中文不转义）。
     ///
-    /// ⚠️ 中文不转义很重要：这些 JSON 是用户**会打开看**的数据文件
-    /// （`games.json` 里全是日文/中文游戏名）。`\u65e5` 那种形式人眼没法读，
-    /// 也会让「手动编辑修一下」变得不可能。
+    /// 这些 JSON 是用户会打开看的数据文件（`games.json` 里全是日文/中文游戏名），
+    /// `\u65e5` 那种形式人眼没法读，也让手动修一下变得不可能。
     public static var defaultEncoder: JSONEncoder {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

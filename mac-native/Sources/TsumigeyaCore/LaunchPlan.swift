@@ -1,24 +1,8 @@
 // 启动计划（纯数据 + 一个可选前置动作）。
-//
-// 契约：D53 / D54 / D55
-//
-// ===== D53：自实现启动，不碰游戏文件 =====
-//
-// 上游 launcher 542 行里真正启动只有第 534 行 `exec("nw" "gameFolder")`，
-// 其余 533 行全是附加功能，**我们一律不做**：
-//   · copyCheatFiles / removeCheatFiles          往游戏目录塞作弊文件
-//   · modifyMVMainJs / modifyMZMainJs            **改写游戏的 js/main.js**
-//   · applyProtection / removeProtection         改 package.json 的 chromium-args
-//   · patchRpgmGetPixel                          改游戏取色函数
-// 自实现启动的默认行为就是「不碰游戏目录」——这是 M4.0 最主要的收益。
-//
-// ===== D54：用 args 数组，不拼命令行字符串 =====
-// `Process.arguments` 天然处理空格 / 中文 / 引号，不用自己写 quote()。
-// 上游四个 launcher 各自写了一份 quote，那正是在补这个坑。
-//
-// ===== D55：进程必须能脱离启动器存活 =====
-// **Swift 的 Process 天然满足**（实测：父进程 exit(0) 后子进程仍存活，TTY 变成 ??），
-// 但要保留这个意图：stdio 全部接 nullDevice。
+// 不碰游戏文件：上游 launcher 里除 exec 之外的附加功能（塞作弊文件、改写 js/main.js、
+// 改 package.json 的 chromium-args、改取色函数）一律不做。
+// 用 args 数组而不是拼命令行字符串：`Process.arguments` 天然处理空格、中文与引号。
+// 进程必须能脱离启动器存活：父进程退出后子进程继续跑，所以 stdio 全部接 nullDevice。
 import Foundation
 
 /// 一次启动的上下文。
@@ -27,14 +11,14 @@ public struct LaunchContext: Sendable {
     public let folder: String
     /// 用户的原始 gamePath（可能是文件夹里的某个 exe）。
     public let gamePath: String
-    /// 引擎参数（**版本值已修正成真实目录名**）。
+    /// 引擎参数（版本值已修正成真实目录名）。
     public let gameArgs: [String: JSONValue]
     /// 游戏标题（Ren'Py 拿它当存档目录名）。
     public let gameTitle: String
     public let gameID: String
     /// 数据目录（引擎模块所在处）。
     public let dataDir: String
-    /// 架构（`arm64` / `x64`）。**由调用方传，不自己读**（单测要覆盖两种）。
+    /// 架构（`arm64` / `x64`）。由调用方传，不自己读（单测要覆盖两种）。
     public let arch: String
 
     public init(
@@ -55,7 +39,7 @@ public struct LaunchContext: Sendable {
 public struct LaunchPlan: Sendable {
     /// 要执行的二进制绝对路径。
     public let binary: String
-    /// 参数**数组**（D54）。
+    /// 参数数组（不拼命令行字符串）。
     public let args: [String]
     /// 工作目录（默认取游戏目录）。
     public let cwd: String?
@@ -73,18 +57,11 @@ public struct LaunchPlan: Sendable {
 }
 
 /// 启动失败的原因分类。
-///
-/// ⚠️ `ENOENT` **有两种含义，必须分开**（否则文案会误导用户去「重装引擎」）：
-///   · binary 不存在 → `.engineBinaryMissing`（真的没装 / 装错版本）
-///   · cwd 不存在    → `.gameFolderMissing`（游戏目录被删了，不是引擎问题）
-///
-/// 判据是**先查 cwd 再查 binary** —— 反过来会把「游戏目录被删」误报成「引擎没装」。
-///
-/// ⚠️ 必须实现 `Error`：Swift 的 `Result<Success, Failure>` 要求
-///    `Failure: Error`（`throws`/`throw` 语义的残留）。它**不**是 throw，
-///    我们仍然用 `Result` 返回值来表达「预期内的失败」，
-///    只有真正的意外才 throw（D36 的取向：
-///    `launch` 有诊断失败时返回结构化结果，**不抛**）。
+/// `ENOENT` 有两种含义必须分开，否则文案会误导用户去重装引擎：binary 不存在 →
+/// `.engineBinaryMissing`；cwd 不存在 → `.gameFolderMissing`。判据是先查 cwd 再查 binary，
+/// 反过来会把「游戏目录被删」误报成「引擎没装」。
+/// 必须实现 `Error`：`Result` 的 Failure 要求它。这里仍用返回值表达预期内的失败，
+/// 有诊断失败时返回结构化结果而不抛。
 public enum LaunchFailure: Error, Sendable, Equatable {
     case engineBinaryMissing(binary: String)
     case gameFolderMissing(folder: String)
@@ -156,16 +133,11 @@ public enum LaunchPlanner {
         }
     }
 
-    // MARK: - 其余四个引擎（P3）
+    // MARK: - 其余四个引擎
 
-    /// KiriKiri / NScripter / Siglus / Godot 的通用启动方案。
-    ///
-    /// 这四个的共同点：**参数都是「游戏目录」**，二进制位置各自不同。
-    ///
-    /// ⚠️ 它们**没有已装样本可验**（用户机器上只装了 4 个引擎，这 4 个都不在）。
-    /// 路径来自**真下载包解压后的实测结构**（见 `BinaryPaths` 各函数的注释），
-    /// 但**启动参数**沿用各自 CLI 的通用约定 —— 这一点必须诚实：
-    /// 参数可能不对，但那会在**真机上启动时才暴露**，而现在没有样本可验。
+    /// KiriKiri / NScripter / Siglus / Godot 的通用启动方案：参数都是「游戏目录」，
+    /// 二进制位置各自不同（见 `BinaryPaths` 各函数的注释）。
+    /// 这几个引擎没有已装样本可验，启动参数沿用各自 CLI 的通用约定。
     static func genericPlan(
         _ ctx: LaunchContext, engine: String,
         fileExists: (String) -> Bool, listDir: (String) -> [String]
@@ -187,25 +159,12 @@ public enum LaunchPlanner {
 
     // MARK: - NScripter（ONSyuri）
 
-    /// ONS 的启动方案。
-    ///
-    /// ===== 为什么不能和 KiriKiri / Siglus / Godot 共用 genericPlan =====
-    ///
-    /// 那三个的 CLI 只吃「游戏目录」一个位置参数；ONS 不是：
-    ///
-    ///   · 目录要显式给 `-r`（ONScripter 没有位置参数，裸目录会被忽略）
-    ///   · 脚本编码不给 `--enc` 就用 ONSyuri 的默认 **gbk** —— 日文原版直接乱码
-    ///   · 必须有字体：游戏目录没 `default.ttf` 时一个字都画不出来
-    ///
-    /// ===== 非 ASCII 目录名必须走 ASCII 别名（实测）=====
-    ///
-    /// ONS 内部用 `fopen` 拼路径。DLsite 作品解压出来常是日文目录名
-    /// （实测 `ココロのクサリ２体験版`），Windows 上它按 ANSI 代码页解析，
-    /// 直接报 `can't open any of 0.txt, 00.txt, nscript.dat`。
-    /// 换成纯 ASCII 路径后立刻正常。
-    ///
-    /// 所以这里沿用 mkxp-z 的 D72 做法：需要时建一个 `/tmp` 下的 ASCII 符号链接，
-    /// `-r` 与 cwd 都用别名，链接仍指向真实目录（游戏写存档也落回真实目录）。
+    /// ONS 的启动方案，不能与 KiriKiri / Siglus / Godot 共用 genericPlan：
+    /// 目录必须显式给 `-r`（ONScripter 没有位置参数，裸目录会被忽略）；编码不给 `--enc`
+    /// 会落到 ONSyuri 的默认 gbk，日文原版直接乱码；没有 `default.ttf` 时画不出字。
+    /// ONS 内部用 `fopen` 拼路径，日文目录名会因 ANSI 代码页解析失败而找不到脚本：
+    /// 需要时在 `/tmp` 下建 ASCII 符号链接，`-r` 与 cwd 都用别名，链接仍指向真实目录，
+    /// 存档也落回真实目录。
     static func nscripterPlan(
         _ ctx: LaunchContext,
         fileExists: (String) -> Bool,
@@ -254,21 +213,11 @@ public enum LaunchPlanner {
 
     // MARK: - NW.js
 
-    /// NW.js / Tyrano 的启动方案。
-    ///
-    /// 参数是 `<app 目录>`，cwd 保持游戏目录。
-    ///
-    /// ===== package.json 的 name 兼容层 =====
-    ///
-    /// 有些游戏导出的 `package.json` 里 `"name": ""`（实测 FateEmpire of Dirt）。
-    /// nw.js 把 app 当 Chrome 扩展加载，`name` 非法时直接弹
-    /// “Required value 'name' is missing or invalid.” 然后退出 —— 表现就是
-    /// 「点了开始游戏什么都没发生」（进程起过、窗口不出现）。
-    ///
-    /// 这时改用数据目录里的兼容 app 目录（符号链接回游戏目录，见 `NwjsAppShim`），
-    /// **游戏文件一个字节都不改**（D53）。
-    ///
-    /// ⚠️ 诊断（`performPreparation: false`）只回报「将会用哪个目录」，不产物。
+    /// NW.js / Tyrano 的启动方案：参数是 app 目录，cwd 保持游戏目录。
+    /// package.json 兼容层只补 `name`（nw.js 按 Chrome 扩展校验，name 非法直接拒绝加载，
+    /// 进程活着却没有窗口），`main` 等其余字段原样保留，游戏文件一个字节都不改：
+    /// 兼容目录建在数据目录里，用符号链接指回游戏目录（见 `NwjsAppShim`）。
+    /// 诊断（`performPreparation: false`）只回报会用哪个目录，不产物。
     static func nwjsPlan(
         _ ctx: LaunchContext, engine: String, fileExists: (String) -> Bool,
         performPreparation: Bool = true
@@ -293,27 +242,18 @@ public enum LaunchPlanner {
 
         var args: [String] = [appFolder]
         if ctx.gameArgs["fullscreen"]?.boolValue == true {
-            args.append("--start-fullscreen")   // 游戏目录**之后**（见上）
+            args.append("--start-fullscreen")   // 放在游戏目录之后
         }
         return .success(LaunchPlan(binary: binary, args: args, cwd: ctx.folder, engine: engine))
     }
 
     // MARK: - mkxp-z
 
-    /// mkxp-z 的启动方案。
-    ///
-    /// ⚠️ mkxp-z **不接受命令行参数**，一切配置走 app 包内的 `mkxp.json`。
-    /// ⚠️ **不传 cwd**：这份二进制不看 cwd，传了反而让「配置到底在哪」更难判
-    ///    （v0.5.2 就是被 cwd 误导成「按 cwd 找配置」）。
-    ///
-    /// ===== 启动前的三步处置（顺序不能错）=====
-    ///   ① 修 Game.ini 的 Title（D71）
-    ///   ② 建 ASCII 符号链接（D72）
-    ///   ③ 写配置到 **app 包内**
-    ///
-    /// 顺序反了会怎样：
-    ///   · 先写配置再修 Title → 配置对了，但 mkxp-z 还是因为 ini 读不出而回落 RGSS 1
-    ///   · 先写配置再建链接 → 配置里是中文路径 → 直接 `Unknown encoding`
+    /// mkxp-z 的启动方案：不接受命令行参数，一切配置走 app 包内的 `mkxp.json`；
+    /// 不传 cwd（这份二进制不看 cwd，传了只会让配置位置更难判）。
+    /// 启动前三步顺序固定：① 修 Game.ini 的 Title ② 建 ASCII 符号链接 ③ 写配置到 app 包内。
+    /// 反了会坏：先写配置再修 Title → ini 读不出仍回落 RGSS 1；先写配置再建链接 → 配置里是
+    /// 中文路径，直接 `Unknown encoding`。
     static func mkxpzPlan(
         _ ctx: LaunchContext, fileExists: (String) -> Bool,
         performPreparation: Bool = true
@@ -325,7 +265,7 @@ public enum LaunchPlanner {
 
         // 诊断只检查可行性，不能改写 Game.ini、创建别名或覆盖 app 内配置。
         if performPreparation {
-            // ① 修 Title（D71）：删掉 ini 也照样能跑，失败只记不拦
+            // ① 修 Title：删掉 ini 也照样能跑，失败只记不拦
             let iniWarning = MkxpzConfig.sanitizeGameIniTitle(gameDir: ctx.folder)
             if let iniWarning {
                 FileHandle.standardError.write(
@@ -357,7 +297,7 @@ public enum LaunchPlanner {
                 }
             } catch { return .failure(.spawnFailed(message: String(format: L10n.string("辅助配置检查失败：%@"), "\(error.localizedDescription)"))) }
             if let writeError = MkxpzConfig.write(config, to: configPath) {
-                // 写配置失败 → **不启动**。没有配置它必然弹错误框，比不启动更糟。
+                // 写配置失败 → 不启动：没有配置它必然弹错误框，比不启动更糟。
                 return .failure(.spawnFailed(message: String(format: L10n.string("写 mkxp.json 失败：%@"), "\(writeError)")))
             }
         }
@@ -368,9 +308,8 @@ public enum LaunchPlanner {
 
     // MARK: - EasyRPG
 
-    /// EasyRPG 的启动方案。
-    ///
-    /// 参数：游戏目录。全屏与缩放用官方 man page 的 `--fullscreen` / `--scaling`（D80）。
+    /// EasyRPG 的启动方案：参数是游戏目录，全屏与缩放用官方 man page 的
+    /// `--fullscreen` / `--scaling`。
     static func easyrpgPlan(
         _ ctx: LaunchContext, fileExists: (String) -> Bool
     ) -> Result<LaunchPlan, LaunchFailure> {
@@ -383,8 +322,7 @@ public enum LaunchPlanner {
         if ctx.gameArgs["fullscreen"]?.boolValue == true {
             args.append("--fullscreen")
         }
-        // 音源：**只在文件真的存在时才传**。
-        // 传一个不存在的路径会让 EasyRPG 启动即报错。
+        // 音源只在文件真的存在时才传，传不存在的路径会让 EasyRPG 启动即报错。
         let soundfont = BinaryPaths.easyrpgSoundfont(ctx.dataDir)
         if fileExists(soundfont) {
             args.append(contentsOf: ["--soundfont", soundfont])
@@ -394,9 +332,7 @@ public enum LaunchPlanner {
 
     // MARK: - Ren'Py
 
-    /// Ren'Py 的启动方案。
-    ///
-    /// ⚠️ Ren'Py 的二进制是 `renpy.sh`（脚本），两种布局都可能（平铺 / 带版本目录）。
+    /// Ren'Py 的启动方案。二进制是 `renpy.sh`（脚本），平铺与带版本目录两种布局都可能。
     static func renpyPlan(
         _ ctx: LaunchContext, fileExists: (String) -> Bool
     ) -> Result<LaunchPlan, LaunchFailure> {

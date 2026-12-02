@@ -1,52 +1,13 @@
 // manifest 读取 + gameArgs 缺省值合并。
-//
-// 契约：D62 / D61
-//
-// ===== 本文件是「为什么佣兵的冒险启动失败」的答案 =====
-//
-// 最初写 mkxp.json 时只用**用户存的值**，于是配置里只有 3 项：
-//   gameFolder / RTP / rgssVersion
-//
-// 结果 mkxp-z 崩在：
-//   `Failed loading .../kernel32: dlopen(...): no such file`
-//   `from WF-RGSS Scripts rev-29:776:in initialize'`
-//
-// **真正的原因**：`preloadScript` 这个参数**没传**。
-// 它的 manifest 默认值是
-//   `<dataDir>/modules/mkxpz/deps/kawariki/kawariki/preload.rb`
-// —— 那个 **kawariki 预载脚本**就是给 Ruby 补 Windows API 兼容层的
-// （`kernel32` 正是它提供的）。不传它 → 脚本加载 `kernel32` 失败 → 游戏起不来。
-//
-// 症状是「之前明明能跑，现在起不来」。能跑的实现有这一步：
-// **按 manifest schema 给 gameArgs 补缺省值**。这一步最初漏掉了。
-//
-// ===== 合并语义（四条，每条改一条用户的既有配置就会变）=====
-//
-//   ① **只补缺、不覆盖**：用户填过 `fullscreen: true`，schema 默认 false → 保留 true。
-//      判据是「这个键在不在」，**不是**用 `??` 判空 ——
-//      因为**已存的值可能是 `false` / `''` / `0` 这种合法空值**，
-//      用 `??` 会把它们当「没填」覆盖掉。
-//
-//   ② **未知键原样保留**：manifest 里已经没有的参数（我们砍掉的那 49 个）留在
-//      `gameArgs` 里不会被删。理由：那是**用户磁盘上的数据**，删掉等于替用户做决定；
-//      而且启动时只读认识的键，留着无害。
-//
-//   ③ **`multi-version` 不补默认值**：nwjs 的 `version` 默认是空串，而真实目录名
-//      是 `v0.106.1`。补默认值会让「用户什么都没选」变成「用户选了 0.106.1」
-//      → 拼出不存在的路径 → 点启动没反应。**补空串也一样有害**，
-//      所以这一类整个跳过，由版本修正逻辑探测真实目录。
-//
-//   ④ **`changed` 只表示「真的补了东西」**：调用方据此决定要不要落盘。
-//      「值已经是对的」不算 changed —— 否则每次启动都会写一次 games.json。
-//
-// ===== 还有一条顺序规则（必须记住）=====
-//
-// **先展开 `<dataDir>` 占位符，再 merge。**
-//
-// 为什么：`preloadScript` 的默认值里写着 `<dataDir>` 占位符，
-// 它**只能在启动时展开**（manifest 属于「引擎定义」，数据目录属于「这台机器的安装」）。
-// 顺序反了 → 占位符还没展开就 merge 进去 → 写进 mkxp.json 的是字面量
-// `<dataDir>/modules/...` → mkxp-z 按字面路径去找 → **找不到**。
+// 只写用户存过的值会漏掉 schema 默认值，`preloadScript` 就在其中：缺了它 Ruby 侧加载不到
+// kawariki 预载脚本提供的 Windows API 兼容层（kernel32），游戏直接起不来。
+// 合并语义四条：
+// ① 只补缺、不覆盖：判据是键在不在，不能用 `??` 判空（已存值可能是 false / '' / 0）。
+// ② 未知键原样保留：那是用户磁盘上的数据，启动只读认识的键。
+// ③ `multi-version` 不补默认值：默认空串会拼出不存在的版本目录，真实目录交给版本修正探测。
+// ④ `changed` 只表示真的补了东西，调用方据此决定是否落盘。
+// 占位符（如 `<dataDir>`）随默认值一起合并进 gameArgs，再由 `expandPlaceholders` 在运行期替换：
+// manifest 属于引擎定义，数据目录属于本机安装。
 import Foundation
 
 // MARK: - manifest 模型
@@ -56,13 +17,9 @@ public struct GameArgDef: Sendable, Equatable {
     /// `boolean` / `text` / `int` / `float` / `dropdown` / `select` / `multi-version` / `array`
     public var type: String?
     public var label: String?
-    /// 默认值。`nil` = schema 没写默认值 → **不猜**。
+    /// 默认值。`nil` = schema 没写默认值 → 不猜。
     public var defaultValue: JSONValue?
-    /// `dropdown` 类型的固定选项。
-    ///
-    /// ⚠️ 只在 `type == "dropdown"` 时有意义。**空选项要回落成 text**
-    /// （否则会画一个「有下拉但是空的」控件 —— 点了没东西可选，
-    /// 比不能改更糟，见 `EngineArgs.control`）。
+    /// `dropdown` 的固定选项。空选项要回落成 text，否则下拉点了没东西可选。
     public var options: [String]?
 
     public init(
@@ -81,18 +38,13 @@ public struct Manifest: Sendable {
     public var name: String
     public var version: String
     public var autodetect: DetectRule?
-    /// 参数 schema（**含默认值**，这是补缺省值的来源）。
+    /// 参数 schema（含默认值，补缺省值的来源）。
     public var gameArgs: [String: GameArgDef]
-    /// 参数名的**声明顺序**（= manifest 里写的顺序）。
-    ///
-    /// ⚠️ 为什么要单独存：Swift 字典不保序，
-    ///    而参数表单的显示顺序应按作者写的顺序（不是字母序）。
-    ///    用字母序会把 `rgssVersion` 排在 `fullscreen` 前面 → 用户看到的顺序与设计不符。
+    /// 参数名的声明顺序（= manifest 里写的顺序）。Swift 字典不保序，按字母序会把
+    /// `rgssVersion` 排到 `fullscreen` 前面，表单顺序与作者写的顺序不符。
     public var gameArgOrder: [String]
-    /// 依赖表（**顺序有意义**：安装时用户看到进度条先动主二进制）。
-    ///
-    /// ⚠️ `[String: ...]` 的遍历顺序**不稳定**，所以这里额外保留一个有序的名字列表。
-    /// 安装编排要靠这个顺序 —— 用字典的 key 顺序会让「先下主二进制」这个体验变成随机的。
+    /// 依赖表，顺序有意义：安装时进度条先动主二进制，所以要单独保留有序名字列表
+    /// （字典遍历顺序不稳定）。
     public var dependencyOrder: [String]
     /// 依赖规格（名字 → 规格）。
     public var dependencies: [String: DependencySpec]
@@ -121,14 +73,8 @@ public struct Manifest: Sendable {
         }
     }
 
-    /// 按声明顺序排好的参数列表（编辑页参数表单用）。
-    ///
-    /// ⚠️ **用 `gameArgOrder` 而不是字典 keys**：Swift 字典不保序，
-    ///    按字母序会把 `rgssVersion` 排在 `fullscreen` 前面，
-    ///    用户看到的顺序与设计不符。
-    ///
-    /// ⚠️ 但要**兜住 schema 里有、order 里没有的**（手改过 manifest 的情况）：
-    ///    追加到末尾，不能静默丢掉（丢掉 = 参数在界面上消失）。
+    /// 按声明顺序排好的参数列表（编辑页表单用）。用 `gameArgOrder` 而非字典 keys；
+    /// schema 里有、order 里没有的追加到末尾，不能静默丢掉（丢掉等于参数从界面消失）。
     public var orderedGameArgs: [(name: String, def: GameArgDef)] {
         var result = gameArgOrder.compactMap { name -> (String, GameArgDef)? in
             guard let def = gameArgs[name] else { return nil }
@@ -166,11 +112,9 @@ extension Manifest: Codable {
         }
         self.autodetect = rule
 
-        // gameArgs：形状是 { name: { type, label, default, options } }
-        //
-        // ⚠️ **顺序**：`[String: JSONValue].self` 解码不保序，
-        //    所以 order 用 `keyedContainer.allKeys`（那是**文件里的原始顺序**）。
-        //    两次解码同一个文件，allKeys 的顺序是稳定的。
+        // gameArgs 形状是 { name: { type, label, default, options } }。
+        // order 取 `keyedContainer.allKeys`：`[String: JSONValue]` 解码不保序，而 allKeys 是文件里的
+        // 原始顺序，同一份文件两次解码稳定。
         var args: [String: GameArgDef] = [:]
         var argOrder: [String] = []
         if let keyed = try? c.nestedContainer(
@@ -191,11 +135,8 @@ extension Manifest: Codable {
         self.gameArgs = args
         self.gameArgOrder = argOrder
 
-        // dependencies：形状是 { name: { arch: {link, unzip}, optional, keepSingleDir } }
-        //
-        // ⚠️ 顺序：这里只能拿到字典（**KeyedDecodingContainer 不保证顺序**），
-        //    所以 dependencyOrder 用「allKeys 的顺序」——它至少是**同一份文件里的顺序**。
-        //    实测 manifest 是生成物（D62），键序就是 registry 里的声明顺序，够用。
+        // dependencies 形状是 { name: { arch: {link, unzip}, optional, keepSingleDir } }。
+        // dependencyOrder 用同一份原始键序；manifest 是生成物，键序即 registry 的声明顺序。
         var deps: [String: DependencySpec] = [:]
         var order: [String] = []
         if let raw = try? c.decode([String: JSONValue].self, forKey: AnyCodingKey("dependencies")) {
@@ -219,7 +160,7 @@ extension Manifest: Codable {
                 deps[name] = DependencySpec(
                     builds: builds,
                     optional: obj["optional"]?.boolValue == true,
-                    // ⚠️ D69：默认**保留**单层目录，只有显式 false 才拍平
+                    // 默认保留单层目录，只有显式 false 才拍平
                     keepSingleDir: obj["keepSingleDir"]?.boolValue != false)
                 order.append(name)
             }
@@ -262,7 +203,7 @@ public enum ManifestStore {
             .appendingPathComponent("manifest.json")
     }
 
-    /// 列出**已装**的引擎（modules 下每个目录里都有 manifest.json）。
+    /// 列出已装的引擎（modules 下每个目录里都有 manifest.json）。
     public static func installedEngines(
         dataDir: String, fileManager: FileManager = .default
     ) -> [String] {
@@ -310,10 +251,8 @@ public enum GameArgs {
         return (merged, changed)
     }
 
-    /// 展开 `<dataDir>` 占位符（**必须在 merge 之前**，见文件头）。
-    ///
-    /// manifest 里的默认值带 `<dataDir>` 占位符（如 preloadScript），
-    /// 它只能在启动时展开 —— manifest 属于「引擎定义」，数据目录属于「这台机器的安装」。
+    /// 展开 `<dataDir>` 占位符。manifest 的默认值带占位符（如 preloadScript），
+    /// 只能在运行期展开：manifest 属于引擎定义，数据目录属于本机安装。
     public static func expandPlaceholders(
         _ gameArgs: [String: JSONValue], dataDir: String
     ) -> [String: JSONValue] {
@@ -339,11 +278,8 @@ public enum GameArgs {
         }
     }
 
-    /// 深拷贝（数组/对象递归）。
-    ///
-    /// 为什么不是直接赋值：默认值里有**数组**（mkxpz 的 `RTP` / `preloadScript` / `fontSub`）。
-    /// 直接赋值会让两份 gameArgs 共享同一个数组对象 —— 用户改了一个游戏的 RTP，
-    /// 另一个游戏的 RTP 跟着变。
+    /// 深拷贝（数组/对象递归）。默认值里有数组（mkxpz 的 `RTP` / `preloadScript` / `fontSub`），
+    /// 直接赋值会让多个游戏共享同一个数组对象，改一个另一个跟着变。
     private static func clone(_ value: JSONValue) -> JSONValue {
         switch value {
         case .array(let items): return .array(items.map(clone))
@@ -355,14 +291,8 @@ public enum GameArgs {
         }
     }
 
-    /// **一步到位**：读 manifest → 合并默认值 → 展开占位符。
-    ///
-    /// 这是启动前必须做的完整流程。顺序：**先 merge（补进带占位符的默认值）
-    /// 再 expand（把占位符换成真实路径）**。
-    ///
-    /// 反了会怎样：占位符还没展开就在 merge 里被跳过（因为键已存在）……
-    /// 不对，这里正确答案是：先 merge 是必须的（要先把默认值补进来），
-    /// 然后 expand 才有东西可展开。
+    /// 启动前的完整流程：读 manifest → 补默认值 → 展开占位符。
+    /// 顺序固定：先 merge（把带占位符的默认值补进来）再 expand（换成真实路径）。
     public static func prepare(
         userArgs: [String: JSONValue]?, dataDir: String, engine: String,
         fileManager: FileManager = .default

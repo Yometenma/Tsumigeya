@@ -1,21 +1,19 @@
 // 离线文本替换：不注入运行时，直接改游戏自己的脚本文件。
 //
 // 脚本有两种落盘形式，同一套字节：
+// `0.txt` / `00.txt` → 明文
+// `nscript.dat`      → 每字节 XOR 0x84（ONS 的 encrypt_mode 1）
 //
-//     `0.txt` / `00.txt`  → 明文
-//     `nscript.dat`       → 每个字节 XOR 0x84（ONS 的 encrypt_mode 1）
-//
-// ⚠️ 不注入不是取舍而是**没有通道**：运行时要么是原生移植，要么在 Wine 里，
-//    拿不到脚本 VM。能改的只有文件。
+// 选离线而非注入是因为没有通道：运行时要么是原生移植，要么跑在 Wine 里，拿不到脚本 VM。
 import Foundation
 import CoreFoundation
 
 public extension ONSRuntime.Encoding {
-    /// 读写脚本字节用的编码。`.auto` 没有对应值 —— 调用前必须先解析成具体编码。
+    /// 读写脚本字节用的编码。`.auto` 没有对应取值，调用前必须先解析成具体编码。
     ///
-    /// ⚠️ GBK 走的是 **GB18030** 的编码表：GBK 是它的子集，编码方向对全部 GBK 字一致；
-    ///    解回来的方向更宽松，不会把合法字节判成非法。这不是精确的 GBK 编解码器，
-    ///    但对「改脚本正文」这个用法足够，而且 Foundation 没有独立的 GBK 常量。
+    /// GBK 使用 GB18030 编码表：GBK 是其子集，编码方向一致，解码方向更宽松，
+    /// 不会把合法字节判成非法。这不是精确的 GBK 编解码器，但足以改脚本正文；
+    /// Foundation 没有独立的 GBK 常量。
     var stringEncoding: String.Encoding? {
         switch self {
         case .auto: return nil
@@ -54,8 +52,8 @@ public struct OfflineScriptDocument: Sendable {
     let trailingNewline: Bool
 }
 
-/// 写回结果。`encoding` 是**实际写进去的编码** —— 日文原版脚本塞不下中文时会自动切到 UTF-8，
-/// 调用方必须据此把游戏的 `--enc` 一起改掉，否则运行时还是按原编码读，满屏乱码。
+/// 写回结果。`encoding` 是实际写入的编码 —— 日文原版脚本塞不下中文时会自动切到 UTF-8，
+/// 调用方必须据此同步游戏的 `--enc`，否则运行时仍按原编码读，满屏乱码。
 public struct OfflineWriteResult: Sendable, Equatable {
     public let replaced: Int
     public let encoding: ONSRuntime.Encoding
@@ -153,11 +151,10 @@ public enum OfflineScript {
 
     // MARK: - 解析
 
-    /// 只把「整行以引号开头的行」当作正文：
-    ///   `"テキスト` / `` `テキスト `` / `「テキスト」`
+    /// 只把「整行以引号开头的行」当作正文：`"テキスト` / `` `テキスト `` / `「テキスト」`。
     ///
-    /// ⚠️ 命令行参数里的引号不能碰 —— `bg "bg\room.png",1` 这种行以命令名开头，
-    ///    不会被认成正文。`*label`、`;注释`、`\` 同理。
+    /// 命令行参数里的引号不能碰：`bg "bg\room.png",1` 以命令名开头，不会被认成正文；
+    /// `*label`、`;注释`、`\` 同理。
     static func parseText(_ line: String) -> (prefix: String, content: String, suffix: String)? {
         let characters = Array(line)
         var start = 0
@@ -196,9 +193,8 @@ public enum OfflineScript {
 
     /// 按行切分但保留每行原本的换行符，避免把 CRLF 文件统一成 LF。
     ///
-    /// ⚠️ 不能用 `for character in text` 找 `"\n"`：`\r\n` 在 Swift 里是**一个** Character
-    ///    （扩展字素簇），那样遍历永远匹配不到换行，整个文件会被当成一行。
-    ///    这里按字符串（而不是字素簇）切分。
+    /// 不能用 `for character in text` 找 `"\n"`：`\r\n` 在 Swift 里是一个 Character
+    /// （扩展字素簇），那样遍历永远匹配不到换行。这里按字符串而不是字素簇切分。
     static func splitKeepingEndings(_ text: String) -> [(line: String, ending: String)] {
         let pieces = text.components(separatedBy: "\n")
         var rows: [(String, String)] = []

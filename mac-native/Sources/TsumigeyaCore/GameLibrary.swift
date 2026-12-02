@@ -1,23 +1,17 @@
 // 游戏库的增删改（games.json 的写）。
 //
-// 契约：D10（schema 与上游兼容）/ D18 旁挂存储
-//
-// ===== 这个文件最容易漏的一条：删游戏要清**四处** =====
-//
-//   `games.json` / `library-meta`（元数据）/ `play-stats`（游玩记录）/ **`assignments`（分类归属）**
-//
-// ⚠️ 漏掉后两项的后果很具体：`saveGame` 用 `Math.max(...)+1` 生成 id，
-//    **很容易落回刚删的号** → 新游戏继承了上一个游戏的游玩历史和分类归属。
-//    用户会看到「这个新游戏显示玩了 20 小时」——而他完全不知道原因。
+// 删游戏要清四处旁挂数据：`games.json` / `library-meta`（元数据）/
+// `play-stats`（游玩记录）/ `assignments`（分类归属）。
+// `saveGame` 用 `max(现有数字 id) + 1` 生成 id，很容易落回刚删的号，
+// 漏掉后两项会让新游戏继承上一个游戏的游玩历史与分类归属。
 //
 // 回归测试：Tests/TsumigeyaTests/Library/GameLibraryManagementTests.swift（删除后的清理与部分失败）
 import Foundation
 
 public enum GameLibrary {
 
-    /// 文件名校验（标题/路径的合法性）。
-    ///
-    /// ⚠️ 必须实现 `Error`：`Result` 的失败类型要求它（与 `LaunchFailure` 同一个理由）。
+    /// 文件名校验（标题 / 路径的合法性）。
+    /// 必须实现 `Error`：`Result` 的失败类型要求它（与 `LaunchFailure` 相同）。
     public enum ValidationError: Error, Sendable, Equatable {
         case emptyTitle
         case emptyPath
@@ -43,12 +37,9 @@ public enum GameLibrary {
     ///
     /// - Returns: 新的 map + 实际使用的 id
     ///
-    /// ⚠️ **id 的生成规则是 `max(现有数字 id) + 1`**。
-    ///    这是 D10（上游 schema 兼容）的一部分 —— 上游就是这么算的。
-    ///
-    /// ⚠️ 但它有**副作用**：删掉最后一个游戏之后再添加，会**复用**那个 id（落到同一个数字）。
-    ///    所以删游戏时必须清干净四处旁挂数据（见文件头）。这里不修这个特性
-    ///    （改了会破坏与上游的兼容），而是靠「删除时清干净」来兜。
+    /// id 生成规则是 `max(现有数字 id) + 1`，与上游 schema 一致，改掉会破坏兼容。
+    /// 副作用：删掉最后一个游戏后再添加会复用同一个 id，
+    /// 所以删游戏时必须清干净四处旁挂数据，靠清理兜住而不是改规则。
     public static func save(
         into map: GameMap,
         draft: GameRecord,
@@ -75,7 +66,7 @@ public enum GameLibrary {
             id = String((numericIds.max() ?? 0) + 1)
         }
 
-        // 查重（**排除自己**，否则更新时会和自己冲突）
+        // 查重（排除自己，否则更新时会与自己冲突）
         for (otherId, other) in map.games where otherId != id {
             if other.gameTitle.trimmingCharacters(in: .whitespaces).lowercased()
                 == title.lowercased() {
@@ -83,7 +74,7 @@ public enum GameLibrary {
             }
         }
 
-        // 组装记录（**保留未知字段** —— D10 的双向兼容）
+        // 组装记录（保留未知字段）
         var record = draft
         record.id = id
         record.gameTitle = title
@@ -112,10 +103,10 @@ public enum GameLibrary {
 
     /// 删游戏。
     ///
-    /// ⚠️ **本函数只负责 games map**。四处旁挂数据的清理是调用方（AppStore）的责任 ——
-    ///    因为它们在不同文件里，不该由这个纯函数碰 IO。
+    /// 本函数只负责 games map；四处旁挂数据在不同文件里，由调用方（AppStore）清理，
+    /// 这个纯函数不碰 IO。
     ///
-    /// - Returns: 新的 map（id 不存在时原样返回，**幂等**）
+    /// - Returns: 新的 map（id 不存在时原样返回，幂等）
     public static func remove(from map: GameMap, id: String) -> GameMap {
         var updated = map
         updated.games.removeValue(forKey: id)
@@ -139,11 +130,10 @@ public enum GameImport {
         public let engine: EngineDefinition?
         /// 用于启动的入口文件路径。
         ///
-        /// ⚠️ 为什么不是「用户选的那个文件」：
-        ///    用户可能选的是 `readme.txt`，而真正的入口是
-        ///    `www/index.html` 或游戏根里的某个 exe。
-        ///    专用运行时由 LaunchPlanner 按引擎规则拼；Wine 保留明确或唯一的 EXE，
-        ///    有多个候选且未明确选择时留空，由添加界面要求确认。
+        /// 不等于用户选中的那个文件：可能选的是 `readme.txt`，真正的入口是
+        /// `www/index.html` 或游戏根里的某个 exe。
+        /// 专用运行时由 LaunchPlanner 按引擎规则拼；Wine 保留明确或唯一的 EXE，
+        /// 有多个候选且未明确选择时留空，由添加界面要求确认。
         public let entryPath: String
     }
 
@@ -160,15 +150,12 @@ public enum GameImport {
     ) -> Outcome {
         let base = ImportTarget.stripTrailingSep(selectedPath)
 
-        // ⚠️ **`resolvedFolder` 必须是「目录」，不是 `attempt.path`**。
+        // `resolvedFolder` 必须是目录，不是 `attempt.path`。
         //
-        //    识别器真正去看的目录是 `DetectPath.gameDirForFiles(probe)`：
-        //      · level 0 传的是**文件** → 那个目录是它的**父目录**（= 用户想要的）
-        //      · level ≥1 传的是 `<目录>/Game.exe` → 父目录正好是那个目录
-        //
-        //    所以两种情况下，「认出来的目录」都是 `gameDirForFiles(probe)`。
-        //    早期实现把 `folder = attempt.path` 直接赋值 ——
-        //    level 0 时 `attempt.path` 是**文件**，于是 folder 成了 `…/Game.exe`（错的）。
+        // 识别器看的是 `DetectPath.gameDirForFiles(probe)`：
+        // level 0 传的是文件，父目录即用户要的目录；level ≥1 传的是
+        // `<目录>/Game.exe`，父目录正好是该目录。
+        // 直接取 `attempt.path` 在 level 0 会得到 `…/Game.exe`。
         var folder = base
         var level = 0
         var engine: EngineDefinition?
@@ -197,10 +184,8 @@ public enum GameImport {
             }
         }
 
-        // ⚠️ 全都不认得时，**落回「用户所选文件的父目录」而不是它自己** ——
-        //    因为「游戏目录」几乎不会是用户选中的那个文件本身。
-        //    （这条早期实现写错了：直接拿 base 当 folder，于是
-        //     `selectedPath = /games/Mystery/a.bin` 时 folder 也成了 `a.bin`。）
+        // 全都不认得时落回「用户所选文件的父目录」而不是它自己：
+        // 游戏目录不会是用户选中的那个文件。
         if engine == nil {
             let parent = (base as NSString).deletingLastPathComponent
             folder = parent.isEmpty || parent == base ? base : parent

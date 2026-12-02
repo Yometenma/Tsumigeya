@@ -6,11 +6,10 @@ public struct EngineDefinition: Sendable, Equatable {
     public let folder: String
     public let name: String
     public let autodetect: DetectRule?
-    /// 是否可启动。`false` = 只认不跑（D88）。
+    /// 是否可启动。`false` = 只认不跑。
     public let launchable: Bool
-    /// 依赖表（**顺序有意义**：安装时用户看到进度条先动主二进制）。
-    ///
-    /// ⚠️ 这些 URL 是纯数据，是唯一的依赖来源。
+    /// 依赖表，顺序有意义：安装时用户看到进度条先动主二进制。
+    /// 这些 URL 是纯数据，是唯一的依赖来源。
     public let dependencies: [(name: String, spec: DependencySpec)]
 
     public init(
@@ -33,7 +32,8 @@ public struct EngineDefinition: Sendable, Equatable {
 // MARK: - 依赖表的便捷构造
 
 extension DependencySpec {
-    /// 通用包（`universal` 键）—— mkxpz / RTP / easyrpg / renpy / kirikiri / nscripter / godot 都是这种。
+    /// 通用包（`universal` 键）：
+    /// mkxpz / RTP / easyrpg / renpy / kirikiri / nscripter / godot 都用它。
     static func universal(_ url: String, unzip: Bool = true, optional: Bool = false) -> DependencySpec {
         DependencySpec(builds: ["universal": DependencyBuild(link: url, unzip: unzip)],
                        optional: optional)
@@ -78,9 +78,10 @@ public enum EngineRegistry {
             folder: "kirikiri", name: "KiriKiri",
             autodetect: DetectRule(files: ["data.xp3"], allRequired: true)),
 
-        // ⚠️ `0.txt` / `00.txt` 必须列进来：ONScripter 的实际脚本入口是
-        //    `0.txt` → `00.txt` → `nscript.dat` 依次查找，汉化/移植版几乎都用明文
-        //    `0.txt`。只认 `nscript.dat` 会把这类作品判成未知引擎。
+        // `0.txt` / `00.txt` 必须列进来：
+        // ONScripter 的实际脚本入口按 `0.txt` → `00.txt` → `nscript.dat` 依次查找，
+        // 汉化 / 移植版几乎都用明文 `0.txt`。
+        // 只认 `nscript.dat` 会把这类作品判成未知引擎。
         EngineDefinition(
             folder: "nscripter", name: "NScripter",
             autodetect: DetectRule(
@@ -106,11 +107,9 @@ public enum EngineRegistry {
         all.first { $0.folder == WineRuntime.canonicalEngine(folder) }
     }
 
-    /// 取某个引擎的依赖表（**P3 的接线点**）。
-    ///
-    /// ⚠️ 为什么不直接放在 `EngineDefinition.dependencies`：
-    /// 那张表在 `EngineDependencies.swift`（纯数据、单独一篇便于改 URL）。
-    /// 这里做一个转发，让调用方（安装流程）不用知道数据分在哪。
+    /// 取某个引擎的依赖表。
+    /// 依赖数据在 `EngineDependencies.swift`（纯数据，单独一篇便于改 URL），这里只做转发，
+    /// 让安装流程不用知道数据分在哪。
     public static func dependencies(for folder: String) -> [(name: String, spec: DependencySpec)] {
         EngineDependencies.dependencies(for: folder)
     }
@@ -120,8 +119,7 @@ public enum EngineRegistry {
 
 extension EngineRegistry {
 
-    /// 用**registry 规则**认引擎（未安装也能认）。
-    ///
+    /// 用 registry 规则认引擎（未安装也能认）。
     /// 没有专用运行时匹配时检查实际 PE 文件，不能仅凭 .exe 扩展名认领。
     public static func detect(
         exe: String,
@@ -135,9 +133,8 @@ extension EngineRegistry {
         return fileExists(exe) && WineRuntime.isExecutable(exe) ? find(folder: "wine") : nil
     }
 
-    /// 用**已装模块的 manifest** 认引擎。
-    ///
-    /// （「已装」这条信息由调用方体现）。
+    /// 用已装模块的 manifest 认引擎。
+    /// 「已装」这条信息由调用方体现。
     public static func detect(
         exe: String,
         manifests: [String: DetectRule?],

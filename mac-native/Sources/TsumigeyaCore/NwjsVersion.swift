@@ -1,32 +1,22 @@
 // NW.js 的版本目录解析。
 //
-// 契约：D66（多版本保留）
+// `gameArgs.version` 与磁盘上的真实目录名可能不一致：用户没选版本时 manifest 的默认值是空串，
+// 上游的兜底值是不带 `v` 的 `0.106.1`，而 `deps` 下的真实目录名是带 `v` 的 `v0.106.1`。
+// 直接拼路径会得到不存在的路径，启动时点了没反应（不报错、不提示）。
 //
-// ===== 这个函数为什么必须存在（非常关键）=====
-//
-// `gameArgs.version` 与磁盘上的真实目录名**可能不一致**：
-//
-//   · 用户没选版本时，manifest 的默认值是**空串**
-//   · 上游的兜底值是 `0.106.1`（**不带 v**）
-//   · 而 deps 下的真实目录名是 `v0.106.1`（**带 v**）
-//
-// 直接拼路径 → `deps/version/0.106.1/nwjs-sdk-0.106.1-...` → **路径不存在**
-// → 用户点启动**没反应**（不报错、不提示，因为路径拼出来了但文件不在）。
-//
-// 所以版本名必须归一成带 `v` 的那一种，否则拼出来的路径不存在。
-// 这段是纯逻辑，与语言无关，单独成一个 `reconcileVersionArgs` 处理。
+// 所以版本名必须归一成带 `v` 的形态；这段是纯逻辑，单独放在 `reconcileVersionArgs`。
 import Foundation
 
 public enum NwjsVersion {
 
-    /// 解析出该用的版本目录名（**带 v** 的真实目录名）。
+    /// 解析出该用的版本目录名（带 `v` 的真实目录名）。
     ///
     /// 判据（按优先级）：
-    ///   ① 用户选的那个（若**真实存在**于磁盘）
-    ///   ② 用户选的是「不带 v」的形式 → 补个 v 再试
-    ///   ③ 都没命中 → 取**版本号最大**的那个（用 `Semver.compareVersions`，不是字符串排序）
+    /// ① 用户选的那个（若真实存在于磁盘）
+    /// ② 用户选的是不带 `v` 的形式 → 补 `v` 再试
+    /// ③ 都没命中 → 取版本号最大的（用 `Semver.compareVersions`，不是字符串排序）
     ///
-    /// - Parameter current: 用户当前选的值（可能为空、可能不带 v）
+    /// - Parameter current: 用户当前选的值（可能为空、可能不带 `v`）
     /// - Returns: 真实目录名；`deps/version` 下没有任何版本时返回 nil
     public static func resolve(
         dataDir: String,
@@ -38,7 +28,7 @@ public enum NwjsVersion {
             return nil
         }
 
-        // 只保留**目录**（`deps/version` 下可能有残留文件）
+        // 只保留目录（`deps/version` 下可能有残留文件）
         let dirs = entries.filter { name in
             var isDir: ObjCBool = false
             let full = (versionsDir as NSString).appendingPathComponent(name)
@@ -56,18 +46,15 @@ public enum NwjsVersion {
             if dirs.contains(withV) { return withV }
         }
 
-        // ③ 都没命中 → 版本号最大的
-        //
-        // ⚠️ **用 semver 比较，不是字符串排序**：
-        //    字符串排序会把 `v0.90.0` 排在 `v0.106.1` **后面**（"9" > "1"），
-        //    于是「最新版本」判错 → 启动用的是旧运行时。
+        // ③ 都没命中 → 版本号最大的。
+        // 必须用 semver 比较而不是字符串排序：字符串排序会把 `v0.90.0` 排在 `v0.106.1` 之后，
+        // 「最新版本」判错就会启动旧运行时。
         guard !dirs.isEmpty else { return nil }
         return dirs.max { compareVersions($0, $1) < 0 }
     }
 
-    /// 列出所有可用版本（**按版本号升序**）。
-    ///
-    /// 给 UI 的版本选择器用（P5 的引擎页）：用户能看到装了哪些版本、选哪个。
+    /// 列出所有可用版本（按版本号升序）。
+    /// 供界面的版本选择器显示已装版本与当前选择。
     public static func availableVersions(
         dataDir: String, fileManager: FileManager = .default
     ) -> [String] {

@@ -1,16 +1,6 @@
-// 设置页的分组定义（**纯数据 + 纯判据**）。
-//
-// 契约：M5.0 S9（U9）
-//
-// ===== 这个文件要防的错误：某个设置项在搬家时被漏掉 =====
-//
-// 表现：用户**找不到那个开关了**。而且它**不会报错** ——
-// 页面正常渲染、类型检查通过、单测（如果有）也全绿，
-// 因为没有任何东西在核对「Settings 的每个键都出现在某个分组里」。
-//
-// 所以本文件把分组写成**数据**，再用一条判据核对
-// 「`settingsKeys` 里的每一个都**恰好**被某个分组列一次」。
-// 与 D68 是同一取向（删掉/搬走的东西必须有测试守着）。
+// 设置页的分组定义。
+// 分组是数据，另有判据核对：`settingsKeys` 里每一项恰好被某个分组列一次。
+// 漏项不会编译失败，只会让用户在页面上找不到对应开关，所以必须有测试守着。
 import Foundation
 
 public enum SettingsGroups {
@@ -31,13 +21,11 @@ public enum SettingsGroups {
 
     /// 全部设置项的唯一清单。
     ///
-    /// ⚠️ 加新的设置字段时**必须**同时把它加进这里、并归到某个分组 ——
-    ///    否则 `missingSettings()` 那条测试会红（刻意如此：
-    ///    漏掉的表现是「用户找不到开关」，而不是编译错）。
+    /// 新增设置字段时必须同时加到这里并归入某个分组，否则 `missingSettings()` 的测试会失败；
+    /// 漏掉的表现是用户找不到开关，不是编译错。
     ///
-    /// ⚠️ **不含**只读信息（数据目录 / 版本 / 平台）：
-    ///    它们不是「开关」，搬不进「设置项」的语义。
-    ///    那几行由 App 侧的 `InfoRows` 直接从 `AppStore` 与 `Bundle` 取值渲染。
+    /// 不含只读信息（数据目录 / 版本 / 平台）：它们不是开关，
+    /// 由 App 侧 `InfoRows` 直接从 `AppStore` 与 `Bundle` 取值渲染。
     public static var settingsKeys: [Key] { Key.allCases }
 
     /// 分组 id。
@@ -49,11 +37,9 @@ public enum SettingsGroups {
         case data
         case metadata
 
-        /// 分组标题。
-        ///
-        /// ⚠️ 这几条是**源语言中文**，直接写在代码里。
-        ///    将来加 i18n 时，这几条要搬进 locales —— 别留两份。
-        /// 分组标题。中文是源语言，取不到译文时原样返回。
+        /// 分组标题。中文是源语言，直接写在代码里。
+        /// 标题走 `L10n.string` 取译文，`en` / `ja` 放在各自 `.lproj`；
+        /// 取不到译文时回落中文，即 key 本身。
         public var title: String {
             switch self {
             case .appearance: return L10n.string("外观")
@@ -81,7 +67,7 @@ public enum SettingsGroups {
     /// 一个分组。
     public struct Group: Sendable {
         public let id: GroupId
-        /// 这一组里有哪些设置项（**顺序 = 页面里的显示顺序**）。
+        /// 这一组里有哪些设置项（顺序即页面里的显示顺序）。
         public let keys: [Key]
 
         public init(id: GroupId, keys: [Key]) {
@@ -92,12 +78,9 @@ public enum SettingsGroups {
 
     /// 分组定义。
     ///
-    /// ===== 分组依据（**用户视角，不是功能上线顺序**）=====
-    ///
-    /// 用户说「一条条平铺」不好，意味着他想要**按「我想改什么」来归类**：
-    ///
-    /// ⚠️ 同理 `diagnoseBeforeLaunch` 与 `nonInstalledAutodetect` 都在 `launch` 组：
-    ///    它们都影响「这次启动会不会被拦 / 能不能认出来」。
+    /// 按用户「想改什么」归类，不按功能上线顺序。
+    /// `diagnoseBeforeLaunch` 与 `nonInstalledAutodetect` 都属 `launch` 组：
+    /// 它们都影响这次启动会不会被拦、能不能认出来。
     public static let groups: [Group] = [
         Group(id: .appearance, keys: [.appearance]),
         Group(id: .library,
@@ -108,26 +91,22 @@ public enum SettingsGroups {
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
         Group(id: .launch,
               keys: [.nonInstalledAutodetect, .diagnoseBeforeLaunch]),
-        // ⚠️ `data` 组**没有设置项** —— 它只放只读信息（数据目录/版本）。
-        //    `keys` 为空是刻意的，但页面上**仍要显示**它
-        //    （否则用户找不到数据目录在哪），所以设置页对空 `keys` 走 `InfoRows()`。
+        // `data` 组没有设置项，只放只读信息（数据目录 / 版本）；
+        // `keys` 为空是刻意的，设置页对空 `keys` 走 `InfoRows()`，否则用户找不到数据目录在哪。
         Group(id: .data, keys: []),
     ]
 
-    /// 被分组**漏掉**的设置项（应当恒为空）。
-    ///
-    /// 这条判据是本文件的全部意义所在：搬家的漏项不会报错，只会让用户找不到开关。
+    /// 被分组漏掉的设置项（应恒为空）。
+    /// 漏项不会报错，只会让用户找不到开关，这条判据是本文件的意义所在。
     public static func missingSettings(from groups: [Group] = SettingsGroups.groups) -> [Key] {
         var covered: Set<Key> = []
         for group in groups { covered.formUnion(group.keys) }
         return settingsKeys.filter { !covered.contains($0) }
     }
 
-    /// 被分组**重复列出**的设置项（应当恒为空）。
-    ///
-    /// ⚠️ 重复的后果比漏掉更隐蔽：同一个开关在两个组里出现两次，
-    ///    用户改了一处、另一处看起来没变（其实是同一个值，
-    ///    但界面给了他「有两个独立设置」的错觉）。
+    /// 被分组重复列出的设置项（应恒为空）。
+    /// 重复比漏掉更隐蔽：同一开关出现在两个组里，用户改一处、另一处看似没变，
+    /// 会误以为存在两个独立设置。
     public static func duplicatedSettings(from groups: [Group] = SettingsGroups.groups) -> [Key] {
         var counts: [Key: Int] = [:]
         for group in groups {
@@ -146,12 +125,11 @@ public enum SettingsGroups {
 
 /// 设置值的存储形态。
 ///
-/// 用 `[String: JSONValue]` 而不是强类型 struct：设置里有未知键要保留（D10 的取向）。
+/// 用 `[String: JSONValue]` 而不是强类型 struct：设置里的未知键要保留。
 public enum SettingsDefaults {
 
     /// 布尔项的默认值。
-    ///
-    /// ⚠️ 读不到值、或存的不是布尔 → 用这里的默认值；缺省当关。
+    /// 读不到值、或存的不是布尔时用这里的默认值；缺省当关。
     public static let booleans: [SettingsGroups.Key: Bool] = [
         .deletionConfirmation: true,
         .nonInstalledAutodetect: true,

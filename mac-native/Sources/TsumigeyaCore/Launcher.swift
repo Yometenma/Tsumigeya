@@ -1,24 +1,11 @@
 // 真正把游戏拉起来的唯一一处。
 //
-// 契约：D54 / D55
+// 进程必须能脱离启动器存活：关掉 Tsumigeya 游戏仍在运行。
+// Swift 的 `Process` 本身满足这一点，无需额外的 detach；
+// 但 stdio 必须接 `FileHandle.nullDevice`，否则启动器退出后写入死管道会收到 SIGPIPE
+// 并让游戏崩溃。
 //
-// ===== D55：进程必须能脱离启动器存活 =====
-//
-// 「关掉 Tsumigeya 游戏还在跑」是这个产品的定位（启动器是启动器，不是容器）。
-// 脱离终端要靠「子进程独立 + stdio 不接管道」，缺一个游戏就会被一起杀掉。
-//
-// ⚠️ **Swift 的 Process 天然满足这一条** —— 实测（Mac 真机）：
-//    Swift 进程 `exit(0)` 之后，它 spawn 的 `sleep 30` 仍存活，
-//    `ps` 的 TTY 列显示 `??`（已脱离终端，由 launchd 收养）。
-//    所以这里**不需要**「detach」这个概念。
-//
-// 但 stdio 必须接 `FileHandle.nullDevice`。理由：
-//   ① 不接 → 游戏往 stdout/stderr 写东西，而启动器已经退出了，
-//      写到一个死掉的管道会收到 SIGPIPE → **游戏崩**
-//   ② 接 nullDevice 等于把输出丢进 /dev/null，最安全
-//
-// ⚠️ 还有一条实测教训：`Process.run()` 对「文件不存在」是**同步抛错**，
-//    错误就在 try 里，不需要额外挂错误监听。
+// `Process.run()` 对「文件不存在」是同步抛错，错误就在 try 里，不需额外挂错误监听。
 import Foundation
 
 /// 一次 spawn 的结果。
@@ -51,13 +38,11 @@ public enum Launcher {
     ///
     /// - Parameters:
     ///   - plan: 已构造好的计划（路径与参数都定好了）
-    ///   - captureStdio: **验收通道**。给了路径就把 stdout/stderr 写进该文件，
-    ///     而不是 nullDevice。生产路径**必须**保持 nil（D55 要求 stdio 不挂在启动器上）。
+    ///   - captureStdio: 验收通道。给了路径就把 stdout/stderr 写进该文件，
+    ///     而不是 nullDevice。生产路径必须保持 nil。
     public static func launch(_ plan: LaunchPlan, captureStdio: String? = nil) -> SpawnOutcome {
-        // ---- 1. 先查 cwd 再查 binary（顺序不能反，见 LaunchFailure 的注释）----
-        //
-        // ⚠️ 反过来会把「游戏目录被删」误报成「引擎没装」——
-        //    用户会去重装引擎，而真正的问题是他拖走了游戏文件夹。
+        // 先查 cwd 再查 binary，顺序不能反：
+        // 反过来会把「游戏目录被删」误报成「引擎没装」，导致用户去重装引擎。
         if let cwd = plan.cwd {
             var isDir: ObjCBool = false
             if !FileManager.default.fileExists(atPath: cwd, isDirectory: &isDir) || !isDir.boolValue {
@@ -74,7 +59,7 @@ public enum Launcher {
             return .failure(.notExecutable(binary: plan.binary))
         }
 
-        // ---- 2. 组装 Process ----
+        // 组装 Process
         let process = Process()
         if plan.engine == "wine" {
             guard let prefix = plan.environment["WINEPREFIX"] else {
@@ -96,21 +81,16 @@ public enum Launcher {
             process.currentDirectoryURL = URL(fileURLWithPath: cwd)
         }
 
-        // ---- 3. stdio 全部接 nullDevice（见文件头）----
+        // stdio 全部接 nullDevice（见文件头）
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
 
-        // ⚠️ **验收专用**：`TSUMIGEYA_CAPTURE_STDIO` 环境变量存在时，
-        // 把 stdout/stderr 重定向到该**文件路径**，而不是 nullDevice。
+        // 验收通道：`TSUMIGEYA_CAPTURE_STDIO` 存在时把 stdout/stderr 重定向到该文件，
+        // 而不是 nullDevice —— 接 nullDevice 时看不到任何输出，mkxp-z 卡在 Ruby 异常弹窗
+        // 也会被误判为进程正常。生产路径永远用 nullDevice。
         //
-        // 为什么需要它（实测教训：接 nullDevice 会看不到崩溃）：
-        // 接 nullDevice 时**看不到任何输出**，于是 mkxp-z 卡在 Ruby 异常弹窗时
-        // 我们只能看到「进程活着」→ 误判成功。
-        //
-        // ⚠️ 这只是**验收通道**，生产路径永远是 nullDevice（D55 要求 stdio 不挂在启动器上）。
-        // 打开这个变量时进程输出会写进文件，但**父进程退出后管道会断** ——
-        // 所以它只适合「启动后立刻观察」的验收场景，不适合日常使用。
+        // 打开该变量时父进程退出后管道会断，只适合启动后立即观察的验收场景。
         var capturePath: String? = nil
         if let path = captureStdio ?? ProcessInfo.processInfo.environment["TSUMIGEYA_CAPTURE_STDIO"],
            !path.isEmpty {
@@ -122,14 +102,9 @@ public enum Launcher {
             }
         }
 
-        // ⚠️ 环境变量：必须带上 HOME / PATH / USER 这些，否则很多引擎会不正常
-        //   （mkxp-z 要找 SDL 配置、Ren'Py 要找 python、nwjs 要读 ~/Library）。
-        //   Swift 的 Process 默认**继承**父进程环境，所以这里**不覆盖** ——
-        //   但在启动器（.app）里，环境比从 shell 启动要干净得多，
-        //   这是 P2 真机验收要盯的一个点。
-        //
-        // 这里显式注入 `LANG`（见下面 tarEnv 的同款教训）：
-        //   Finder 启动的 .app 里 LANG 常常为空，而某些引擎依赖 UTF-8 locale。
+        // 环境变量必须带上 HOME / PATH / USER（mkxp-z 找 SDL 配置、Ren'Py 找 python、
+        // nwjs 读 ~/Library）。`Process` 默认继承父进程环境，这里不覆盖，只补 `LANG`：
+        // 从 Finder 启动的 .app 里 LANG 常为空，而部分引擎依赖 UTF-8 locale。
         var env = ProcessInfo.processInfo.environment
         if env["LANG"] == nil || env["LANG"] == "" {
             env["LANG"] = "en_US.UTF-8"
@@ -137,7 +112,7 @@ public enum Launcher {
         env["TSUMIGEYA_LAUNCHED_BY"] = "native"
         process.environment = env.merging(plan.environment) { _, value in value }
 
-        // ---- 4. 跑 ----
+        // 启动
         do {
             try process.run()
         } catch {
@@ -149,8 +124,8 @@ public enum Launcher {
             return .failure(.spawnFailed(message: L10n.string("进程没有拿到 pid")))
         }
 
-        // ⚠️ **不要 wait**：wait 会阻塞到游戏退出，等于启动器卡死。
-        //    也不要持强引用（Process 对象释放不影响子进程存活 —— 实测过）。
+        // 不要 wait：wait 会阻塞到游戏退出，等于启动器卡死。
+        // 也不持强引用，`Process` 对象释放不影响子进程存活。
 
         return .success(pid: pid, engine: plan.engine, capturePath: capturePath)
     }

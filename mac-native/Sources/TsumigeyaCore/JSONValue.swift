@@ -1,19 +1,15 @@
 // 任意 JSON 值。
 //
-// ===== 为什么需要它 =====
+// 三处必须能装形状不定的 JSON：
+// ① gameArgs —— 形状由各引擎 manifest 决定（bool / string / number / 多版本名）
+// ② 未知字段 —— 磁盘上有、本版本不认识的键（丢不得）
+// ③ library-meta / play-stats 的旁挂数据
 //
-// 三处必须能装「形状不定的 JSON」：
-//   ① gameArgs —— 形状由各引擎 manifest 决定（bool / string / number / 多版本名）
-//   ② 未知字段 —— 磁盘上有、本版本不认识的键（丢不得，见 GameRecord 文件头）
-//   ③ library-meta / play-stats 的旁挂数据（D18 / D51）
+// Swift 的 `Codable` 要求静态类型，装不下这三种，所以自己写一个枚举。
 //
-// Swift 的 `Codable` 要求静态类型，装不下这三种。所以自己写一个枚举。
-//
-// ⚠️ **数字必须区分 Int 与 Double**：JSON 里 `3` 和 `3.0` 是同义的，
-//    但 Swift 侧 `3` 的 Int 和 `3.0` 的 Double 不等。
-//    `gameArgs` 里有整型字段（比如 `integerScalingActive`），
-//    全部当 Double 会在写回时变成 `3.0` —— 数据看起来没变，但用户的 diff 会变。
-//    所以 decode 时**先试 Int，失败才试 Double**。
+// 数字必须区分 Int 与 Double：JSON 里 `3` 与 `3.0` 同义，Swift 侧并不相等；
+// `gameArgs` 有整型字段，全部当 Double 会在写回时变成 `3.0`。
+// 所以 decode 时先试 Int，失败才试 Double。
 import Foundation
 
 public enum JSONValue: Sendable, Equatable {
@@ -34,8 +30,8 @@ extension JSONValue: Codable {
             self = .null
             return
         }
-        // 顺序有讲究：先 Bool（它的 JSON 表示与数字不重叠），
-        // 再 Int（**必须在 Double 之前**，见文件头），最后 Double。
+        // 顺序有讲究：先 Bool（JSON 表示与数字不重叠），
+        // 再 Int（必须在 Double 之前），最后 Double。
         if let b = try? container.decode(Bool.self) {
             self = .bool(b); return
         }
@@ -80,20 +76,15 @@ extension JSONValue {
         return nil
     }
 
-    /// 取整数。`3.0` 这种也接受（JSON 里没区别），**但会精确截断**。
+    /// 取整数。`3.0` 这种也接受（JSON 里没区别），但会精确截断。
     public var intValue: Int? {
         switch self {
         case .int(let i): return i
         case .double(let d): return d == d.rounded() ? Int(d) : nil
-        // ⚠️ **也认字符串形态**（P5 补上）。
-        //
-        //    为什么：用户可能手改过 games.json，把 `defScreenW` 写成 `"1280"`；
-        //    而 manifest 里 `int` 参数的 `default` 有时也是字符串形态。
-        //    严格只认 `.int` 会让「值明明在、界面显示 0」——
-        //    那正是 `rgssVersion` 那个 bug 的同类问题（值在但读不出来）。
-        //
-        //    ⚠️ 但**只认能完整解析成整数的**（`"12abc"` → nil），
-        //       免得把脏数据当成数字。
+        // 也认字符串形态：用户可能手改过 games.json，把 `defScreenW` 写成 `"1280"`，
+        // manifest 里 `int` 参数的 `default` 有时也是字符串。
+        // 严格只认 `.int` 会让「值明明在、界面显示 0」。
+        // 但只接受能完整解析成整数的（`"12abc"` → nil），免得把脏数据当成数字。
         case .string(let s):
             return Int(s.trimmingCharacters(in: .whitespacesAndNewlines))
         default: return nil
@@ -104,7 +95,7 @@ extension JSONValue {
         switch self {
         case .double(let d): return d
         case .int(let i): return Double(i)
-        // ⚠️ 同上：认字符串形态
+        // 同上：认字符串形态
         case .string(let s):
             return Double(s.trimmingCharacters(in: .whitespacesAndNewlines))
         default: return nil
@@ -126,10 +117,8 @@ extension JSONValue {
         return nil
     }
 
-    /// 布尔缺省（**只认显式的 false**）。
-    ///
-    /// 语义是「只有用户明确关掉才算关，没有值 / 读不出来都当开」。
-    /// 用在「只有明确关掉才算关」的读取点。
+    /// 布尔缺省（只认显式的 false）。
+    /// 语义是只有用户明确关掉才算关，没有值或读不出来都当开。
     public var boolOrDefaultTrue: Bool {
         if case .bool(let b) = self { return b }
         return true

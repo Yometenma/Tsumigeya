@@ -1,57 +1,14 @@
-// 版本号比较（正式的、完整的那一份）。
-//
-// 单测：Tests/TsumigeyaTests/Engines/SemverAndDownloadTests.swift
-//
-// ===== 这个文件替代了什么 =====
-//
-// `LaunchCheck.swift` 里原来有一个 15 行的 `compareVersions`（只支持「剥 v 前缀 +
-// 按 `.` 切数字段 + 缺段补 0」）。它够用来排序 nwjs 的版本目录（`v0.106.1` 这种），
-// 但**不是** semver 的那份语义：
-//
-//   · 它把非数字段整段当 0（`1.2.3-beta` 会变成 1.2.3）→ 与正式版相等
-//   · 它没有预发布段的概念 → `1.0.0-beta.1` == `1.0.0`，而 semver 要求前者更小
-//   · 它不处理 build metadata（`1.0.0+build.5` 会被 `Int("0+build")` 判成 0）
-//
-// 所以抽到这里，按 semver §11 **逐条对齐**实现；`LaunchCheck` 改成用这份。
-// nwjs 的版本目录名全是 `v0.106.1` 这种纯数字形态，新实现给它们的排序结果**与该旧实现
-// 完全一致**（有测试专门钉住这条：`dirs.max { compareVersions($0,$1) < 0 }` 的行为不能变）。
-//
-// ===== 必须保留的三条语义（改了用户的既有行为就变）=====
-//
-//   ① **剥前导 v**：`v0.106.1` 与 `0.106.1` 相等。
-//      依据：nwjs 的依赖名就叫 `version/v0.106.1`，而 manifest 的 version 字段是
-//      `1.4.4` 这种不带 v 的写法，两边混着比是常态。
-//
-//   ② **位数不等时补 0**：`1.2` == `1.2.0`，`1.2` < `1.2.1`。
-//      依据：上游 manifest 里出现过 `8.5` 与 `8.5.2` 两种写法。
-//
-//   ③ **数字段排在字符串段之上**（不是「忽略非数字段」）。
-//      这就是「1.0.0 > 1.0.0-beta.1」成立的原因：pre 段被解析成字符串段，
-//      而数字段永远更大 → 正式版压过预发布版。这条**正是 semver 的排序**。
-//
-// ===== 边界：不做什么 =====
-//
-//   · **不比较 build metadata**（`1.0.0+build.5` 的 `+` 之后一律忽略）。
-//     semver 规定它不参与排序；上游也没处理，忽略不会变坏。
-//   · **不做版本号合法性校验**。传进来 `"garbage"` 不抛错，会被当成「一个没有数字段的
-//     版本」比大小。理由：manifest 的 version 可能是用户从旧版升级上来的任意字符串，
-//     比大小是**尽力而为** —— 抛错会让整个版本排序因为「某个引擎的 version 字段脏了」
-//     而失败，那比「比错」更糟。（`NwjsVersion` 对脏目录名按 `N/A` 兜底。）
-//
-// ===== 一处**有意**与「把 `-` 留在段里」的字面实现不同，但结果相同 =====
-//
-// 字面实现把 `1.0.0-beta.1` 按 `.` 拆成 `["1","0","0-beta","1"]`（`-` 留在段里），
-// 靠「`0-beta` 是字符串段」这个巧合得到正确结果。这里按 semver §11 显式拆成
-// core / pre 两段 —— 同一条规则，但读代码的人看得出「这是在比预发布」。
-// 两者在现有输入上结果**完全一致**（26 条用例全部等价通过）。
+// 版本号比较（semver §11）。
+// 剥前导 `v`：`v0.106.1` 与 `0.106.1` 相等，nwjs 的依赖名带 v 而 manifest 的 version 不带。
+// 位数不等时补 0：`1.2` == `1.2.0`，上游 manifest 里两种写法都有。
+// 数字段排在字符串段之上，这就是「1.0.0 > 1.0.0-beta.1」成立的原因。
+// 不比较 build metadata（semver 规定它不参与排序）；不做合法性校验：manifest 的 version 可能是任意字符串，
+// 比大小是尽力而为，抛错会让整个版本排序因为一个脏字段而失败。
 import Foundation
 
 // MARK: - 解析
 
-/// 拆开后的版本号：核心段 + 预发布段。
-///
-/// `pre == nil` 表示这是**正式版** —— 这个区别是「正式版 vs 预发布版」的唯一信号，
-/// 不能省（省了 `1.0.0` 与 `1.0.0-beta` 就分不开了）。
+/// 拆开后的版本号：核心段 + 预发布段。`pre == nil` 表示正式版，这是区分正式版与预发布的唯一信号。
 public struct ParsedVersion: Sendable, Equatable {
     /// 核心段（`.` 分隔），每段是「数字或字符串」。空串按 0。
     public var core: [VersionIdentifier]
@@ -63,10 +20,7 @@ public struct ParsedVersion: Sendable, Equatable {
     }
 }
 
-/// 一个版本段：要么是数字（`1`），要么是字符串（`beta`）。
-///
-/// ⚠️ 必须保持这个区分：`compareIdentifier` 的三条规则全靠它 ——
-/// 「数字 > 字符串」就是「正式版 > 预发布版」的实现方式。
+/// 一个版本段：要么是数字，要么是字符串。`compareIdentifier` 的三条规则全靠这个区分。
 public enum VersionIdentifier: Sendable, Equatable {
     case number(Int)
     case text(String)
@@ -79,8 +33,7 @@ public enum VersionIdentifier: Sendable, Equatable {
         if raw.isEmpty {
             self = .number(0)
         } else if raw.allSatisfy({ $0.isASCII && $0.isNumber }) {
-            // ⚠️ 用 `Int(raw)` 而不是 `Double`：版本号段不会有小数，Int 不会丢精度；
-            //    Int 装不下的超长数字（20 位以上）退化成 0 —— 那种输入本身不是版本号。
+            // 用 `Int(raw)` 而不是 `Double`：版本段不会有小数，Int 不丢精度。装不下的超长数字退化成 0。
             self = .number(Int(raw) ?? 0)
         } else {
             self = .text(raw)
@@ -98,10 +51,8 @@ public enum VersionIdentifier: Sendable, Equatable {
 
 public enum Semver {
 
-    /// 剥前导 `v` / `V`，并 trim（上游 `normalizeVer` 的等价物）。
-    ///
-    /// ⚠️ **只剥开头一个**：`vv1.0` → `v1.0`（上游用 `^[vV]`，不是 `^[vV]+`）。
-    ///    有了这条，`vv1.0` 会被当成「字符串段 v1」参与比较，而不是被剥成 `1.0`。
+    /// 剥前导 `v` / `V` 并 trim。只剥开头一个（上游用 `^[vV]`，不是 `^[vV]+`），
+    /// 所以 `vv1.0` 会被当成字符串段参与比较。
     public static func normalize(_ value: String?) -> String {
         var text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("v") || text.hasPrefix("V") {
@@ -139,21 +90,15 @@ public enum Semver {
         return ParsedVersion(core: splitIdentifiers(withoutBuild))
     }
 
-    /// 比较两个标识符（数字 / 字符串混合）。
-    ///
-    /// 三条规则，缺一不可：
-    ///   · 两个都是数字 → 比数值
-    ///   · 两个都是字符串 → 按码位比（`beta` < `rc`，与 semver 的 ASCII 排序一致）
-    ///   · 混合 → **数字更大**（这就是「正式版 > 预发布版」的实现方式）
+    /// 比较两个标识符：都是数字比数值；都是字符串按码位比（`beta` < `rc`）；混合时数字更大。
     static func compareIdentifier(_ a: VersionIdentifier, _ b: VersionIdentifier) -> Int {
         switch (a, b) {
         case (.number(let x), .number(let y)):
             return x == y ? 0 : (x > y ? 1 : -1)
         case (.text(let x), .text(let y)):
             if x == y { return 0 }
-            // ⚠️ 用 `<` 而不是 `compare(_:)`：Swift 的 String `<` 是 Unicode 标量序，
-            //    与 JS 的 `a > b`（UTF-16 码位序）在纯 ASCII 上完全一致。
-            //    版本标识符只可能是 ASCII 字母数字，不需要处理代理对。
+            // 用 `<` 而不是 `compare(_:)`：Swift 的 String `<` 是 Unicode 标量序，与 JS 的 UTF-16 码位序
+            // 在纯 ASCII 上完全一致，版本标识符只可能是 ASCII 字母数字。
             return x < y ? -1 : 1
         case (.number, .text):
             return 1
@@ -163,15 +108,8 @@ public enum Semver {
     }
 
     /// 比较两个版本号：`a > b` → 1，`a < b` → -1，相等 → 0。
-    ///
-    /// 三级比较，前一级相等才看下一级：
-    ///   ① 核心段（缺段补 0，所以 `1.2` == `1.2.0`）
-    ///   ② 预发布段：**没有预发布段的那一方更大**（`1.0.0` > `1.0.0-beta.1`）
-    ///   ③ 预发布标识符逐个比；全部相同则段数少的更小
-    ///
-    /// - Parameters:
-    ///   - a: 左边版本（`nil` / 空串 = 空版本，按全 0 处理，**不抛错**）
-    ///   - b: 右边版本
+    /// 三级比较：核心段（缺段补 0）→ 预发布段（无预发布的那方更大）→ 预发布标识符逐个比。
+    /// `nil` / 空串按全 0 处理，不抛错。
     public static func compare(_ a: String?, _ b: String?) -> Int {
         let left = parse(a)
         let right = parse(b)
@@ -193,7 +131,7 @@ public enum Semver {
         case (let l?, let r?):
             let preLength = max(l.count, r.count)
             for index in 0..<preLength {
-                // 段数不同：前缀全部相等时，**段数少的更小**（semver §11.4.4）
+                // 段数不同：前缀全部相等时，段数少的更小（semver §11.4.4）
                 guard index < l.count else { return -1 }
                 guard index < r.count else { return 1 }
                 let compared = compareIdentifier(l[index], r[index])
@@ -207,11 +145,7 @@ public enum Semver {
 
 // MARK: - 顶层便捷函数
 
-/// 比较两个版本号（`compareVersions(a, b)`）。
-///
-/// `- Returns:` `a > b` 返回 1，`a < b` 返回 -1，相等返回 0。
-///
-/// ⚠️ 这是**唯一的排序入口**：`NwjsVersion` 与 `NwjsVersionAdvisor` 都走它。
+/// 比较两个版本号。这是唯一的排序入口：`NwjsVersion` 与 `NwjsVersionAdvisor` 都走它。
 public func compareVersions(_ a: String, _ b: String) -> Int {
     Semver.compare(a, b)
 }

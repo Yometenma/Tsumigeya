@@ -1,22 +1,13 @@
 // 引擎参数名的中文翻译。
-//
-// 契约：D62（我们生成的 manifest **刻意不写 labelKey** —— 那是我们自己的字段，
-//       上游只认 `label`，写了会污染兼容 schema）
-//
-// ===== 为什么翻译要单独一层，不能写进 manifest =====
-//
-// manifest 的 `label` 是**上游字段**，值是英文（`Start in Fullscreen`）。
-// 如果我们往 manifest 里写中文，就破坏了与上游的 schema 兼容（D10/D62）。
-//
-// 所以：manifest 保留英文 `label`（那是数据），**显示时再翻**。
-//
-// ===== 退化顺序 =====
-//
-//   ① `args.<引擎>.<key>` —— 我们的翻译表（本文件）
-//   ② manifest 的 `label` —— 英文原值（兜底）
-//   ③ 键名本身 —— 最后兜底（绝不能显示空白）
-//
-// ⚠️ 顺序不能反：先看英文 label 会让少数我们翻过的参数也显示英文。
+// manifest 的 `label` 是上游字段，值是英文（`Start in Fullscreen`）。
+// 我们生成的 manifest 刻意不写 labelKey——那是我们自己的字段，上游只认 `label`，
+// 写了会污染兼容 schema；也不往 manifest 里写中文，manifest 保留英文 `label` 作为数据，
+// 显示时再翻。
+// 退化顺序：
+// ① `args.<引擎>.<key>`，我们的翻译表（本文件）；
+// ② manifest 的 `label`，英文原值兜底；
+// ③ 键名本身，最后兜底（绝不能显示空白）。
+// 顺序不能反：先看英文 label 会让少数我们翻过的参数也显示英文。
 import Foundation
 
 public enum EngineArgsLabels {
@@ -45,14 +36,12 @@ public enum EngineArgsLabels {
     }
 
     /// 翻译表。
-    ///
-    /// ⚠️ **只翻 manifest 里会出现、或已装 manifest 里已经存在的参数**：
-    ///    已装 manifest 是用户磁盘上的数据，由当时的版本写入，可能带着
-    ///    今天已不再生成的键（如 easyrpg 的 `encoding`）。这些也要有中文，
-    ///    否则用户看到的是一行英文标签。
-    ///
-    /// ⚠️ `integerScalingActive` / `fixedAspectRatio` 是 D61 砍掉的（参数表单精简），
-    ///    但翻译留着 —— 用户在旧数据里可能还有这些值，展示时不该显示英文。
+    /// 只翻 manifest 里会出现、或已装 manifest 里已经存在的参数：
+    /// 已装 manifest 是用户磁盘上的数据，由当时的版本写入，
+    /// 可能带着今天已不再生成的键（如 easyrpg 的 `encoding`），这些也要有中文，
+    /// 否则用户看到的是一行英文标签。
+    /// `integerScalingActive` / `fixedAspectRatio` 已从参数表单砍掉，
+    /// 但翻译留着——旧数据里可能还有这些值，展示时不该显示英文。
     static let table: [String: [String: String]] = [
         "wine": ["executable": "Windows 启动文件", "arguments": "启动参数（每行一项）", "locale": "Windows 语言环境"],
         "nwjs": [
@@ -70,7 +59,7 @@ public enum EngineArgsLabels {
             "defScreenH": "窗口高度（0 = 自动）",
             "preloadScript": "预载 Ruby 脚本",
             "midiSoundFont": "MIDI 音源（SF2）",
-            // D61 已从表单砍掉，但旧数据里可能有 —— 翻译留着
+            // 已从表单砍掉，但旧数据里可能有——翻译留着
             "integerScalingActive": "整数缩放（像素最清晰）",
             "fixedAspectRatio": "固定宽高比",
         ],
@@ -88,7 +77,7 @@ public enum EngineArgsLabels {
             "savedir": "存档目录",
             "command": "启动命令",
         ],
-        // 下面 5 个引擎的参数表只有 `fullscreen`（D61 精简后）
+        // 下面 5 个引擎的参数表只有 `fullscreen`
         "tyrano": ["fullscreen": "全屏启动"],
         "kirikiri": ["fullscreen": "全屏启动"],
         // ONS 多一个 `encoding`：不选就会按探测结果走，选错就是乱码

@@ -2,8 +2,8 @@ import Foundation
 
 /// 界面语言：跟随系统 / 简体中文 / English / 日本語。
 ///
-/// 存进 `global-settings.json` 的 `language` 字段（历史默认值是 `zh-CN`，仍然认）。
-/// **简体中文是源语言**：`en` / `ja` 的文案放在各自 `.lproj` 里，中文直接返回 key 本身。
+/// 存进 `global-settings.json` 的 `language` 字段（历史默认值 `zh-CN` 仍然识别）。
+/// 简体中文是源语言：`en` / `ja` 的文案放在各自 `.lproj` 里，中文直接返回 key 本身。
 public enum InterfaceLanguage: String, CaseIterable, Sendable {
     case system
     case simplifiedChinese
@@ -68,8 +68,8 @@ public enum InterfaceLanguage: String, CaseIterable, Sendable {
 
 /// 当前界面语言的共享状态。
 ///
-/// ⚠️ Core 里的文案可能在后台线程生成（诊断、安装、翻译任务），所以这里用锁而不是
-///    `@MainActor`：读表只是查字典，不需要上主线程。
+/// Core 里的文案可能在后台线程生成（诊断、安装、翻译任务），所以用锁而不是 `@MainActor`：
+/// 读表只是查字典，不需要上主线程。
 public final class InterfaceLanguageStore: @unchecked Sendable {
     public static let shared = InterfaceLanguageStore()
 

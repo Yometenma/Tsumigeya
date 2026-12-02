@@ -1,63 +1,19 @@
-// 最小可用的 zip 写入器（**只写不压**，存储模式）。
+// 最小可用的 zip 写入器（只写不压，存储模式）。
 //
-// ===== ⚠️ 为什么不直接用系统 `ditto` / `zip`（实测否掉了）=====
+// 自己写 zip 是为了控制通用标志位 0x800（文件名是 UTF-8）。系统 `ditto -c -k` 与 `zip -r`
+// 写入的字节本身是 UTF-8，却不置该标志位，解压端按 CP437 解析会得到乱码；
+// 本项目的游戏与存档文件名多为日文/中文，编码一乱导入时文件名就对不上清单。
 //
-// 实测（Mac）：
+// 存档已被游戏自己压缩过（`.rpgsave` 是 LZString 压缩后的 base64，`.rvdata2` 有内部压缩），
+// 再套一层 deflate 收益很小，而压缩实现出错会导致包打不开，因此统一用 stored。
 //
-// ```
-// $ ditto -c -k --norsrc --noextattr $D /tmp/dt.zip
-// $ python3 -c 'zipfile.ZipFile(...)'
-// 'saves/Σ╕¡µûçσ¡ÿµíú.rpgsave'  flag_bits=0x8      ← UTF-8 标志位**没设**
+// 格式要点：本地文件头 PK\x03\x04 + 中央目录 PK\x01\x02 + 结尾记录 PK\x05\x06；
+// 时间戳用 DOS 格式（2 字节时间 + 2 字节日期）；压缩方法 0 = stored；
+// CRC32 必须正确（部分解压工具会校验）。
 //
-// $ zip -r $D/saves /tmp/z.zip
-// 'saves/Σ╕¡µûçσ¡ÿµíú.rpgsave'  flag_bits=0x0      ← 同样没设
-// ```
-//
-// 两个工具都写入了**正确的 UTF-8 字节**，但**没有设置通用标志位 0x800**
-// （"文件名是 UTF-8"）。于是解压端按 CP437 解 → `Σ╕¡µûç`。
-//
-// ⚠️ 为什么这在本项目里是**必现的严重问题**：
-//    用户的游戏全是日文/中文名，存档目录里的文件名也可能是日文
-//    （Ren'Py 的存档常按游戏内名字命名）。**编码一乱，导入时文件名对不上清单**，
-//    校验会失败，用户看到「存档包损坏」而感到莫名其妙。
-//
-// 所以本文件自己写 zip —— 就为了**控制那个标志位**。
-//
-// ===== 为什么"只写不压"是可以接受的 =====
-//
-// 存档文件本身已经是压缩过的：
-//   · `.rpgsave` 是 **JSON + LZString 压缩的 base64**（游戏自己压过了）
-//   · `.rvdata2` 是 Ruby Marshal 格式（有内部压缩）
-//   · `.rpgsave`（MZ）同理
-// 再套一层 deflate 收益很小，而**风险很大**（压缩实现出错的后果是包打不开）。
-//
-// 实测参考：Karryn's Prison 的 4 个槽约 390KB，不压缩也完全能接受。
-//
-// ===== 格式要点（自己实现必须对的几条）=====
-//
-// 1. **本地文件头**（PK\x03\x04）+ **中央目录**（PK\x01\x02）+ **结尾记录**（PK\x05\x06）
-// 2. 通用标志位**必须置 0x800**（UTF-8 文件名）—— 这是本文件存在的理由
-// 3. 时间戳用 DOS 格式（2 字节时间 + 2 字节日期）
-// 4. 压缩方法 0 = 存储（stored）
-// 5. CRC32 必须对（有些解压工具会校验）
-//
-// ===== ⚠️ 实测验证结果（Mac，三个独立实现）=====
-//
-// 写出的包用三种工具读，结果：
-//
-// | 工具 | 中日文文件名 | 内容 |
-// |---|---|---|
-// | Python `zipfile` | ✅ 完整（`utf8=True`） | ✅ |
-// | `ditto -x`（**访达双击用的就是它**） | ✅ 完整 | ✅ |
-// | `unzip -l`（Info-ZIP CLI） | ❌ 显示 `????` | ✅ |
-//
-// ⚠️ **Info-ZIP 的 `unzip` 是例外**：它按**终端 locale** 解析文件名
-//    （而不是看 UTF-8 标志位），在 `LANG=C` 或某些环境下会解成问号。
-//    但用户不会用命令行 `unzip` —— 双击 zip 走的是 `ditto`，那个是对的。
-//
-// ⚠️ **别为了迁就 Info-ZIP 改格式**：它的行为是工具本身的已知缺陷
-//    （Info-ZIP 的 `-O` / `-I` 选项就是为这个存在的）。
-//    我们的目标是「访达能正确解压」+「标准库能正确读」—— 两者都已达成。
+// 验证范围：Python `zipfile`（utf8=True）与 `ditto -x`（访达双击走的就是它）都能正确还原
+// 中日文文件名；Info-ZIP 的 `unzip` 按终端 locale 解析文件名，`LANG=C` 下显示问号，
+// 是该工具自身的已知缺陷，不为迁就它改格式。
 import Foundation
 
 public enum ZipWriter {
@@ -106,7 +62,7 @@ public enum ZipWriter {
             // 本地文件头（30 字节固定 + 文件名）
             out.append(contentsOf: [0x50, 0x4B, 0x03, 0x04])  // PK\3\4
             out.append(contentsOf: le16(20))                  // version needed
-            // ⚠️ **0x0800 = 文件名是 UTF-8**（本文件存在的唯一理由）
+            // 0x0800 = 文件名是 UTF-8，这是本文件存在的唯一理由
             out.append(contentsOf: le16(0x0800))
             out.append(contentsOf: le16(0))                   // 压缩方法 0 = 存储
             out.append(contentsOf: le16(dosTime))
@@ -130,7 +86,7 @@ public enum ZipWriter {
             out.append(contentsOf: [0x50, 0x4B, 0x01, 0x02])  // PK\1\2
             out.append(contentsOf: le16(20))                  // version made by
             out.append(contentsOf: le16(20))                  // version needed
-            out.append(contentsOf: le16(0x0800))              // ⚠️ UTF-8 标志
+            out.append(contentsOf: le16(0x0800))              // UTF-8 文件名标志
             out.append(contentsOf: le16(0))                   // 压缩方法
             out.append(contentsOf: le16(rec.dosTime))
             out.append(contentsOf: le16(rec.dosDate))

@@ -1,21 +1,10 @@
-// 引擎可执行文件路径（D56：**唯一来源**）。
-//
-// 契约：路径拼法与目录结构已实测，**不要改**
-//
-// ===== 这些路径是照抄实测的，一个字都别改 =====
-//
-//   nwjs:     <data>/modules/nwjs/deps/version/<version>/nwjs-sdk-<version>-osx-<arch>/
-//             nwjs.app/Contents/MacOS/nwjs
-//   mkxpz:    <data>/modules/mkxpz/deps/mkxpz/Z-Universal.app/Contents/MacOS/Z-Universal
-//   easyrpg:  <data>/modules/easyrpg/deps/player/EasyRPG Player.app/Contents/MacOS/EasyRPG Player
-//   renpy:    <data>/modules/renpy/deps/renpy/renpy.sh
-//             或 <data>/modules/renpy/deps/renpy/renpy-<x.y.z>-sdk/renpy.sh
-//
-// ⚠️ nwjs 的 `<arch>` 是 `arm64` / `x64`，**由调用方传进来**，绝不自己读
-//    `ProcessInfo`（那样单测只能覆盖当前架构，x64 分支永远测不到）。
-//
-// ⚠️ 这些路径是 **macOS 布局**。Windows 上跑单测时同样返回这套拼法 ——
-//    路径计算不 stat 就不会出错；真正的 stat / spawn 发生在 mac 上。
+// 引擎可执行文件路径的唯一来源。下列拼法照抄实测，不要改：
+// `nwjs` → `<data>/modules/nwjs/deps/version/<version>/nwjs-sdk-<version>-osx-<arch>/nwjs.app/Contents/MacOS/nwjs`；
+// `mkxpz` → `.../deps/mkxpz/Z-Universal.app/Contents/MacOS/Z-Universal`；
+// `easyrpg` → `.../deps/player/EasyRPG Player.app/Contents/MacOS/EasyRPG Player`；
+// `renpy` → `.../deps/renpy/renpy.sh` 或 `.../deps/renpy/renpy-<x.y.z>-sdk/renpy.sh`。
+// nwjs 的 `<arch>` 由调用方传入，不自己读 `ProcessInfo`：那样单测只能覆盖当前架构。
+// 这套路径是 macOS 布局，在 Windows 上跑单测同样返回它 —— 路径计算不 stat 就不会出错。
 import Foundation
 
 public enum BinaryPaths {
@@ -23,9 +12,7 @@ public enum BinaryPaths {
     /// 模块目录名（与上游 module.js 的约定一致）。
     public static let modulesDirName = "modules"
 
-    /// 9 个可启动引擎的 folder（与 `EngineRegistry.launchable` 必须同源）。
-    ///
-    /// ⚠️ 有测试逐个核对它和注册表一致 —— 这里多一个少一个都会红。
+    /// 9 个可启动引擎的 folder，必须与 `EngineRegistry.launchable` 同源；有测试逐个核对，多一个少一个都会红。
     public static let engineIDs: [String] = [
         "nwjs", "mkxpz", "easyrpg", "renpy",
         "tyrano", "kirikiri", "nscripter", "siglus", "godot", "wine",
@@ -50,11 +37,8 @@ public enum BinaryPaths {
 
     // MARK: - NW.js
 
-    /// `nwjs.app/Contents/MacOS/nwjs`
-    ///
-    /// ⚠️ `version` 必须是 deps 下的**真实目录名**（典型是 `v0.106.1`，**带 v**）。
-    /// 用户没选版本时上游兜底 `0.106.1`（不带 v）→ 路径不存在 → 点启动没反应。
-    /// 所以调用方要先把它修正成真实目录名。
+    /// `nwjs.app/Contents/MacOS/nwjs`。`version` 必须是 deps 下的真实目录名（典型是 `v0.106.1`，带 v）：
+    /// 不带 v 的 `0.106.1` 路径不存在，点启动没反应，调用方要先修正成真实目录名。
     public static func nwjsBinary(_ dataDir: String, version: String, arch: String) -> String {
         (((((depsDir(dataDir, "nwjs", "version", version) as NSString)
             .appendingPathComponent("nwjs-sdk-\(version)-osx-\(arch)") as NSString)
@@ -81,11 +65,8 @@ public enum BinaryPaths {
             .appendingPathComponent("Z-Universal")
     }
 
-    /// ⚠️ **配置写在这里**（`Z-Universal.app/Contents/Game`）。
-    ///
-    /// 实测（Mac）：这份 `Z-Universal` **只读这个位置的 `mkxp.json`**，
-    /// 完全不看 cwd、也不看游戏目录。v0.5.2 曾把它改到游戏目录 → 无效（它照旧读这里）。
-    /// 这就是 D72 的核心：别再把配置写进游戏目录。
+    /// 配置写在这里（`Z-Universal.app/Contents/Game`）。这份 `Z-Universal` 只读这个位置的 `mkxp.json`，
+    /// 完全不看 cwd、也不看游戏目录，所以别再把配置写进游戏目录。
     public static func mkxpzConfigDir(_ dataDir: String) -> String {
         ((((depsDir(dataDir, "mkxpz") as NSString)
             .appendingPathComponent("mkxpz") as NSString)
@@ -99,11 +80,8 @@ public enum BinaryPaths {
         (mkxpzConfigDir(dataDir) as NSString).appendingPathComponent("mkxp.json")
     }
 
-    /// RTP 根（`deps/RTP/RTP`），给定**引擎目录**。
-    ///
-    /// 为什么要有个「给定引擎目录」的版本：诊断拿到的是 `modulesDir + engine` 拼出来的
-    /// 引擎目录，不是数据目录本身。两个入口指向同一个拼法，才谈得上「唯一来源」（D56）
-    /// —— 否则诊断说缺、启动却填另一个路径，会互相打脸。
+    /// RTP 根（`deps/RTP/RTP`），给定引擎目录。诊断拿到的是 `modulesDir + engine` 拼出的引擎目录，
+    /// 不是数据目录本身；两个入口指向同一拼法才谈得上唯一来源，否则诊断说缺、启动却填另一个路径。
     public static func mkxpzRtpRoot(engineDir: String) -> String {
         (((engineDir as NSString).appendingPathComponent("deps") as NSString)
             .appendingPathComponent("RTP") as NSString)
@@ -115,7 +93,7 @@ public enum BinaryPaths {
         (mkxpzRtpRoot(engineDir: engineDir) as NSString).appendingPathComponent(rtpName)
     }
 
-    /// RTP 目录，给定**数据目录**（启动时填 `mkxp.json` 的 RTP 用这个）。
+    /// RTP 目录，给定数据目录（启动时填 `mkxp.json` 的 RTP 用这个）。
     public static func mkxpzRtpDir(dataDir: String, rtpName: String) -> String {
         mkxpzRtpDir(engineDir: BinaryPaths.moduleDir(dataDir, "mkxpz"), rtpName: rtpName)
     }
@@ -132,9 +110,7 @@ public enum BinaryPaths {
             .appendingPathComponent("EasyRPG Player")
     }
 
-    /// 默认音源（`deps/soundfont/GMGSx.SF2`）。
-    ///
-    /// ⚠️ 用户没设音源时才自动注入它，**且只在文件真的存在时**。
+    /// 默认音源（`deps/soundfont/GMGSx.SF2`）。用户没设音源时才自动注入，且只在文件真的存在时：
     /// 传一个不存在的路径会让 EasyRPG 启动即报错。
     public static func easyrpgSoundfont(_ dataDir: String) -> String {
         (depsDir(dataDir, "easyrpg", "soundfont") as NSString)
@@ -148,12 +124,8 @@ public enum BinaryPaths {
         depsDir(dataDir, "renpy", "renpy")
     }
 
-    /// Ren'Py 的 `renpy.sh`。
-    ///
-    /// ⚠️ 两种布局都可能有（实测）：
-    ///   · `deps/renpy/renpy.sh`                     —— 平铺解开
-    ///   · `deps/renpy/renpy-<x.y.z>-sdk/renpy.sh`   —— 带版本目录
-    /// 所以要扫目录找。**不是猜**：真的去 readdir 看哪个存在。
+    /// Ren'Py 的 `renpy.sh`。两种布局都可能有：平铺解开是 `renpy.sh`，带版本目录是
+    /// `renpy-<x.y.z>-sdk/renpy.sh`，所以扫目录而不是猜。
     public static func renpySh(
         _ dataDir: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -179,15 +151,8 @@ public enum BinaryPaths {
 
     // MARK: - 其余四个引擎（P3 实测补齐）
 
-    /// KiriKiri 的可执行文件（`deps/krkr*/krkrsdl2`）。
-    ///
-    /// ===== 实测（真下载包 + 真安装）=====
-    /// 包 `krkrsdl2-macos.zip` 解开后是**单个裸二进制**：
-    ///     krkrsdl2        （16.5MB，可执行）
-    ///
-    /// ⚠️ **依赖名会多一层子目录**：依赖名叫 `krkrsdl2`，
-    /// 所以二进制可能落在 `deps/krkr*/krkrsdl2`（与 siglus 同一个道理）。
-    /// 两种落点都兜住：先扫子目录，再看 deps 根。
+    /// KiriKiri 的可执行文件（`deps/krkr*/krkrsdl2`）。包 `krkrsdl2-macos.zip` 解开是单个裸二进制。
+    /// 依赖名会多一层子目录，所以两种落点都兜住：先扫子目录，再看 deps 根。
     public static func kirikiriBinary(
         _ dataDir: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -201,21 +166,10 @@ public enum BinaryPaths {
             fileExists: fileExists, listDir: listDir)
     }
 
-    /// NScripter（ONS）的可执行文件（`deps/onsyuri/onsyuri`）。
-    ///
-    /// ===== 为什么不用 tmkk 那两个二进制（实测）=====
-    ///
-    /// `onscripter-20230825bin.tar.bz2` 解开是：
-    ///     onscripter        Mach-O universal **[ppc, i386]**  → 现代 macOS 直接
-    ///                       `bad CPU type in executable`（Rosetta 2 也不认 i386）
-    ///     onscripter-sdl2   Mach-O universal [x86_64, arm64]，但**要先外挂 SDL2**
-    ///                       （缺库时它不报错，直接静默挂死）
-    ///
-    /// 就算补上 SDL2，sdl2 版也只有 SJIS→UTF-16 转换表（二进制里 0 处 gbk 引用），
-    /// 中文脚本必然乱码，`nt2`/`nt3` 加密脚本也读不出。
-    ///
-    /// 所以换成 OnscripterYuri（ONSyuri）：arm64 原生 + `--enc:gbk|sjis|utf8`
-    /// + `nt2`/`nt3`。它的动态库由我方打包成 `@loader_path/lib`（见依赖表）。
+    /// NScripter（ONS）的可执行文件（`deps/onsyuri/onsyuri`）。tmkk 的 `onscripter` 是 ppc + i386，
+    /// 现代 macOS 直接 bad CPU type；`onscripter-sdl2` 要先外挂 SDL2（缺库时静默挂死），
+    /// 且只有 SJIS 转换表（中文必乱码、nt2/nt3 读不出）。所以用 OnscripterYuri，动态库由我方打包成
+    /// `@loader_path/lib`。
     public static func nscripterBinary(
         _ dataDir: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -229,33 +183,22 @@ public enum BinaryPaths {
             fileExists: fileExists, listDir: listDir)
     }
 
-    /// 在 deps 及其子目录里找一个**裸二进制**（没有 .app 包装的那种）。
-    ///
-    /// 判据：先扫 `deps/*/`（依赖名当子目录时），再扫 `deps/` 根。
-    /// ⚠️ **子目录优先**：如果依赖名带子目录，二进制就在那里；
-    ///    直接扫根会找不到（siglus 真装时就踩了这个）。
+    /// 在 deps 及其子目录里找一个裸二进制（没有 .app 包装的那种）。
+    /// 子目录优先：依赖名带子目录时二进制在那里，直接扫根会找不到。
     static func findBareBinary(
         deps: String, binaryName: String,
         fileExists: (String) -> Bool, listDir: (String) -> [String]
     ) -> String? {
-        // ① deps 根（依赖名不带子目录时）
-        //
-        // ⚠️ **必须排除同名目录**：ONS 的依赖名就叫 `onsyuri`，解包后
-        //    `deps/onsyuri/` 是目录、二进制在 `deps/onsyuri/onsyuri`。
-        //    只看 fileExists 会把目录当二进制返回，随后：
-        //      · 诊断用 isExecutableFile 判断（目录有 x 权限）→ 显示「已找到且可执行」
-        //      · 启动拿目录去 exec → 报「运行时不存在」
-        //    判据用 listDir：对文件返回空，对目录返回内容（与下面 ② 的写法一致）。
+        // deps 根（依赖名不带子目录时）。必须排除同名目录：ONS 的依赖名就叫 `onsyuri`，解包后
+        // `deps/onsyuri/` 是目录、二进制在 `deps/onsyuri/onsyuri`。只看 `fileExists` 会把目录当二进制返回，
+        // 诊断（目录有 x 权限）说「可执行」，启动却报运行时不存在。判据用 `listDir`：对文件返回空。
         let rootCandidate = (deps as NSString).appendingPathComponent(binaryName)
         if fileExists(rootCandidate), listDir(rootCandidate).isEmpty {
             return rootCandidate
         }
 
-        // ② deps 下每个子目录（依赖名带子目录时 —— 实测 siglus 就是这样）
-        //
-        // ⚠️ 这里**不能**用 `fileExists(sub)` 判它是目录：
-        //    注入的 fileExists 只回答「路径存不存在」，答不了「是不是目录」。
-        //    正确做法是直接拿 listDir 试探 —— 它能列出说明是目录。
+        // deps 下每个子目录（依赖名带子目录时）。不能用 `fileExists(sub)` 判它是目录：
+        // 注入的 `fileExists` 只回答路径存不存在。拿 `listDir` 试探，能列出就是目录。
         for name in listDir(deps).sorted() where !name.hasPrefix(".") {
             let sub = (deps as NSString).appendingPathComponent(name)
             // listDir 对文件会返回空数组，对目录返回内容 → 内容非空说明是目录
@@ -267,23 +210,9 @@ public enum BinaryPaths {
         return nil
     }
 
-    /// Siglus 的可执行文件。
-    ///
-    /// ===== 实测（真下载包 + 真安装）=====
-    /// 包 `siglus-macos-arm64.app.tar.gz` 解开：
-    ///     Siglus-arm64.app/Contents/MacOS/Siglus
-    ///
-    /// ⚠️ 但**落地位置多一层**（真装才发现）：依赖名叫 `siglus_rs`，
-    /// 所以实际路径是
-    ///     deps/siglus_rs/Siglus-arm64.app/Contents/MacOS/Siglus
-    ///     注意 `deps/siglus_rs/` 这一层 —— 它是**依赖名**，不是包内目录。
-    ///
-    /// ⚠️ 而且 **app 名里带架构后缀**（`-arm64` / `-x86_64`），所以不能写死名字。
-    ///
-    /// 判据：先看 `deps/<依赖名>/` 下，再看 `deps/` 根（两种布局都要兜住 ——
-    /// 依赖名可能不带子目录，那时它就落在 deps 根）。
-    ///
-    /// - Returns: 二进制路径；找不到 .app 时返回 nil（由调用方报「引擎没装好」）
+    /// Siglus 的可执行文件。包解开是 `Siglus-arm64.app/Contents/MacOS/Siglus`，但落地位置多一层依赖名：
+    /// `deps/siglus_rs/Siglus-arm64.app/...`。app 名里带架构后缀（`-arm64` / `-x86_64`），不能写死名字。
+    /// 判据：先看 `deps/<依赖名>/` 下，再看 deps 根。找不到 .app 时返回 nil，由调用方报「引擎没装好」。
     public static func siglusBinary(
         _ dataDir: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -293,9 +222,7 @@ public enum BinaryPaths {
     ) -> String? {
         let deps = depsDir(dataDir, "siglus")
 
-        // ⚠️ 两种可能的落点：
-        //   ① deps/siglus_rs/Siglus-*.app   ← 实测的（依赖名当子目录）
-        //   ② deps/Siglus-*.app             ← 依赖名不带子目录时
+        // 两种可能的落点：`deps/siglus_rs/Siglus-*.app`（实测，依赖名当子目录）与 `deps/Siglus-*.app`。
         var searchRoots = [deps]
         var subdirs: [String] = []
         for name in listDir(deps) where name.hasPrefix("siglus") || name.hasPrefix("Siglus") {
@@ -320,21 +247,10 @@ public enum BinaryPaths {
         return nil
     }
 
-    /// Godot 的可执行文件。
-    ///
-    /// ⚠️ **未实测**：
-    /// 包是 `Godot_v4.6.1-stable_macos.universal.zip`（**161MB**），
-    /// 只验了 HTTP 200 与 content-length，**没有真下载解压看结构**。
-    ///
-    /// 已知信息（来自 D92 的调研）：官方 mac 包解开是
-    /// `Godot.app/Contents/MacOS/Godot`。
-    ///
-    /// ⚠️ 但**版本号在包名里**（`Godot_v4.6.1-stable_macos.universal.zip`），
-    /// 解开后目录名可能是 `Godot.app`（不带版本）也可能带。**所以这里扫目录**，
-    /// 与 siglus 同一策略（不写死名字）。
-    ///
-    /// 如果实际布局与假设不符，`siglusBinary` 式的扫描会返回 nil，
-    /// 调用方会报「引擎没装好」而不是崩 —— 这是「不猜」的最低保证。
+    /// Godot 的可执行文件。包是 `Godot_v4.6.1-stable_macos.universal.zip`（161MB），只验了 HTTP 200 与
+    /// content-length，没有真下载解压看结构。官方 mac 包解开应是 `Godot.app/Contents/MacOS/Godot`，
+    /// 但版本号在包名里，解开后目录名可能带版本，所以扫目录而不写死名字。
+    /// 布局与假设不符时扫描返回 nil，调用方报「引擎没装好」而不是崩。
     public static func godotBinary(
         _ dataDir: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -371,9 +287,7 @@ public enum BinaryPaths {
 
     // MARK: - 统一的引擎二进制入口
 
-    /// 按引擎名给出可执行文件路径。**这是唯一入口**。
-    ///
-    /// - Returns: 路径；`nil` 表示「这个引擎的运行时还没装好/找不到」
+    /// 按引擎名给出可执行文件路径（唯一入口）。返回 nil 表示这个引擎的运行时还没装好或找不到。
     public static func binary(
         for engine: String,
         dataDir: String,

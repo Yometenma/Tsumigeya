@@ -1,38 +1,13 @@
-// mkxp-z 的配置构造与写入。
-//
-// 契约：D59 / D71 / D72
-//
-// ===== 三个必须照搬的实测结论（每条都踩过真机）=====
-//
-// ① **D72：mkxp-z 只读 app 包内的 `mkxp.json`，不看 cwd、不看游戏目录**
-//
-//    实测（Mac）：把配置改写到游戏目录 → **无效**，它照旧读 app 包里那份旧配置
-//    → 报 `Failed to parse mkxp.json: Unknown encoding`。
-//    判据：把 Game.ini 都删掉、cwd 换成纯 ASCII 临时目录，它仍然报同一句。
-//    → 配置**必须**写在 `Z-Universal.app/Contents/Game/mkxp.json`，且**不传 cwd**。
-//    （v0.5.2 就是因为「按 cwd 找配置」这个错误理解，白绕一圈。）
-//
-// ② **D72：非 ASCII 路径要用 ASCII 符号链接**
-//
-//    实测对照：`/tmp/mkxp-ascii-test` → ✅ `RGSS version 3`；
-//    中文路径 → ❌ `Failed to parse mkxp.json : Unknown encoding`
-//    （它的 JSON 读取器**先做编码嗅探**，见到非 ASCII 字节就判失败，即使文件是合法 UTF-8）
-//
-//    ⚠️ **别写 \uXXXX 转义**：那样更糟 → 直接 crash
-//    （`-[NSURL initFileURLWithPath:]: nil string parameter`）
-//
-//    → 配置里的 `gameFolder` 写成 `/tmp/tsumigeya-<basename>-<sha1前12>` 的符号链接，
-//      让 mkxp-z 全程只见 ASCII。
-//
-// ③ **D71：Game.ini 的 `Title=` 是 GBK 时，整份 ini 都读不出来**
-//
-//    实测日志：`Could not read Game.ini` + `Could not determine encoding of Game.Title`
-//    → mkxp-z 回落到 RGSS 1 (XP) → 找不到 `Scripts.rxdata` → 弹「No script file has been specified」。
-//    → 启动前把 `Title=` 改成纯 ASCII（**先备份 `.tsumigeya-bak`，幂等**）。
-//
-// ===== D59：XP 的 RTP 目录名是 `Standard` 不是 `RPGXP` =====
-// 实测 `RTP.zip` 里只有 `Standard` / `RPGVX` / `RPGVXAce`。错映射 → XP 永久判「RTP 缺失」，
-// 而且一键补装也修不掉。
+// mkxp-z 的配置构造与写入。三条实测结论：
+// ① mkxp-z 只读 app 包内的 `mkxp.json`，不看 cwd、不看游戏目录 —— 配置必须写到
+// `Z-Universal.app/Contents/Game/mkxp.json`，且不传 cwd。
+// ② 配置里的路径必须全是 ASCII，否则它的 JSON 读取器编码嗅探失败
+// （`Failed to parse mkxp.json: Unknown encoding`）；游戏目录用 `/tmp/tsumigeya-<basename>-<sha1前12>`
+// 的符号链接绕开。别写 \uXXXX 转义，那样会直接 crash。
+// ③ `Game.ini` 的 `Title=` 是 GBK 时整份 ini 都读不出来，mkxp-z 回落 RGSS1 后报「没有脚本文件」；
+// 启动前把 `Title=` 改成纯 ASCII，先备份 `.tsumigeya-bak`，幂等。
+// XP 的 RTP 目录名是 `Standard` 不是 `RPGXP`：`RTP.zip` 里只有 `Standard` / `RPGVX` / `RPGVXAce`，
+// 错映射会让 XP 永久判「RTP 缺失」且补装修不掉。
 import Foundation
 
 // MARK: - Game.ini 解析
@@ -61,15 +36,9 @@ public enum GameIniReader {
     /// Game.ini 超过这个尺寸就不再解析（正常只有几百字节；防御异常文件）。
     static let maxBytes = 256 * 1024
 
-    /// 读 `Game.ini` 的 **ASCII 结构行**。
-    ///
-    /// ⚠️ **只按 latin1 语义读**（逐字节，不按 UTF-8 解码），
-    /// **绝不用 `Title=`**（GBK，读出来是乱码），
-    /// 也绝不尝试 UTF-8（会让中文标题变成替换字符、甚至解析错行）。
-    /// 我们只关心 RTP（含 XP 编号键）、Scripts、Library 这些 ASCII 键。
-    ///
-    /// Swift 里「按 latin1 读」= `String(data:encoding:.isoLatin1)`。
-    /// 它是单字节编码，任何字节都能解码，不会抛错 —— 正是我们要的。
+    /// 读 `Game.ini` 的 ASCII 结构行。只按 latin1 语义读（`String(data:encoding:.isoLatin1)`，单字节、
+    /// 任何字节都能解码），绝不用 `Title=`（GBK 会读成乱码），也不试 UTF-8（会让中文标题变成替换字符、甚至解析错行）。
+    /// 这里只关心 RTP（含 XP 编号键）、Scripts、Library 这些 ASCII 键。
     public static func read(
         gameDir: String, fileManager: FileManager = .default
     ) -> GameIni {
@@ -88,31 +57,16 @@ public enum GameIniReader {
         var section = ""
         var rtpValues: [String: String] = [:]
 
-        // ⚠️ **必须用 `components(separatedBy: .newlines)`，不能用 `split(separator: "\n")`。**
-        //
-        // 实测踩到的坑（真实 `Game.ini`）：CRLF 文件用 `split(separator:)` 会
-        // **整份文件变成 1 行** —— 因为 Swift 的 `String` 按 **Character（字素簇）** 比较，
-        // 而 `\r\n` 是**一个** Character，`"\n"` 匹配不到它。
-        //
-        // 后果（极隐蔽，不报错）：
-        //   · `[Game]` 那一行变成了 `"[Game]\r\nRTP=RPGVXAce\r\nLibrary=..."`
-        //   · `removeFirst()` 去掉 `[`、`removeLast()` 去掉最后一个字符 →
-        //     section 变成 `"game]\r\nRTP=...Library=System"`，**永远不等于 `"game"`**
-        //   · 于是 `RTP=` / `Library=` / `Scripts=` 一个都读不到
-        //   · 推断不出 rgssVersion → 配置里只写 gameFolder → mkxp-z 自己去猜版本
-        //     （它能猜对，所以**游戏照样能启动**，问题被完全掩盖）
-        //
-        // 这条是本次移植最值得记住的教训：**LogicError 类问题在"能启动"面前不会暴露**。
+        // 必须用 `components(separatedBy: .newlines)`，不能用 `split(separator: "\n")`：CRLF 文件用后者会整份变成 1 行，
+        // 因为 Swift 的 String 按字素簇比较，`\r\n` 是一个 Character。后果不报错但极隐蔽 —— section 名永远匹配不上，
+        // `RTP=` / `Library=` / `Scripts=` 全读不到，推断出的 rgssVersion 缺失，mkxp-z 自己去猜还能猜对，问题被掩盖。
         let allLines = text.components(separatedBy: .newlines)
 
         for rawLine in allLines {
             var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty { continue }
 
-            // 先剥 BOM（U+FEFF）—— `trimmingCharacters(in: .whitespacesAndNewlines)`
-            // **不剥 BOM**（它不在这个 CharacterSet 里）。带 BOM 的文件会让
-            // `hasPrefix("[")` 失败。虽然本机的 Game.ini 没有 BOM，
-            // 但别人的可能有（Windows 编辑器常见）。
+            // 先剥 BOM（U+FEFF）：`trimmingCharacters(in: .whitespacesAndNewlines)` 不剥它，带 BOM 会让 `hasPrefix("[")` 失败。
             if line.hasPrefix("\u{FEFF}") {
                 line.removeFirst()
                 line = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,26 +112,20 @@ public enum GameIniReader {
     }
 }
 
-// MARK: - RTP 版本映射（D59）
+// MARK: - RTP 版本映射
 
 public enum RtpTable {
 
-    /// ⚠️ **XP 的目录名是 `Standard`，不是 `RPGXP`**（D59）。
-    ///
-    /// 实测 `RTP.zip` 里只有 `Standard` / `RPGVX` / `RPGVXAce`。
-    /// 错映射 → 查一个**永远不存在**的 `RPGXP` → XP 游戏永久判「RTP 缺失」，
-    /// 而且一键补装也修不掉（因为装完还是查那个不存在的目录）。
+    /// XP 的目录名是 `Standard`，不是 `RPGXP`。错映射会查一个永远不存在的目录，
+    /// XP 游戏永久判「RTP 缺失」，而且一键补装也修不掉。
     public static let byRgssVersion: [Int: String] = [
         1: "Standard",
         2: "RPGVX",
         3: "RPGVXace",
     ]
 
-    /// 别名表：`Game.ini` 里 `RTP=` 的写法 → 版本号。
-    ///
-    /// ⚠️ 两张表**分开维护**：`byRgssVersion` 是**发版契约**（决定查哪个目录），
-    /// 这张是**别名表**（决定输入怎么归一化）。混在一起会让「加一个别名」
-    /// 变成「改一个对外行为」。
+    /// 别名表：`Game.ini` 里 `RTP=` 的写法 → 版本号。与 `byRgssVersion` 分开维护：那张表决定查哪个目录（对外行为），
+    /// 这张只决定输入怎么归一化。
     static let aliases: [String: Int] = [
         "standard": 1,
         "rpgxp": 1,      // XP 的另一种常见写法（RTP.zip 里没有这个目录，但要认得）
@@ -185,15 +133,9 @@ public enum RtpTable {
         "rpgvxace": 3,
     ]
 
-    /// 把 `RTP=` 的写法归一化成**真实目录名**。
-    ///
-    /// ⚠️ 为什么必须做（实测踩到的跨平台坑）：
-    /// 真实目录名是 `RPGVXace`（小写 a），而不少游戏的 `Game.ini` 写成 `RPGVXAce`（大写 A）。
-    /// - **Windows/macOS 默认文件系统大小写不敏感** → 两种写法都能 stat 成功，**本机永远测不出来**
-    /// - **Linux 大小写敏感**（CI）→ `RPGVXAce` 目录找不到 → 诊断永远判「RTP 缺失」
-    ///
-    /// 规则：按**忽略大小写**匹配已知目录名（含 `RPGXP` → `Standard` 这类别名），
-    /// 命中就返回规范写法；匹配不上（未知 RTP 名）原样返回 —— 那种情况由调用方判「无法确定」。
+    /// 把 `RTP=` 的写法归一化成真实目录名。真实目录是 `RPGVXace`（小写 a），不少游戏写成 `RPGVXAce`：
+    /// macOS 与 Windows 的文件系统大小写不敏感，本机测不出来，Linux 上就会找不到目录。
+    /// 规则：忽略大小写匹配已知目录名（含 `RPGXP` → `Standard`），匹配不上原样返回，由调用方判「无法确定」。
     public static func normalizeRtpName(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -213,7 +155,7 @@ public enum RtpTable {
     }
 }
 
-// MARK: - ASCII 符号链接（D72）
+// MARK: - ASCII 符号链接
 
 public enum AsciiAlias {
 
@@ -256,10 +198,7 @@ public enum AsciiAlias {
         return alias
     }
 
-    /// 清理旧的符号链接（启动器退出时可选调用）。
-    ///
-    /// ⚠️ **不自动清理**：mkxp-z 可能还在跑，删掉链接它就读不到游戏了。
-    /// 交给系统清理 /tmp（重启会清）。
+    /// 清理旧的符号链接（启动器退出时可选调用）。不自动清理：mkxp-z 可能还在跑，删掉链接它就读不到游戏了。
     public static func removeAlias(for folder: String, fileManager: FileManager = .default) {
         try? fileManager.removeItem(atPath: aliasPath(for: folder))
     }
@@ -267,11 +206,7 @@ public enum AsciiAlias {
 
 // MARK: - SHA1
 
-/// 计算 SHA1（十六进制小写）。
-///
-/// 用 CryptoKit 的话要 `import CryptoKit`；这里手写一个是为了**不引依赖**
-/// （SwiftPM 的 CryptoKit 在 macOS 上是系统框架，但手写也只有 40 行）。
-/// 我们只用它做「路径 → 短哈希」的稳定标识，不涉及安全。
+/// 计算 SHA1（十六进制小写）。手写而不引 CryptoKit，只为「路径 → 短哈希」的稳定标识，不涉及安全。
 func sha1Hex(_ input: String) -> String {
     var h: (UInt32, UInt32, UInt32, UInt32, UInt32) =
         (0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0)

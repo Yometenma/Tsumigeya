@@ -1,23 +1,14 @@
 // 分类与元数据的独立存储（`library-meta.json`）。
 //
-// 契约：D18（元数据旁挂）/ D31（绝不动用户数据）/ D84
+// 磁盘形态是「键 = gameId 的 map」，但同一份文件里还放着分类（`categories` /
+// `assignments` 是非数字键）。因此 `load()` 必须按「键是纯数字」过滤游戏条目，否则
+// 分类会被当成一个游戏；保存时必须把非数字键原样带回，否则一次元数据写入就把用户的
+// 分类全抹了。
 //
-// ===== 这个文件有两个「必须守住」的点 =====
+// 损坏文件不得静默覆盖：dlsite 缓存坏了可以重建，而这里是用户自建的分类，覆盖等于
+// 删掉其组织体系。写入前严格读盘，坏原件留在原处并拒绝保存。
 //
-// ① **`library-meta.json` 有非游戏顶层键**（`categories` / `assignments`）
-//
-//    它的磁盘形态是「键 = gameId 的 map」，但**同一份文件里还放着分类**。
-//    于是：
-//      · `load()` **必须按「键是纯数字」过滤** —— 否则 `categories` 会被当成一个游戏
-//      · 保存游戏元数据时**必须把非数字键原样带回** —— 否则一次改 DLsite 信息
-//        就把用户的分类全抹了（S7 实施时踩到的真 bug）
-//
-// ② **损坏文件绝不静默覆盖**（D31 的精神）
-//
-//    dlsite 缓存坏了可以重建（它只是缓存）；但这份文件是**用户自己建的分类**，
-//    静默覆盖等于删掉他的组织体系。写入前严格读盘，坏原件留在原处并拒绝保存。
-//
-// ⚠️ 本文件只管「读/写」，分类的增删改判据在 `Categories.swift`（纯函数、有单测）。
+// 本文件只管读/写，分类的增删改判据在 `Categories.swift`（纯函数、有单测）。
 import Foundation
 
 /// `library-meta.json` 的完整形态。
@@ -43,11 +34,10 @@ public enum LibraryMetaStore {
 
     /// 读。
     ///
-    /// ⚠️ 按「键是纯数字」过滤游戏条目 —— 但分类那两个键要**单独取出来**。
-    ///    实际读法是：整个文件先解成 `[String: JSONValue]`，
-    ///    然后数字键当游戏、`categories` / `assignments` 当分类。
+    /// 按「键是纯数字」过滤游戏条目，`categories` / `assignments` 单独取出：整个文件先解成
+    /// `[String: JSONValue]`，数字键当游戏，那两个键当分类。
     ///
-    /// - Returns: 分类数据 + 原始顶层字典（**写回时要原样带回**，见文件头 ①）
+    /// - Returns: 分类数据 + 原始顶层字典（写回时要原样带回）
     public static func load(
         dataDir: String, fileManager: FileManager = .default
     ) -> (meta: LibraryMeta, raw: [String: JSONValue]) {
@@ -89,11 +79,10 @@ public enum LibraryMetaStore {
         return LibraryMeta(categories: categories, assignments: assignments)
     }
 
-    /// 只保存分类（**保留其他所有顶层键**）。
+    /// 只保存分类（保留其他所有顶层键）。
     ///
-    /// ⚠️ 这是本文件最重要的一个函数：它必须把 raw 里**除 categories/assignments 之外**
-    ///    的东西原样写回 —— 包括每个游戏的 DLsite 元数据。
-    ///    漏了这一步 = 用户改个分类名就把他的元数据全抹了。
+    /// raw 里除 categories/assignments 之外的内容必须原样写回，包括每个游戏的 DLsite
+    /// 元数据；漏了这一步等于用户改个分类名就把元数据全抹掉。
     ///
     /// - Returns: 错误描述（成功时 nil）
     public static func saveCategories(
