@@ -4,6 +4,7 @@ wine=$1
 shift
 server="$(dirname "$wine")/wineserver"
 status="$WINEPREFIX.exit"
+waiter=""
 write_status() {
     printf '%s\n' "$1" > "$status.tmp.$$" && mv -f "$status.tmp.$$" "$status"
 }
@@ -11,6 +12,10 @@ stop() {
     trap '' TERM INT
     "$server" -k
     "$server" -w
+    if [ -n "$waiter" ]; then
+        kill "$waiter" 2>/dev/null || true
+        wait "$waiter" 2>/dev/null || true
+    fi
     write_status 143
     exit 143
 }
@@ -31,6 +36,7 @@ wait "$child"
 result=$?
 # 即使入口交接后退出，也要等同一 WINEPREFIX 的实际游戏结束。
 "$server" -w &
-wait $!
+waiter=$!
+wait "$waiter"
 write_status "$result"
 exit "$result"

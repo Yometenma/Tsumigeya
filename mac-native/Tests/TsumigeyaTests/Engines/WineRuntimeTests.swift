@@ -201,8 +201,25 @@ struct WineRuntimeTests {
         let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
         let wine = folder.appendingPathComponent("wine")
         let server = folder.appendingPathComponent("wineserver")
-        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$WINEPREFIX.args\"\n(sleep 5; touch \"$WINEPREFIX.done\") >/dev/null 2>&1 &\nexit 0\n".write(to: wine, atomically: true, encoding: .utf8)
-        try "#!/bin/sh\nif [ \"$1\" = -k ]; then touch \"$WINEPREFIX.done\"; touch \"$WINEPREFIX.stopped\"; fi\nwhile [ ! -f \"$WINEPREFIX.done\" ]; do sleep 0.05; done\n".write(to: server, atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$WINEPREFIX.args\"\nexit 0\n".write(to: wine, atomically: true, encoding: .utf8)
+        let fakeServer = """
+        #!/bin/sh
+        trap 'exit 0' TERM INT
+        if [ "$1" = -k ]; then
+            touch "$WINEPREFIX.done"
+            touch "$WINEPREFIX.stopped"
+            exit 0
+        fi
+        if [ "$1" = -w ] && [ ! -f "$WINEPREFIX.done" ]; then
+            printf '%s\\n' "$$" > "$WINEPREFIX.waiter.pid"
+            i=0
+            while [ "$i" -lt 200 ] && [ -d "$WINEPREFIX" ] && [ ! -f "$WINEPREFIX.done" ]; do
+                i=$((i + 1))
+                sleep 0.05
+            done
+        fi
+        """
+        try (fakeServer + "\n").write(to: server, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wine.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server.path)
         let prefix = folder.appendingPathComponent("环境 空格").path
@@ -213,16 +230,18 @@ struct WineRuntimeTests {
         let outcome = Launcher.launch(plan, captureStdio: capture)
         let pid = try #require(outcome.pid)
         let deadline = Date().addingTimeInterval(3)
-        while !FileManager.default.fileExists(atPath: prefix + ".args"), Date() < deadline {
+        while !FileManager.default.fileExists(atPath: prefix + ".waiter.pid"), Date() < deadline {
             Thread.sleep(forTimeInterval: 0.02)
         }
         let log = (try? String(contentsOfFile: capture, encoding: .utf8)) ?? "无日志"
         try #require(FileManager.default.fileExists(atPath: prefix + ".args"), "Wine 监护没有运行入口：\(log)")
+        let waiterPid = try #require(Int32((try String(contentsOfFile: prefix + ".waiter.pid", encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
         #expect(RunningProcesses().isAlive(pid: pid))
         let args = try String(contentsOfFile: prefix + ".args", encoding: .utf8)
         #expect(args == "a b\n$(touch nope)\n")
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("nope").path))
         #expect(RunningProcesses().terminate(pid: pid, graceSeconds: 3))
+        #expect(!RunningProcesses().isAlive(pid: waiterPid))
         #expect(FileManager.default.fileExists(atPath: prefix + ".stopped"))
         #expect(try String(contentsOfFile: prefix + ".exit", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "143")
     }
