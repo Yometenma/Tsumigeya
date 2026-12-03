@@ -167,20 +167,27 @@ struct MkxpzCompatTests {
 
         # 1. 小写函数名不再抛 NameError: wrong constant name mouse_event
         me = Win32API.new("user32", "mouse_event", "lllll", "v")
-        raise "mouse_event should return 0" unless me.call(0, 0, 0, 0, 0) == 0
-        raise "Call alias failed" unless me.Call(0) == 0
+        raise "mouse_event should return nil" unless me.call(0, 0, 0, 0, 0).nil?
+        raise "Call alias failed" unless me.Call(0).nil?
 
         # 2. 大小写混合 + .dll 后缀能正确匹配到 User32::FindWindow
         fw = Win32API.new("User32.DLL", "FindWindow", "pp", "l")
         raise "FindWindow mismatch" unless fw.call("RGSS Player", "") == 1
 
-        # 3. 高频未实现 API（如 WFExit#getToExit）每帧调用不再刷屏，且返回 0
+        # 3. 高频未实现 API（如 WFExit#getToExit）每帧调用不再刷屏，且保持与 kawariki 一致的 nil 返回值
         wf = Win32API.new("WFExit", "getToExit", "v", "l")
-        10.times { raise "stub should return 0" unless wf.call == 0 }
+        10.times { raise "stub should return nil" unless wf.call.nil? }
         wf_logs = $printed.select { |line| line.include?("WFExit#getToExit") }
         raise "expected 1 warning, got #{wf_logs.size}" unless wf_logs.size == 1
 
-        # 4. RtlZeroMemory 原地清零缓冲区并返回 0
+        # 4. SystemParametersInfo(SPI_GETWORKAREA = 0x30) 填充桌面工作区并返回 1（防止エセフルスクリーン报错）
+        rect_buf = [0, 0, 0, 0].pack("l4")
+        spi = Win32API.new("user32", "SystemParametersInfo", "iipi", "i")
+        raise "SPI should return 1" unless spi.call(0x30, 0, rect_buf, 0) == 1
+        vals = rect_buf.unpack("l4")
+        raise "SPI rect invalid: #{vals.inspect}" unless vals[2] > 0 && vals[3] > 0
+
+        # 5. RtlZeroMemory 原地清零缓冲区并返回 0
         buf = "ABCD".dup
         rzm = Win32API.new("KERNEL32.dll", "RtlZeroMemory", "pl", "l")
         raise "RtlZeroMemory return" unless rzm.call(buf, 2) == 0

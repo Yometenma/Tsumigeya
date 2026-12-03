@@ -67,7 +67,7 @@ public enum MkxpzCompat {
     module TsumigeyaMkxpCompat
       class SafeStub
         def call(*_args)
-          0
+          nil
         end
         alias Call call
       end
@@ -99,6 +99,21 @@ public enum MkxpzCompat {
           })
         end
 
+        if (u32 = downcased["user32"])
+          spi = ->(action, _param, out_buf, _win_ini) {
+            if action == 0x30 && out_buf.is_a?(String) && out_buf.bytesize >= 16
+              w = defined?(::Graphics) && ::Graphics.respond_to?(:width) ? ::Graphics.width : 640
+              h = defined?(::Graphics) && ::Graphics.respond_to?(:height) ? ::Graphics.height : 480
+              out_buf[0, 16] = [0, 0, w, h].pack("l4")
+              return 1
+            end
+            0
+          }
+          [:SystemParametersInfo, :SystemParametersInfoA, :SystemParametersInfoW].each do |sym|
+            u32.const_set(sym, spi) unless u32.const_defined?(sym, false)
+          end
+        end
+
         warned = @warned
         stubs = @stubs
 
@@ -119,7 +134,7 @@ public enum MkxpzCompat {
           unless warned[key]
             warned[key] = true
             if defined?(::Preload) && ::Preload.respond_to?(:print)
-              ::Preload.print("Warning: Win32API not implemented (stubbed -> 0): #{dll}##{func_s}")
+              ::Preload.print("Warning: Win32API not implemented (stubbed): #{dll}##{func_s}")
             end
           end
           stubs[key] ||= SafeStub.new
