@@ -52,15 +52,15 @@ Add a game you have already downloaded and extracted to your library, and it ide
 
 ## ✦ Recent updates
 
-**v3.2.0**
+**v3.3.1**
 
-- **Launch check before starting**: the "diagnose before launch" switch now actually runs. When it finds a blocking problem (missing runtime, unreadable game folder) it stops the launch and says which item failed instead of failing later with a vague error.
-- **Scanning a folder now tells you what it skipped**: with the "recognise games whose engine isn't installed yet" switch off, bulk import only takes games that can start right now, and the result reports how many candidates were skipped — so a shorter list doesn't look like a failed scan.
-- **Other language versions are detected**: the detail page notices when the same work also exists as a `_CHN` / `_EN` / `_JP` variant, either as a subfolder or a sibling folder, and offers to switch. Folders without a recognisable suffix are never guessed at.
-- **Faster cold start and lighter redraws**: reading the library moved off the main thread, so a big library no longer stalls the first frame. Cover downloads reuse one connection, refreshing a single cover no longer clears the whole decoded cache, the detail page and sidebar stop touching the disk while drawing, and sidebar rows are built lazily.
-- **Settings and engine parameters**: empty setting rows and switches that did nothing are gone, and reinstalling an engine no longer silently discards the launch parameters you had filled in. Array parameters such as RTP folders and Wine arguments are editable line by line.
+- **Smoother and more compatible RGSS (`mkxp-z`) launches**: `Z-Universal.app` is now launched through macOS LaunchServices to fix periodic frame pacing stutters; a built-in `tsumigeya-compat.rb` preload fixes crashes from lowercase Win32API names (such as `mouse_event`), `.dll` casing, and `SystemParametersInfo`; performance switches are trimmed to effective options (Metal renderer, refresh-rate sync, frame skip) with automatic OpenGL runaway-speed protection.
+- **Clean Wine process shutdown**: stopping a Wine game now terminates and reaps the background `wineserver` waiter cleanly.
+- **Redesigned shelf & obsidian dark theme (v3.3.0)**: collapsible sidebar, `4:3` cover gallery (grid/list, drag-to-categorize, `⌘⇧H` privacy blur, keyboard navigation), immersive detail Hero with inline engine parameters, and a pure neutral dark palette.
+- **Dedicated Translation & Trainer windows (v3.3.0)**: split into two independent windows — a 3-step Translation workflow with MTool `.json` drag-and-drop, resumable AI translation, and live catch-up, plus a one-click Trainer window with visual feature cards.
+- **Workflow upgrades (v3.3.0)**: play-time tracking, per-engine install/uninstall locks, continuous bulk-review queue, and endpoint connection tests for AI, search, and translation.
 
-[Download v3.2.0 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.2.0) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
+[Download v3.3.1 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.3.1) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
 
 <a id="features"></a>
 
