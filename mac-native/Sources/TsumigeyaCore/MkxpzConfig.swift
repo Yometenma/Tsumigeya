@@ -43,6 +43,13 @@ public enum MkxpzConfig {
             where key != "rgssVersion" && key != "RTP" {
             config[key] = value
         }
+
+        // ANGLE 的 OpenGL 后端在 macOS 上不按交换间隔限帧，同时开启 syncToRefreshrate
+        // 会关闭内置 FPSLimiter 导致数千帧异常倍速，因此在非 Metal 下强制关闭。
+        if config["preferMetalRenderer"]?.boolValue == false,
+           config["syncToRefreshrate"]?.boolValue == true {
+            config["syncToRefreshrate"] = .bool(false)
+        }
         return config
     }
 

@@ -226,7 +226,7 @@ public enum ManifestStore {
 
         if engine == "mkxpz", let vsyncIndex = merged.gameArgOrder.firstIndex(of: "vsync") {
             let perfKeys = addedKeys.filter {
-                ["preferMetalRenderer", "YJITEnable", "syncToRefreshrate", "frameSkip", "displayFPS"].contains($0)
+                ["preferMetalRenderer", "syncToRefreshrate", "frameSkip"].contains($0)
             }
             let otherKeys = addedKeys.filter { !perfKeys.contains($0) }
             merged.gameArgOrder.insert(contentsOf: perfKeys, at: vsyncIndex + 1)

@@ -7,6 +7,10 @@
 //
 // `Process.run()` 对「文件不存在」是同步抛错，错误就在 try 里，不需额外挂错误监听。
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
+import os
 
 /// 一次 spawn 的结果。
 public struct SpawnOutcome: Sendable {
@@ -110,7 +114,28 @@ public enum Launcher {
             env["LANG"] = "en_US.UTF-8"
         }
         env["TSUMIGEYA_LAUNCHED_BY"] = "native"
-        process.environment = env.merging(plan.environment) { _, value in value }
+        let mergedEnv = env.merging(plan.environment) { _, value in value }
+
+        // 生产路径且具备 `.app` 包时经 LaunchServices 拉起：直接 `Process` 启动 GUI 包内二进制
+        // 会缺失前台交互调度与游戏模式，引发周期性掉帧；验收采集 stdout 时仍走 `Process`。
+        #if canImport(AppKit)
+        if capturePath == nil,
+           plan.engine != "wine",
+           let bundlePath = plan.appBundlePath {
+            var bundleIsDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: bundlePath, isDirectory: &bundleIsDir),
+               bundleIsDir.boolValue {
+                return launchAppBundle(
+                    at: bundlePath,
+                    args: plan.args,
+                    environment: mergedEnv,
+                    engine: plan.engine
+                )
+            }
+        }
+        #endif
+
+        process.environment = mergedEnv
 
         // 启动
         do {
@@ -129,4 +154,49 @@ public enum Launcher {
 
         return .success(pid: pid, engine: plan.engine, capturePath: capturePath)
     }
+
+    #if canImport(AppKit)
+    private static func launchAppBundle(
+        at bundlePath: String,
+        args: [String],
+        environment: [String: String],
+        engine: String
+    ) -> SpawnOutcome {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.activates = true
+        config.arguments = args
+        config.environment = environment
+
+        let sem = DispatchSemaphore(value: 0)
+        let box = OSAllocatedUnfairLock<Result<Int32, LaunchFailure>?>(initialState: nil)
+        NSWorkspace.shared.openApplication(
+            at: URL(fileURLWithPath: bundlePath),
+            configuration: config
+        ) { app, error in
+            let value: Result<Int32, LaunchFailure>
+            if let app, app.processIdentifier > 0 {
+                value = .success(app.processIdentifier)
+            } else if let error {
+                value = .failure(.spawnFailed(message: error.localizedDescription))
+            } else {
+                value = .failure(.spawnFailed(message: L10n.string("进程没有拿到 pid")))
+            }
+            box.withLock { $0 = value }
+            sem.signal()
+        }
+
+        guard sem.wait(timeout: .now() + 10) == .success,
+              let result = box.withLock({ $0 }) else {
+            return .failure(.spawnFailed(message: L10n.string("启动应用包超时")))
+        }
+
+        switch result {
+        case .success(let pid):
+            return .success(pid: pid, engine: engine, capturePath: nil)
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+    #endif
 }

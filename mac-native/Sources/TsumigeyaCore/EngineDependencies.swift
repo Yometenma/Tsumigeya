@@ -220,7 +220,7 @@ public enum EngineDependencies {
     /// 由 `GameArgs.prepare` 在启动时展开。
     static let mkxpzArgOrder: [String] = [
         "rgssVersion", "fullscreen", "vsync",
-        "preferMetalRenderer", "YJITEnable", "syncToRefreshrate", "frameSkip", "displayFPS",
+        "preferMetalRenderer", "syncToRefreshrate", "frameSkip",
         "defScreenW", "defScreenH", "windowTitle",
         "RTP", "fontSub", "preloadScript", "midiSoundFont",
     ]
@@ -244,10 +244,8 @@ public enum EngineDependencies {
         ]),
         "vsync": .object(["type": .string("boolean"), "label": .string("VSync"), "default": .bool(false)]),
         "preferMetalRenderer": .object(["type": .string("boolean"), "label": .string("Prefer Metal Renderer"), "default": .bool(true)]),
-        "YJITEnable": .object(["type": .string("boolean"), "label": .string("Enable Ruby YJIT"), "default": .bool(false)]),
         "syncToRefreshrate": .object(["type": .string("boolean"), "label": .string("Sync to Refresh Rate"), "default": .bool(false)]),
         "frameSkip": .object(["type": .string("boolean"), "label": .string("Allow Frame Skip"), "default": .bool(false)]),
-        "displayFPS": .object(["type": .string("boolean"), "label": .string("Show FPS in Title Bar"), "default": .bool(false)]),
         "RTP": .object(["type": .string("array"), "label": .string("RTP / Archives to Add"), "default": .array([])]),
         "windowTitle": .object(["type": .string("string"), "label": .string("Window Title Override"), "default": .string("")]),
         "fontSub": .object(["type": .string("array"), "label": .string("Font Substitutions (Old>New)"), "default": .array([])]),

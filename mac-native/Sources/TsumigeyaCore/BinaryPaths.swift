@@ -55,11 +55,16 @@ public enum BinaryPaths {
 
     // MARK: - mkxp-z
 
+    /// `Z-Universal.app` 包路径；经 LaunchServices 拉起可获得正常的前台交互调度与帧节拍。
+    public static func mkxpzAppBundle(_ dataDir: String) -> String {
+        ((depsDir(dataDir, "mkxpz") as NSString)
+            .appendingPathComponent("mkxpz") as NSString)
+            .appendingPathComponent("Z-Universal.app")
+    }
+
     /// `Z-Universal.app/Contents/MacOS/Z-Universal`
     public static func mkxpzBinary(_ dataDir: String) -> String {
-        (((((depsDir(dataDir, "mkxpz") as NSString)
-            .appendingPathComponent("mkxpz") as NSString)
-            .appendingPathComponent("Z-Universal.app") as NSString)
+        (((mkxpzAppBundle(dataDir) as NSString)
             .appendingPathComponent("Contents") as NSString)
             .appendingPathComponent("MacOS") as NSString)
             .appendingPathComponent("Z-Universal")
@@ -68,9 +73,7 @@ public enum BinaryPaths {
     /// 配置写在这里（`Z-Universal.app/Contents/Game`）。这份 `Z-Universal` 只读这个位置的 `mkxp.json`，
     /// 完全不看 cwd、也不看游戏目录，所以别再把配置写进游戏目录。
     public static func mkxpzConfigDir(_ dataDir: String) -> String {
-        ((((depsDir(dataDir, "mkxpz") as NSString)
-            .appendingPathComponent("mkxpz") as NSString)
-            .appendingPathComponent("Z-Universal.app") as NSString)
+        ((mkxpzAppBundle(dataDir) as NSString)
             .appendingPathComponent("Contents") as NSString)
             .appendingPathComponent("Game")
     }

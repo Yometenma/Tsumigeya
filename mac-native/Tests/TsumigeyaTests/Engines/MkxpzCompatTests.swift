@@ -25,7 +25,7 @@ struct MkxpzCompatTests {
         #expect(noKawariki == [.string(userScript)])
     }
 
-    @Test("mkxpz 启动计划自动写出兼容补丁并透传新增性能参数到 mkxp.json")
+    @Test("mkxpz 启动计划指定 appBundlePath、写出兼容补丁并防护 OpenGL 刷新率倍速失控")
     func launchPlanWritesCompatAndPerformanceArgs() throws {
         let data = FileManager.default.temporaryDirectory
             .appendingPathComponent("tsmg-mkxp-compat-\(UUID().uuidString)")
@@ -33,47 +33,65 @@ struct MkxpzCompatTests {
         defer { try? FileManager.default.removeItem(at: data) }
 
         let kawariki = "\(data.path)/modules/mkxpz/deps/kawariki/kawariki/preload.rb"
-        let ctx = LaunchContext(
+        let fake = FakeFS([BinaryPaths.mkxpzBinary(data.path)])
+
+        // ① Metal 开启时透传 syncToRefreshrate 与 frameSkip，且 appBundlePath 指向 Z-Universal.app
+        let metalCtx = LaunchContext(
             folder: "/games/demo",
             gamePath: "/games/demo/Game.exe",
             gameArgs: [
                 "rgssVersion": .string("3"),
                 "fullscreen": .bool(false),
                 "vsync": .bool(false),
-                "preferMetalRenderer": .bool(false),
-                "YJITEnable": .bool(true),
+                "preferMetalRenderer": .bool(true),
                 "syncToRefreshrate": .bool(true),
                 "frameSkip": .bool(true),
-                "displayFPS": .bool(true),
                 "preloadScript": .array([.string(kawariki)]),
             ],
             gameTitle: "Demo",
             dataDir: data.path,
             arch: "arm64"
         )
-        let fake = FakeFS([BinaryPaths.mkxpzBinary(data.path)])
-        guard case .success = LaunchPlanner.plan(
-            engine: "mkxpz", context: ctx, fileExists: fake.exists
+        guard case .success(let plan) = LaunchPlanner.plan(
+            engine: "mkxpz", context: metalCtx, fileExists: fake.exists
         ) else {
             Issue.record("mkxpz 启动计划应该成功")
             return
         }
+        #expect(plan.appBundlePath == BinaryPaths.mkxpzAppBundle(data.path))
 
         let compatFile = MkxpzCompat.scriptPath(dataDir: data.path)
         #expect(FileManager.default.fileExists(atPath: compatFile))
 
         let configData = try Data(contentsOf: URL(fileURLWithPath: BinaryPaths.mkxpzConfigPath(data.path)))
         let parsed = try JSONDecoder().decode([String: JSONValue].self, from: configData)
-        #expect(parsed["preferMetalRenderer"] == .bool(false))
-        #expect(parsed["YJITEnable"] == .bool(true))
+        #expect(parsed["preferMetalRenderer"] == .bool(true))
         #expect(parsed["syncToRefreshrate"] == .bool(true))
         #expect(parsed["frameSkip"] == .bool(true))
-        #expect(parsed["displayFPS"] == .bool(true))
 
         let preloads = parsed["preloadScript"]?.arrayValue?.compactMap(\.stringValue) ?? []
         #expect(preloads.count == 2)
         #expect(preloads[0] == kawariki)
         #expect(preloads[1].hasSuffix(MkxpzCompat.fileName))
+
+        // ② 关闭 Metal（OpenGL）时强制禁用 syncToRefreshrate，防止无交换间隔限帧触发倍速失控
+        let glCtx = LaunchContext(
+            folder: "/games/demo",
+            gamePath: "/games/demo/Game.exe",
+            gameArgs: [
+                "rgssVersion": .string("3"),
+                "preferMetalRenderer": .bool(false),
+                "syncToRefreshrate": .bool(true),
+                "frameSkip": .bool(false),
+            ],
+            gameTitle: "Demo",
+            dataDir: data.path,
+            arch: "arm64"
+        )
+        let glConfig = MkxpzConfig.build(
+            context: glCtx, folder: "/games/demo", rgssVersion: 3, rtpDirs: [])
+        #expect(glConfig["preferMetalRenderer"] == .bool(false))
+        #expect(glConfig["syncToRefreshrate"] == .bool(false))
     }
 
     @Test("旧版磁盘 mkxpz manifest 加载时自动补入性能参数且不改写原文件")
@@ -101,7 +119,7 @@ struct MkxpzCompatTests {
         try rawBytes.write(to: manifestURL)
 
         let manifest = try #require(ManifestStore.load(dataDir: data.path, engine: "mkxpz"))
-        let expectedNewKeys = ["preferMetalRenderer", "YJITEnable", "syncToRefreshrate", "frameSkip", "displayFPS"]
+        let expectedNewKeys = ["preferMetalRenderer", "syncToRefreshrate", "frameSkip"]
         for key in expectedNewKeys {
             #expect(manifest.gameArgs[key] != nil, "应自动补入 \(key)")
             let label = EngineArgsLabels.label(
@@ -110,7 +128,8 @@ struct MkxpzCompatTests {
             #expect(hasCJK, "参数 \(key) 应有中文标签，实际：\(label)")
         }
         #expect(manifest.gameArgs["preferMetalRenderer"]?.defaultValue == .bool(true))
-        #expect(manifest.gameArgs["YJITEnable"]?.defaultValue == .bool(false))
+        #expect(manifest.gameArgs["YJITEnable"] == nil)
+        #expect(manifest.gameArgs["displayFPS"] == nil)
 
         let order = manifest.orderedGameArgs.map(\.name)
         let vsyncIdx = try #require(order.firstIndex(of: "vsync"))

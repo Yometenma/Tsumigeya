@@ -46,13 +46,24 @@ public struct LaunchPlan: Sendable {
     /// 哪个引擎（诊断与日志用）。
     public let engine: String
     public let environment: [String: String]
+    /// 可选 `.app` 包路径；设置后生产启动走 LaunchServices（`NSWorkspace`）而非裸子进程，
+    /// 避免 macOS 对未注册 GUI 子进程施加后台定时器合并导致周期性掉帧。
+    public let appBundlePath: String?
 
-    public init(binary: String, args: [String], cwd: String? = nil, engine: String, environment: [String: String] = [:]) {
+    public init(
+        binary: String,
+        args: [String],
+        cwd: String? = nil,
+        engine: String,
+        environment: [String: String] = [:],
+        appBundlePath: String? = nil
+    ) {
         self.binary = binary
         self.args = args
         self.cwd = cwd
         self.engine = engine
         self.environment = environment
+        self.appBundlePath = appBundlePath
     }
 }
 
@@ -310,8 +321,14 @@ public enum LaunchPlanner {
             }
         }
 
-        // args 为空、cwd 为 nil（见上）
-        return .success(LaunchPlan(binary: binary, args: [], cwd: nil, engine: "mkxpz"))
+        // args 为空、cwd 为 nil；经 Z-Universal.app 包体由 LaunchServices 拉起以保持正常前台帧调度。
+        return .success(LaunchPlan(
+            binary: binary,
+            args: [],
+            cwd: nil,
+            engine: "mkxpz",
+            appBundlePath: BinaryPaths.mkxpzAppBundle(ctx.dataDir)
+        ))
     }
 
     // MARK: - EasyRPG

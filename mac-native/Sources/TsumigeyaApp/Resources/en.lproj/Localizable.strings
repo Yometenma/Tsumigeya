@@ -852,5 +852,5 @@
 "准备游戏文本" = "Prepare Game Text";
 "自动分栏浏览道具、武器与防具，支持 ±1／±100、批量设置与锁定" = "Categorized items, weapons, and armor with ±1/±100 steppers, batch set, and lock.";
 "自由调节游戏与移动倍速、关闭随机遇敌、开启穿墙移动" = "Adjust game/move speed, disable random encounters, and toggle walk-through-walls.";
-"macOS 26 上全屏模式可能出现按键延迟或掉帧；如遇卡顿请改用窗口模式，或关闭「Metal 渲染后端」切换 OpenGL。" = "Fullscreen on macOS 26 may cause input lag or frame drops; switch to windowed mode or disable Metal Renderer (OpenGL) if it stutters.";
-"开启垂直同步时若感觉帧率偏低，可关闭垂直同步或同时启用「同步显示器刷新率」。" = "If frame rate feels low with VSync enabled, try turning off VSync or enabling Sync to Display Refresh Rate.";
+"关闭 Metal 后 OpenGL 帧率稳定性较差，且会自动禁用「同步显示器刷新率」以防倍速失控；建议保持开启 Metal。" = "Disabling Metal (OpenGL) reduces frame stability and automatically disables Sync to Display Refresh Rate to prevent runaway speed; keeping Metal enabled is recommended.";
+"在高刷新率（如 120Hz ProMotion）屏幕上启用「同步显示器刷新率」可能导致游戏倍速；如速度异常请关闭。" = "Enabling Sync to Display Refresh Rate on high-refresh displays (such as 120Hz ProMotion) may speed up the game; turn it off if the game runs too fast.";

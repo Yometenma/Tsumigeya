@@ -80,27 +80,26 @@ struct EngineArgFormSection: View {
 
 // MARK: - mkxp-z 性能提示
 
-/// 仅在开启已知易触发帧同步卡顿的组合时显示轻量提示，不干扰默认窗口模式。
+/// 仅在开启已知易触发帧率或速度异常的组合时显示轻量提示，不干扰默认配置。
 struct MkxpzPerformanceHintView: View {
     let engine: String
     let gameArgs: [String: JSONValue]
 
     var body: some View {
         if engine == "mkxpz" {
-            let fullscreen = gameArgs["fullscreen"]?.boolValue == true
-            let vsync = gameArgs["vsync"]?.boolValue == true
+            let preferMetal = gameArgs["preferMetalRenderer"]?.boolValue ?? true
             let syncRefresh = gameArgs["syncToRefreshrate"]?.boolValue == true
-            if fullscreen {
+            if !preferMetal {
                 Label(
-                    L("macOS 26 上全屏模式可能出现按键延迟或掉帧；如遇卡顿请改用窗口模式，或关闭「Metal 渲染后端」切换 OpenGL。"),
+                    L("关闭 Metal 后 OpenGL 帧率稳定性较差，且会自动禁用「同步显示器刷新率」以防倍速失控；建议保持开启 Metal。"),
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.caption)
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
-            } else if vsync && !syncRefresh {
+            } else if syncRefresh {
                 Label(
-                    L("开启垂直同步时若感觉帧率偏低，可关闭垂直同步或同时启用「同步显示器刷新率」。"),
+                    L("在高刷新率（如 120Hz ProMotion）屏幕上启用「同步显示器刷新率」可能导致游戏倍速；如速度异常请关闭。"),
                     systemImage: "info.circle"
                 )
                 .font(.caption)
