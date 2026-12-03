@@ -42,6 +42,7 @@ struct EngineArgFormSection: View {
             }
             if let manifest = store.manifest(for: engine),
                !manifest.gameArgs.isEmpty {
+                MkxpzPerformanceHintView(engine: engine, gameArgs: gameArgs)
                 ForEach(manifest.orderedGameArgs, id: \.name) { pair in
                     EngineArgRow(
                         name: pair.name,
@@ -73,6 +74,39 @@ struct EngineArgFormSection: View {
             }
         } header: {
             editSectionHeader(L("引擎参数"), L("与启动方式相关的设置"), isOpen: $isOpen)
+        }
+    }
+}
+
+// MARK: - mkxp-z 性能提示
+
+/// 仅在开启已知易触发帧同步卡顿的组合时显示轻量提示，不干扰默认窗口模式。
+struct MkxpzPerformanceHintView: View {
+    let engine: String
+    let gameArgs: [String: JSONValue]
+
+    var body: some View {
+        if engine == "mkxpz" {
+            let fullscreen = gameArgs["fullscreen"]?.boolValue == true
+            let vsync = gameArgs["vsync"]?.boolValue == true
+            let syncRefresh = gameArgs["syncToRefreshrate"]?.boolValue == true
+            if fullscreen {
+                Label(
+                    L("macOS 26 上全屏模式可能出现按键延迟或掉帧；如遇卡顿请改用窗口模式，或关闭「Metal 渲染后端」切换 OpenGL。"),
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            } else if vsync && !syncRefresh {
+                Label(
+                    L("开启垂直同步时若感觉帧率偏低，可关闭垂直同步或同时启用「同步显示器刷新率」。"),
+                    systemImage: "info.circle"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

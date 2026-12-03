@@ -285,6 +285,14 @@ public enum LaunchPlanner {
             var config = MkxpzConfig.build(
                 context: ctx, folder: gameFolder,
                 rgssVersion: rtp.rgssVersion, rtpDirs: rtp.rtpDirs)
+            let existingPreloads = config["preloadScript"]?.arrayValue
+                ?? config["preloadScript"]?.stringValue.map { [.string($0)] }
+                ?? []
+            if MkxpzCompat.usesKawariki(existingPreloads),
+               let compatPath = try? MkxpzCompat.ensureScript(dataDir: ctx.dataDir) {
+                config["preloadScript"] = .array(
+                    MkxpzCompat.injectIntoPreload(existingPreloads, compatPath: compatPath))
+            }
             do {
                 if let _ = try NativeAssistance.preload(for: ctx.folder) {
                     let preload = URL(fileURLWithPath: gameFolder).appendingPathComponent(".tsumigeya-assist/rgss.rb").path

@@ -446,3 +446,8 @@
 "数据目录或游戏编号为空。" = "Data directory or game ID is empty.";
 "通用" = "General";
 "外观、语言、游戏库与启动开关" = "Appearance, language, library, and launch options";
+"Metal 渲染后端（关闭则用 OpenGL）" = "Metal Renderer (Off = OpenGL)";
+"Ruby YJIT 脚本加速" = "Ruby YJIT Script Acceleration";
+"同步显示器刷新率" = "Sync to Display Refresh Rate";
+"允许跳帧" = "Allow Frame Skip";
+"标题栏显示帧率" = "Show FPS in Title Bar";

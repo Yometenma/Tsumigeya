@@ -214,10 +214,17 @@ public enum EngineDependencies {
         }
     }
 
-    /// mkxp-z 的参数 schema。这 10 项全部会被启动流程读：`MkxpzConfig.resolveRtp` 读 `rgssVersion` / `RTP`，
+    /// mkxp-z 的参数 schema。全部会被启动流程读：`MkxpzConfig.resolveRtp` 读 `rgssVersion` / `RTP`，
     /// `MkxpzConfig.build` 把其余原样透传进 `mkxp.json`。按已装 manifest 的真实形状补齐，
     /// 否则重装会静默丢掉用户填的全部参数。`preloadScript` 的默认值带 `<dataDir>` 占位符，
     /// 由 `GameArgs.prepare` 在启动时展开。
+    static let mkxpzArgOrder: [String] = [
+        "rgssVersion", "fullscreen", "vsync",
+        "preferMetalRenderer", "YJITEnable", "syncToRefreshrate", "frameSkip", "displayFPS",
+        "defScreenW", "defScreenH", "windowTitle",
+        "RTP", "fontSub", "preloadScript", "midiSoundFont",
+    ]
+
     static let mkxpzSchema: [String: JSONValue] = [
         "rgssVersion": .object([
             "type": .string("dropdown"),
@@ -236,6 +243,11 @@ public enum EngineDependencies {
             "default": .bool(false),
         ]),
         "vsync": .object(["type": .string("boolean"), "label": .string("VSync"), "default": .bool(false)]),
+        "preferMetalRenderer": .object(["type": .string("boolean"), "label": .string("Prefer Metal Renderer"), "default": .bool(true)]),
+        "YJITEnable": .object(["type": .string("boolean"), "label": .string("Enable Ruby YJIT"), "default": .bool(false)]),
+        "syncToRefreshrate": .object(["type": .string("boolean"), "label": .string("Sync to Refresh Rate"), "default": .bool(false)]),
+        "frameSkip": .object(["type": .string("boolean"), "label": .string("Allow Frame Skip"), "default": .bool(false)]),
+        "displayFPS": .object(["type": .string("boolean"), "label": .string("Show FPS in Title Bar"), "default": .bool(false)]),
         "RTP": .object(["type": .string("array"), "label": .string("RTP / Archives to Add"), "default": .array([])]),
         "windowTitle": .object(["type": .string("string"), "label": .string("Window Title Override"), "default": .string("")]),
         "fontSub": .object(["type": .string("array"), "label": .string("Font Substitutions (Old>New)"), "default": .array([])]),

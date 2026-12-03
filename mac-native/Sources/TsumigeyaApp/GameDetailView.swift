@@ -1097,6 +1097,7 @@ struct GameDetailView: View {
                             Spacer()
                         }
                     }
+                    MkxpzPerformanceHintView(engine: game.gameEngine, gameArgs: inlineArgs)
                     ForEach(manifest.orderedGameArgs, id: \.name) { pair in
                         EngineArgRow(
                             name: pair.name,

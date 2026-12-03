@@ -194,7 +194,47 @@ public enum ManifestStore {
             }
             return nil
         }
-        return try? JSONDecoder().decode(Manifest.self, from: data)
+        guard let decoded = try? JSONDecoder().decode(Manifest.self, from: data) else {
+            return nil
+        }
+        return mergeBuiltInSchema(decoded, engine: engine)
+    }
+
+    /// 把新版内置 schema 里新增的参数补进旧版磁盘 manifest（只在内存中合并，不改写磁盘、不覆盖已有键），
+    /// 让已装引擎的用户无需重装也能直接看到新增性能开关（如 mkxp-z 的 Metal/YJIT/帧率显示）。
+    private static func mergeBuiltInSchema(_ manifest: Manifest, engine: String) -> Manifest {
+        let builtIn = EngineDependencies.argumentSchema(for: engine)
+        guard !builtIn.isEmpty else { return manifest }
+
+        var merged = manifest
+        let orderedKeys: [String] = engine == "mkxpz"
+            ? EngineDependencies.mkxpzArgOrder + builtIn.keys.sorted().filter { !EngineDependencies.mkxpzArgOrder.contains($0) }
+            : builtIn.keys.sorted()
+
+        var addedKeys: [String] = []
+        for key in orderedKeys where merged.gameArgs[key] == nil {
+            guard let obj = builtIn[key]?.objectValue else { continue }
+            merged.gameArgs[key] = GameArgDef(
+                type: obj["type"]?.stringValue,
+                label: obj["label"]?.stringValue,
+                defaultValue: obj["default"],
+                options: obj["options"]?.arrayValue?.compactMap { $0.stringValue }
+            )
+            addedKeys.append(key)
+        }
+        guard !addedKeys.isEmpty else { return manifest }
+
+        if engine == "mkxpz", let vsyncIndex = merged.gameArgOrder.firstIndex(of: "vsync") {
+            let perfKeys = addedKeys.filter {
+                ["preferMetalRenderer", "YJITEnable", "syncToRefreshrate", "frameSkip", "displayFPS"].contains($0)
+            }
+            let otherKeys = addedKeys.filter { !perfKeys.contains($0) }
+            merged.gameArgOrder.insert(contentsOf: perfKeys, at: vsyncIndex + 1)
+            merged.gameArgOrder.append(contentsOf: otherKeys)
+        } else {
+            merged.gameArgOrder.append(contentsOf: addedKeys)
+        }
+        return merged
     }
 
     /// manifest 路径。

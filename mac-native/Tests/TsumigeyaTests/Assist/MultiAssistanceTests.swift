@@ -195,11 +195,12 @@ struct MultiAssistanceTests {
         guard case .success = LaunchPlanner.plan(engine: "mkxpz", context: context, fileExists: { _ in true }) else { Issue.record("安装辅助后计划失败"); return }
         let file = URL(fileURLWithPath: BinaryPaths.mkxpzConfigPath(data))
         let installed = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: file))
-        #expect(installed["preloadScript"]?.arrayValue?.compactMap(\.stringValue) == [original, AssistanceInstaller.location(f.p).appendingPathComponent("rgss.rb").path])
+        let compat = MkxpzCompat.scriptPath(dataDir: data)
+        #expect(installed["preloadScript"]?.arrayValue?.compactMap(\.stringValue) == [original, compat, AssistanceInstaller.location(f.p).appendingPathComponent("rgss.rb").path])
         try AssistanceInstaller.restore(f.p, running: false)
         guard case .success = LaunchPlanner.plan(engine: "mkxpz", context: context, fileExists: { _ in true }) else { Issue.record("卸载辅助后计划失败"); return }
         let restored = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: file))
-        #expect(restored["preloadScript"] == .array([.string(original)]))
+        #expect(restored["preloadScript"] == .array([.string(original), .string(compat)]))
     }
     @Test("相同 Tyrano 引擎替换剧情后不复用旧游戏身份")
     func tyranoIdentity() throws {
