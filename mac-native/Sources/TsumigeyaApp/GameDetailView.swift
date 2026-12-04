@@ -37,11 +37,6 @@ struct GameDetailView: View {
     @State private var tab: DetailTab
     @State private var lookup = GameDetailLookup()
     @State private var folderFacts: GameFolderFacts?
-    @State private var inlineArgs: [String: JSONValue] = [:]
-    @State private var inlineArgsLoadedFor: String?
-    @State private var inlineArgsError: String?
-    @State private var inlineArgsSaved = false
-    @State private var inlineSavedTask: Task<Void, Never>?
 
     private var folderFactsKey: String {
         [game.id, game.gamePath,
@@ -70,8 +65,6 @@ struct GameDetailView: View {
         self.onManageEngines = onManageEngines
         self.onFilterByKeyword = onFilterByKeyword
         _tab = State(initialValue: initialTab)
-        _inlineArgs = State(initialValue: game.gameArgs ?? [:])
-        _inlineArgsLoadedFor = State(initialValue: game.id)
     }
 
     var body: some View {
@@ -102,7 +95,6 @@ struct GameDetailView: View {
         }
         .background(Color.tsumigeyaCanvas)
         .task(id: game) {
-            syncInlineArgsIfNeeded(force: false)
             guard store.meta(for: game.id) == nil else { return }
             await lookup.load(game: game)
         }
@@ -115,13 +107,6 @@ struct GameDetailView: View {
             }.value
             guard !Task.isCancelled else { return }
             folderFacts = facts
-        }
-        .onChange(of: game.gameArgs) { _, _ in
-            syncInlineArgsIfNeeded(force: true)
-        }
-        .onDisappear {
-            inlineSavedTask?.cancel()
-            inlineSavedTask = nil
         }
         .sheet(isPresented: $showsDiagnostics) {
             LaunchDiagnosticsView(game: game, onManageEngines: onManageEngines)
@@ -172,6 +157,8 @@ struct GameDetailView: View {
                 Text(store.displayTitle(for: game))
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(-1)
             }
 
             Spacer(minLength: 8)
@@ -186,6 +173,8 @@ struct GameDetailView: View {
                     } label: {
                         Text(item.title)
                             .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(selected ? .primary : .secondary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
@@ -205,6 +194,7 @@ struct GameDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
             .padding(3)
             .background(
                 colorScheme == .dark ? Color(white: 0.12) : Color.black.opacity(0.055),
@@ -812,7 +802,12 @@ struct GameDetailView: View {
         case .saves:
             SaveSection(game: game)
         case .runtime:
-            runtimeSection
+            GameRuntimeView(
+                game: game,
+                onShowDiagnostics: { showsDiagnostics = true },
+                onShowRelocation: { showsRelocation = true },
+                onManageEngines: onManageEngines
+            )
         }
     }
 
@@ -968,244 +963,6 @@ struct GameDetailView: View {
             Button(L("查找作品…")) { store.beginManualRJ(gameId: game.id) }
                 .controlSize(.small)
                 .disabled(busy)
-        }
-    }
-
-    // MARK: - 启动配置（行内可调引擎参数）
-
-    private var runtimeSection: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(L("运行环境")).font(.headline)
-                    Text(String(format: L("此游戏使用 %@。常用启动参数可直接在此调整，无需打开完整编辑窗口。"), "\(engineDisplayName)"))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 12)
-                HStack(spacing: 8) {
-                    Button(L("检查启动条件…")) { showsDiagnostics = true }
-                        .buttonStyle(.bordered)
-                    if let onManageEngines {
-                        Button(L("管理引擎"), action: onManageEngines)
-                            .buttonStyle(.bordered)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text(L("路径"))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 48, alignment: .leading)
-                    Text(game.gamePath)
-                        .font(.system(size: 12, design: .monospaced))
-                        .textSelection(.enabled)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button(L("重新定位…")) { showsRelocation = true }
-                        .controlSize(.small)
-                        .disabled(store.runningGames[game.id] != nil)
-                    Button(L("访达")) { store.revealInFinder(game: game) }
-                        .controlSize(.small)
-                }
-                if let pid = store.runningGames[game.id] {
-                    HStack(spacing: 12) {
-                        Text(L("进程"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 48, alignment: .leading)
-                        Text(String(format: L("运行中（pid %@）"), "\(pid)"))
-                            .font(.callout)
-                            .foregroundStyle(.green)
-                    }
-                }
-            }
-            .padding(14)
-            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
-
-            if game.gameEngine == "wine" {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Button(L("Windows 环境设置…")) { store.configureWine(game: game) }
-                            .disabled(store.runningGames[game.id] != nil)
-                        Text(L("可调整 Windows 版本、显示、音频及 DLL 设置。"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(L("Wine 不是安全沙盒，只运行可信来源的程序。游戏可能把存档保存在游戏目录或独立 Windows 环境中；无法自动定位时请手动指定。"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            inlineEngineArgsCard
-        }
-    }
-
-    private var inlineArgsDirty: Bool {
-        inlineArgs != (game.gameArgs ?? [:])
-    }
-
-    @ViewBuilder
-    private var inlineEngineArgsCard: some View {
-        let manifest = store.manifest(for: game.gameEngine)
-        if let manifest, !manifest.gameArgs.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Text(L("引擎参数"))
-                        .font(.headline)
-                    Spacer()
-                    if inlineArgsDirty {
-                        Text(L("有未保存的改动"))
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    } else if inlineArgsSaved {
-                        Label(L("已保存"), systemImage: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
-                    Button(L("还原")) {
-                        inlineArgs = game.gameArgs ?? [:]
-                        inlineArgsError = nil
-                    }
-                    .controlSize(.small)
-                    .disabled(!inlineArgsDirty)
-
-                    Button(L("保存参数")) {
-                        saveInlineArgs()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(!inlineArgsDirty)
-                }
-
-                if let inlineArgsError {
-                    Label(inlineArgsError, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    if game.gameEngine == "wine" {
-                        HStack {
-                            Button(L("选择 Windows 启动文件…")) {
-                                pickWineExecutable()
-                            }
-                            .disabled(store.runningGames[game.id] != nil)
-                            Spacer()
-                        }
-                    }
-                    MkxpzPerformanceHintView(engine: game.gameEngine, gameArgs: inlineArgs)
-                    ForEach(manifest.orderedGameArgs, id: \.name) { pair in
-                        EngineArgRow(
-                            name: pair.name,
-                            def: pair.def,
-                            engine: game.gameEngine,
-                            value: Binding(
-                                get: { EngineArgs.value(for: pair.name, in: inlineArgs, schema: pair.def) },
-                                set: { newValue in
-                                    if let v = newValue { inlineArgs[pair.name] = v }
-                                    else { inlineArgs.removeValue(forKey: pair.name) }
-                                }
-                            ),
-                            availableVersions: store.availableVersions(for: pair.def, engine: game.gameEngine)
-                        )
-                    }
-                }
-                .padding(14)
-                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
-            }
-        } else {
-            readOnlyEngineArgsTable(manifest: manifest)
-        }
-    }
-
-    @ViewBuilder
-    private func readOnlyEngineArgsTable(manifest: Manifest?) -> some View {
-        let args = game.gameArgs ?? [:]
-        if !args.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("引擎参数"))
-                    .font(.headline)
-                VStack(spacing: 0) {
-                    ForEach(Array(args.keys.sorted().enumerated()), id: \.element) { idx, key in
-                        if idx > 0 { Divider().padding(.leading, 10) }
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(EngineArgsLabels.label(
-                                engine: game.gameEngine, key: key,
-                                manifestLabel: manifest?.gameArgs[key]?.label
-                            ))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 132, alignment: .leading)
-                            Text(describe(args[key]!))
-                                .font(.system(size: 12))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                    }
-                }
-                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
-            }
-        }
-    }
-
-    private func syncInlineArgsIfNeeded(force: Bool) {
-        guard force || inlineArgsLoadedFor != game.id else { return }
-        inlineArgs = game.gameArgs ?? [:]
-        inlineArgsLoadedFor = game.id
-        inlineArgsError = nil
-    }
-
-    private func saveInlineArgs() {
-        inlineArgsError = nil
-        guard store.updateGame(id: game.id, title: game.gameTitle, engine: game.gameEngine, gameArgs: inlineArgs) else {
-            inlineArgsError = store.lastAddGameError ?? L("保存失败")
-            return
-        }
-        inlineSavedTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.15)) { inlineArgsSaved = true }
-        inlineSavedTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(1600))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.15)) { inlineArgsSaved = false }
-        }
-    }
-
-    private func pickWineExecutable() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = URL(fileURLWithPath: DetectPath.gameDirForFiles(game.gamePath))
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            guard WineRuntime.isExecutable(url.path) else {
-                inlineArgsError = L("请选择有效的 Windows EXE。")
-                return
-            }
-            inlineArgs["executable"] = .string(url.path)
-        }
-    }
-
-    private func describe(_ value: JSONValue) -> String {
-        switch value {
-        case .null: return L("（空）")
-        case .bool(let b): return b ? L("开") : L("关")
-        case .int(let i): return "\(i)"
-        case .double(let d): return "\(d)"
-        case .string(let s): return s.isEmpty ? L("（空）") : s
-        case .array(let items):
-            if items.isEmpty { return L("（空）") }
-            return items.compactMap { $0.stringValue }.joined(separator: ", ")
-        case .object:
-            return L("（对象）")
         }
     }
 

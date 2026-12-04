@@ -1,7 +1,6 @@
 // 引擎参数表单：读引擎 manifest 的 schema，把 gameArgs 渲染成可编辑控件。
-//
-// 拆分自 `GameEditView.swift`（纯搬运，行为不变）：参数行与编辑页的保存逻辑无关，
-// 分开后控件判据可以单独测（见 `EngineArgRowTests`）。
+// 同时支持编辑页原生表单样式（.form）与详情页卡片设置行样式（.card），
+// 控件判据保持单一实现（见 `EngineArgRowTests`）。
 import SwiftUI
 import AppKit
 import TsumigeyaCore
@@ -18,59 +17,57 @@ struct EngineArgFormSection: View {
 
     var body: some View {
         Section {
-            // 按 `argsOpen` 显隐：只改图标不改内容就是假折叠（见 `localSection`）。
             if isOpen {
-            if engine == "wine" {
-                Button(L("选择 Windows 启动文件…")) {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = false
-                    panel.canChooseFiles = true
-                    panel.allowsMultipleSelection = false
-                    panel.directoryURL = URL(fileURLWithPath: DetectPath.gameDirForFiles(game.gamePath))
-                    panel.begin { response in
-                        guard response == .OK, let url = panel.url else { return }
-                        guard WineRuntime.isExecutable(url.path) else {
-                            saveError = L("请选择有效的 Windows EXE。")
-                            return
+                if engine == "wine" {
+                    Button(L("选择 Windows 启动文件…")) {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = false
+                        panel.canChooseFiles = true
+                        panel.allowsMultipleSelection = false
+                        panel.directoryURL = URL(fileURLWithPath: DetectPath.gameDirForFiles(game.gamePath))
+                        panel.begin { response in
+                            guard response == .OK, let url = panel.url else { return }
+                            guard WineRuntime.isExecutable(url.path) else {
+                                saveError = L("请选择有效的 Windows EXE。")
+                                return
+                            }
+                            gameArgs["executable"] = .string(url.path)
                         }
-                        gameArgs["executable"] = .string(url.path)
                     }
+                    .disabled(store.runningGames[game.id] != nil)
+                    Text(L("Wine 为每个游戏保留独立的 Windows 环境。依赖 Windows 专用驱动或反作弊的程序可能无法运行。"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .disabled(store.runningGames[game.id] != nil)
-                Text(L("Wine 为每个游戏保留独立的 Windows 环境。依赖 Windows 专用驱动或反作弊的程序可能无法运行。"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let manifest = store.manifest(for: engine),
-               !manifest.gameArgs.isEmpty {
-                MkxpzPerformanceHintView(engine: engine, gameArgs: gameArgs)
-                ForEach(manifest.orderedGameArgs, id: \.name) { pair in
-                    EngineArgRow(
-                        name: pair.name,
-                        def: pair.def,
-                        engine: engine,
-                        value: Binding(
-                            get: { EngineArgs.value(for: pair.name, in: gameArgs, schema: pair.def) },
-                            set: { newValue in
-                                if let v = newValue {
-                                    gameArgs[pair.name] = v
-                                } else {
-                                    gameArgs.removeValue(forKey: pair.name)
-                                }
-                            }),
-                        availableVersions: store.availableVersions(for: pair.def, engine: engine)
-                    )
+                if let manifest = store.manifest(for: engine),
+                   !manifest.gameArgs.isEmpty {
+                    MkxpzPerformanceHintView(engine: engine, gameArgs: gameArgs)
+                    ForEach(manifest.orderedGameArgs, id: \.name) { pair in
+                        EngineArgRow(
+                            name: pair.name,
+                            def: pair.def,
+                            engine: engine,
+                            value: Binding(
+                                get: { EngineArgs.value(for: pair.name, in: gameArgs, schema: pair.def) },
+                                set: { newValue in
+                                    if let v = newValue {
+                                        gameArgs[pair.name] = v
+                                    } else {
+                                        gameArgs.removeValue(forKey: pair.name)
+                                    }
+                                }),
+                            availableVersions: store.availableVersions(for: pair.def, engine: engine)
+                        )
+                    }
+                } else if store.manifest(for: engine) == nil {
+                    Label(L("这个引擎还没装，读不到参数定义。去「引擎管理」页装好后再回来。"),
+                          systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(L("这个引擎没有可调参数。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-            } else if store.manifest(for: engine) == nil {
-                // 引擎没装时要明确说，不是显示空白：空白会被理解成「这个引擎没有参数」。
-                Label(L("这个引擎还没装，读不到参数定义。去「引擎管理」页装好后再回来。"),
-                      systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(L("这个引擎没有可调参数。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             }
         } header: {
             editSectionHeader(L("引擎参数"), L("与启动方式相关的设置"), isOpen: $isOpen)
@@ -85,26 +82,47 @@ struct MkxpzPerformanceHintView: View {
     let engine: String
     let gameArgs: [String: JSONValue]
 
+    static func hasWarning(engine: String, gameArgs: [String: JSONValue]) -> Bool {
+        guard engine == "mkxpz" else { return false }
+        let preferMetal = gameArgs["preferMetalRenderer"]?.boolValue ?? true
+        let syncRefresh = gameArgs["syncToRefreshrate"]?.boolValue == true
+        return !preferMetal || syncRefresh
+    }
+
     var body: some View {
         if engine == "mkxpz" {
             let preferMetal = gameArgs["preferMetalRenderer"]?.boolValue ?? true
             let syncRefresh = gameArgs["syncToRefreshrate"]?.boolValue == true
             if !preferMetal {
-                Label(
-                    L("关闭 Metal 后 OpenGL 帧率稳定性较差，且会自动禁用「同步显示器刷新率」以防倍速失控；建议保持开启 Metal。"),
-                    systemImage: "exclamationmark.triangle"
-                )
-                .font(.caption)
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .padding(.top, 1)
+                    Text(L("关闭 Metal 后 OpenGL 帧率稳定性较差，且会自动禁用「同步显示器刷新率」以防倍速失控；建议保持开启 Metal。"))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.orange.opacity(0.22)))
             } else if syncRefresh {
-                Label(
-                    L("在高刷新率（如 120Hz ProMotion）屏幕上启用「同步显示器刷新率」可能导致游戏倍速；如速度异常请关闭。"),
-                    systemImage: "info.circle"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 1)
+                    Text(L("在高刷新率（如 120Hz ProMotion）屏幕上启用「同步显示器刷新率」可能导致游戏倍速；如速度异常请关闭。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
             }
         }
     }
@@ -113,12 +131,23 @@ struct MkxpzPerformanceHintView: View {
 // MARK: - 一个引擎参数行
 
 struct EngineArgRow: View {
+    enum Presentation {
+        /// 编辑页 `Form(.grouped)` 内的紧凑表单行。
+        case form
+        /// 详情页启动配置卡片内的可读设置行（主标题 + 白话副标 + 右对齐控件）。
+        case card
+    }
+
     let name: String
     let def: GameArgDef
-    /// 引擎 folder（翻译参数名要用）。
+    /// 引擎 folder（翻译参数名与取白话说明要用）。
     let engine: String
     @Binding var value: JSONValue?
     let availableVersions: [String]
+    var presentation: Presentation = .form
+    var isDisabled: Bool = false
+    /// Wine `executable` 行在卡片模式下可内联触发选择文件弹窗。
+    var onBrowseExecutable: (() -> Void)? = nil
 
     // 控件和测试共享同一套绑定，避免显示值与父层草稿脱节。
     var control: EngineArgs.Control {
@@ -135,12 +164,8 @@ struct EngineArgRow: View {
     }
 
     /// 数组参数的文本绑定（一行一项）。
-    ///
-    /// 一行一项而不是逗号分隔：`arguments` 里可能有空格（`C:\Program Files\...`），逗号分隔会逼用户自己加引号。
+    /// 一行一项而不是逗号分隔：`arguments` 里可能有空格（`C:\Program Files\...`）。
     /// 空行与首尾空白丢弃；全空写回 `nil`（不额外添加），而不是空数组。
-    ///
-    /// 直接读 `value.arrayValue`，不要走 `EngineArgs.arrayValue(for:in:)`：那个函数要完整字典，
-    /// 为了复用去包 `["x": value]` 会因键名对不上而永远读回空。控件与测试共用这一处，避免解析规则分叉。
     var arrayTextBinding: Binding<String> {
         Binding(
             get: {
@@ -157,6 +182,133 @@ struct EngineArgRow: View {
     }
 
     var body: some View {
+        switch presentation {
+        case .form:
+            formLayout
+        case .card:
+            cardLayout
+        }
+    }
+
+    // MARK: - 卡片设置行布局（详情页「启动配置」）
+
+    @ViewBuilder
+    private var cardLayout: some View {
+        switch control {
+        case .array:
+            VStack(alignment: .leading, spacing: 8) {
+                titleBlock
+                TextField("", text: arrayTextBinding, axis: .vertical)
+                    .formFieldStyle()
+                    .lineLimit(2...6)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .disabled(isDisabled)
+                Text(L("一行一项；留空表示不额外添加。"))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 2)
+
+        case .text where engine == "wine" && name == "executable":
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    titleBlock
+                    Spacer(minLength: 8)
+                    if let onBrowseExecutable {
+                        Button(L("选择程序…"), action: onBrowseExecutable)
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isDisabled)
+                    }
+                }
+                TextField(L("自动识别游戏目录中的主程序"), text: textBinding)
+                    .formFieldStyle()
+                    .font(.system(size: 12, design: .monospaced))
+                    .disabled(isDisabled)
+            }
+            .padding(.vertical, 2)
+
+        case .text:
+            VStack(alignment: .leading, spacing: 8) {
+                titleBlock
+                TextField("", text: textBinding)
+                    .formFieldStyle()
+                    .disabled(isDisabled)
+            }
+            .padding(.vertical, 2)
+
+        default:
+            HStack(alignment: .center, spacing: 16) {
+                titleBlock
+                Spacer(minLength: 12)
+                cardTrailingControl
+                    .disabled(isDisabled)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+            if let hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var cardTrailingControl: some View {
+        switch control {
+        case .boolean:
+            Toggle("", isOn: booleanBinding)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+        case .integer:
+            TextField("", value: intBinding, format: .number)
+                .formFieldStyle()
+                .frame(width: 100)
+
+        case .float:
+            TextField("", value: floatBinding, format: .number)
+                .formFieldStyle()
+                .frame(width: 100)
+
+        case .dropdown(let options):
+            dropdownPicker(options: options)
+                .frame(minWidth: 160, maxWidth: 240, alignment: .trailing)
+
+        case .multiVersion(let versions):
+            if versions.isEmpty {
+                Text(L("磁盘上还没有可选版本"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                multiVersionPicker(versions: versions)
+                    .frame(minWidth: 130, maxWidth: 200, alignment: .trailing)
+            }
+
+        case .unsupported(let type):
+            Text(String(format: L("不支持的类型「%@」（只读）"), "\(type ?? "?")"))
+                .font(.caption)
+                .foregroundStyle(.orange)
+
+        case .text, .array:
+            EmptyView()
+        }
+    }
+
+    // MARK: - 原生表单行布局（编辑页）
+
+    private var formLayout: some View {
         VStack(alignment: .leading, spacing: 4) {
             switch control {
             case .boolean:
@@ -166,84 +318,41 @@ struct EngineArgRow: View {
 
             case .text:
                 editFormRow(label) {
-                    TextField("", text: Binding(
-                        get: { value?.stringValue ?? "" },
-                        set: { value = $0.isEmpty ? nil : .string($0) }
-                    ))
-                    .formFieldStyle()
+                    TextField("", text: textBinding)
+                        .formFieldStyle()
                 }
 
             case .integer:
                 editFormRow(label) {
-                    TextField("", value: Binding(
-                        get: { value?.intValue ?? 0 },
-                        set: { value = .int($0) }
-                    ), format: .number)
-                    .formFieldStyle()
-                    .frame(width: 120, alignment: .leading)
+                    TextField("", value: intBinding, format: .number)
+                        .formFieldStyle()
+                        .frame(width: 120, alignment: .leading)
                 }
 
             case .float:
                 editFormRow(label) {
-                    TextField("", value: Binding(
-                        get: { value?.doubleValue ?? 0 },
-                        set: { value = .double($0) }
-                    ), format: .number)
-                    .formFieldStyle()
-                    .frame(width: 120, alignment: .leading)
+                    TextField("", value: floatBinding, format: .number)
+                        .formFieldStyle()
+                        .frame(width: 120, alignment: .leading)
                 }
 
             case .dropdown(let options):
                 editFormRow(label) {
-                    if let rich = EngineArgsOptions.options(engine: engine, key: name) {
-                        Picker("", selection: Binding(
-                            // 而 `JSONValue.int(0).stringValue` 是 nil → Picker 匹配不上任何 tag → 显示裸数字。
-                            get: { EngineArgsOptions.normalizedValue(value)
-                                    ?? rich.first?.value ?? "" },
-                            // 写回时必须写 int：`MkxpzConfig.build` 用 `.int(rgssVersion)`，保持与 manifest 一致的 int 更安全。
-                            set: { value = Int($0).map { JSONValue.int($0) } ?? .string($0) }
-                        )) {
-                            ForEach(rich, id: \.value) { opt in
-                                Text(opt.label).tag(opt.value)
-                            }
-                            if let v = EngineArgsOptions.normalizedValue(value),
-                               !EngineArgsOptions.isKnown(v, options: rich) {
-                                Text(String(format: L("未知值（%@）"), "\(v)")).tag(v)
-                            }
-                        }
-                        .labelsHidden()
-                    } else {
-                        Picker("", selection: Binding(
-                            get: { value?.stringValue ?? options.first ?? "" },
-                            set: { value = .string($0) }
-                        )) {
-                            ForEach(options, id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden()
-                    }
+                    dropdownPicker(options: options)
                 }
 
             case .multiVersion(let versions):
                 editFormRow(label) {
                     if versions.isEmpty {
-                        // 没有可选版本时明确说，不是画一个空下拉。
                         Text(L("磁盘上还没有可选版本"))
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else {
-                        Picker("", selection: Binding(
-                            get: { value?.stringValue ?? versions.last ?? "" },
-                            set: { value = .string($0) }
-                        )) {
-                            ForEach(versions, id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden()
+                        multiVersionPicker(versions: versions)
                     }
                 }
 
             case .array:
-                // 必须可编辑：`RTP` 与 `arguments` 会被启动流程真的读走（`MkxpzConfig.resolveRtp` / `WineRuntime.plan`），
-                // 只画成只读文本等于这两个参数永远改不了。
                 editFormRow(label) {
                     VStack(alignment: .leading, spacing: 3) {
                         TextField("", text: arrayTextBinding, axis: .vertical)
@@ -257,7 +366,6 @@ struct EngineArgRow: View {
                 }
 
             case .unsupported(let type):
-                // 不静默跳过：跳过会让用户以为参数不存在。
                 editFormRow(label) {
                     Text(String(format: L("不支持的类型「%@」（只读）"), "\(type ?? "?")"))
                         .font(.caption)
@@ -267,9 +375,83 @@ struct EngineArgRow: View {
         }
     }
 
-    /// 布尔参数的当前值。
-    /// 直接读 binding 再回落 schema 的 default，判据与 `EngineArgs.booleanValue(for:in:schema:)` 一致，
-    /// 只是不经过「按 key 从字典取」那一步（这里没有整个字典，伪造一个会因键名对不上而取不到值）。改动任何一边都要同步另一边。
+    // MARK: - 共享绑定与选择器
+
+    private var textBinding: Binding<String> {
+        Binding(
+            get: { value?.stringValue ?? "" },
+            set: { value = $0.isEmpty ? nil : .string($0) }
+        )
+    }
+
+    private var intBinding: Binding<Int> {
+        Binding(
+            get: { value?.intValue ?? 0 },
+            set: { value = .int($0) }
+        )
+    }
+
+    private var floatBinding: Binding<Double> {
+        Binding(
+            get: { value?.doubleValue ?? 0 },
+            set: { value = .double($0) }
+        )
+    }
+
+    /// 多版本选择绑定：空字符串（schema 默认值 `""`）与 `nil` 同等视为「未指定」，回落到最新已装版本，
+    /// 避免 Picker 因 selection 为 `""` 匹配不到任何 tag 而显示空白框。
+    func multiVersionBinding(versions: [String]) -> Binding<String> {
+        Binding(
+            get: {
+                if let current = value?.stringValue, !current.isEmpty {
+                    return current
+                }
+                return versions.last ?? ""
+            },
+            set: { value = .string($0) }
+        )
+    }
+
+    @ViewBuilder
+    private func multiVersionPicker(versions: [String]) -> some View {
+        let selected = multiVersionBinding(versions: versions).wrappedValue
+        Picker("", selection: multiVersionBinding(versions: versions)) {
+            ForEach(versions, id: \.self) { Text($0).tag($0) }
+            if !selected.isEmpty && !versions.contains(selected) {
+                Text(String(format: L("未安装（%@）"), selected)).tag(selected)
+            }
+        }
+        .labelsHidden()
+    }
+
+    @ViewBuilder
+    private func dropdownPicker(options: [String]) -> some View {
+        if let rich = EngineArgsOptions.options(engine: engine, key: name) {
+            Picker("", selection: Binding(
+                get: { EngineArgsOptions.normalizedValue(value) ?? rich.first?.value ?? "" },
+                set: { value = Int($0).map { JSONValue.int($0) } ?? .string($0) }
+            )) {
+                ForEach(rich, id: \.value) { opt in
+                    Text(opt.label).tag(opt.value)
+                }
+                if let v = EngineArgsOptions.normalizedValue(value),
+                   !EngineArgsOptions.isKnown(v, options: rich) {
+                    Text(String(format: L("未知值（%@）"), "\(v)")).tag(v)
+                }
+            }
+            .labelsHidden()
+        } else {
+            Picker("", selection: Binding(
+                get: { value?.stringValue ?? options.first ?? "" },
+                set: { value = .string($0) }
+            )) {
+                ForEach(options, id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+        }
+    }
+
+    /// 布尔参数的当前值，与 `EngineArgs.booleanValue(for:in:schema:)` 保持一致。
     private var booleanCurrentValue: Bool {
         if let v = value?.boolValue { return v }
         if let d = def.defaultValue?.boolValue { return d }
@@ -277,8 +459,10 @@ struct EngineArgRow: View {
     }
 
     private var label: String {
-        // 必须走翻译层，不能直接用 `def.label`（那是英文）。退化顺序：中文表 → manifest 的英文 label → 键名，
-        // 判据在 `EngineArgsLabels.label(...)`。
         EngineArgsLabels.label(engine: engine, key: name, manifestLabel: def.label)
+    }
+
+    private var hint: String? {
+        EngineArgsLabels.hint(engine: engine, key: name)
     }
 }

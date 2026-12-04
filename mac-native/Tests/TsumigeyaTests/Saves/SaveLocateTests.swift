@@ -303,3 +303,32 @@ struct SaveDirectoryOverrideTests {
         #expect(listing.items.isEmpty)
     }
 }
+
+@Suite("存档展示名称")
+struct SaveDisplayFormatterTests {
+
+    @Test("常见引擎存档文件转为玩家可读名称并提取槽位编号")
+    func formatsKnownSaveNames() {
+        let slot1 = SaveItem(name: "file1.rpgsave", size: 1024, modified: nil, isConfig: false)
+        #expect(slot1.displayTitle == "存档 1")
+        #expect(slot1.slotNumber == 1)
+
+        let autoSave = SaveItem(name: "file0.rpgsave", size: 512, modified: nil, isConfig: false)
+        #expect(autoSave.displayTitle == "自动存档")
+        #expect(autoSave.slotNumber == nil)
+
+        let rgssSlot = SaveItem(name: "Save03.rvdata2", size: 2048, modified: nil, isConfig: false)
+        #expect(rgssSlot.displayTitle == "存档 3")
+        #expect(rgssSlot.slotNumber == 3)
+
+        let globalFile = SaveItem(name: "global.rpgsave", size: 256, modified: nil, isConfig: true)
+        #expect(globalFile.displayTitle == "全局进度与画廊")
+
+        let configFile = SaveItem(name: "config.rpgsave", size: 128, modified: nil, isConfig: true)
+        #expect(configFile.displayTitle == "游戏系统设置")
+
+        let unknown = SaveItem(name: "custom_progress.sav", size: 512, modified: nil, isConfig: false)
+        #expect(unknown.displayTitle == "custom_progress.sav")
+        #expect(unknown.slotNumber == nil)
+    }
+}

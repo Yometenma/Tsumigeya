@@ -150,6 +150,33 @@ struct EngineArgsLabelsTests {
                     "\(folder) 的启动参数只有游戏目录，不该有可填项")
         }
     }
+
+    @Test("常用参数与高级参数正确分层，且附带白话说明")
+    func basicAndAdvancedTiersWithHints() {
+        #expect(!EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "fullscreen"))
+        #expect(!EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "vsync"))
+        #expect(!EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "defScreenW"))
+        #expect(EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "preloadScript"))
+        #expect(EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "midiSoundFont"))
+        #expect(EngineArgsLabels.isAdvanced(engine: "mkxpz", key: "RTP"))
+
+        #expect(!EngineArgsLabels.isAdvanced(engine: "nwjs", key: "version"))
+        #expect(!EngineArgsLabels.isAdvanced(engine: "nscripter", key: "encoding"))
+        #expect(!EngineArgsLabels.isAdvanced(engine: "wine", key: "locale"))
+        #expect(EngineArgsLabels.isAdvanced(engine: "wine", key: "arguments"))
+
+        #expect(EngineArgsLabels.hint(engine: "mkxpz", key: "fullscreen") != nil)
+        #expect(EngineArgsLabels.hint(engine: "nwjs", key: "version") != nil)
+        #expect(EngineArgsLabels.hint(engine: "nscripter", key: "encoding") != nil)
+        #expect(EngineArgsLabels.hint(engine: "wine", key: "locale") != nil)
+        #expect(EngineArgsLabels.label(engine: "tyrano", key: "version", manifestLabel: "NW.js Version") == "NW.js 版本")
+
+        // mkxp-z 常用项顺序固定为：全屏 → 垂直同步 → 窗口宽度 → 窗口高度
+        #expect(EngineArgsLabels.basicSortOrder(engine: "mkxpz", key: "fullscreen")
+                < EngineArgsLabels.basicSortOrder(engine: "mkxpz", key: "vsync"))
+        #expect(EngineArgsLabels.basicSortOrder(engine: "mkxpz", key: "defScreenW")
+                < EngineArgsLabels.basicSortOrder(engine: "mkxpz", key: "defScreenH"))
+    }
 }
 
 @Suite("引擎参数内置选项")

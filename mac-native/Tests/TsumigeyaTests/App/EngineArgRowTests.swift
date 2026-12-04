@@ -102,4 +102,21 @@ struct EngineArgRowTests {
         draft.value = .array([.string("/x")])
         #expect(binding.wrappedValue == "/x")
     }
+
+    @Test("多版本参数值为空字符串时回落到最新已装版本，不显示空白")
+    func multiVersionEmptyStringFallsBackToLatest() {
+        let draft = Draft()
+        draft.value = .string("")
+        let versions = ["v0.90.0", "v0.106.1"]
+        let row = EngineArgRow(
+            name: "version",
+            def: GameArgDef(type: "multi-version", defaultValue: .string("")),
+            engine: "nwjs",
+            value: Binding(get: { draft.value }, set: { draft.value = $0 }),
+            availableVersions: versions)
+        #expect(row.multiVersionBinding(versions: versions).wrappedValue == "v0.106.1")
+        row.multiVersionBinding(versions: versions).wrappedValue = "v0.90.0"
+        #expect(draft.value == .string("v0.90.0"))
+        #expect(row.multiVersionBinding(versions: versions).wrappedValue == "v0.90.0")
+    }
 }

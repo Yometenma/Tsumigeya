@@ -53,6 +53,59 @@ public struct SaveItem: Sendable, Equatable, Identifiable {
         self.modified = modified
         self.isConfig = isConfig
     }
+
+    /// 面向玩家的友好展示名称（如「存档 1」「自动存档」「游戏系统设置」），无法识别时保留原文件名。
+    public var displayTitle: String {
+        SaveDisplayFormatter.title(for: name, isConfig: isConfig)
+    }
+
+    /// 如果文件名能解析出明确的存档槽编号（>= 1），返回编号用于左侧徽章展示。
+    public var slotNumber: Int? {
+        SaveDisplayFormatter.slotNumber(for: name)
+    }
+}
+
+/// 将底层存档文件名转为玩家可读的名称与编号，原始文件名仍可在界面副标查看。
+public enum SaveDisplayFormatter {
+
+    public static func title(for fileName: String, isConfig: Bool) -> String {
+        let lower = fileName.lowercased()
+        let stem = (fileName as NSString).deletingPathExtension
+        let stemLower = stem.lowercased()
+
+        if lower == "global.rpgsave" || stemLower == "global" {
+            return L10n.string("全局进度与画廊")
+        }
+        if lower == "config.rpgsave" || stemLower == "config" {
+            return L10n.string("游戏系统设置")
+        }
+        if lower == "file0.rpgsave" || stemLower == "file0" || stemLower == "autosave" {
+            return L10n.string("自动存档")
+        }
+        if let n = slotNumber(for: fileName) {
+            return L10n.format("存档 %lld", n)
+        }
+        if stemLower == "save" {
+            return L10n.string("游戏存档")
+        }
+        if isConfig {
+            return L10n.string("游戏配置文件")
+        }
+        return fileName
+    }
+
+    public static func slotNumber(for fileName: String) -> Int? {
+        let stem = (fileName as NSString).deletingPathExtension.lowercased()
+        for prefix in ["file", "save"] {
+            guard stem.hasPrefix(prefix) else { continue }
+            let rest = String(stem.dropFirst(prefix.count))
+            guard !rest.isEmpty, rest.allSatisfy(\.isNumber), let n = Int(rest), n > 0 else {
+                continue
+            }
+            return n
+        }
+        return nil
+    }
 }
 
 /// 一次列出的结果。

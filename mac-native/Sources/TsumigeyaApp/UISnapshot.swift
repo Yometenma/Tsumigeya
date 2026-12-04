@@ -155,21 +155,39 @@ enum UISnapshot {
                                     (.runtime, "10-detail-runtime")] {
                     failures += captureWindow(
                         GameDetailView(game: game, initialTab: tab).environment(store),
-                        size: CGSize(width: 600, height: 620), name: name,
+                        size: CGSize(width: 720, height: 680), name: name,
                         dir: directory, appearance: appearance)
                 }
             }
-            // 手动指定存档目录的关键状态：未知与有效空目录。
+            if let mkxpzGame = store.games.first(where: { $0.gameEngine == "mkxpz" }) {
+                failures += captureWindow(
+                    GameDetailView(game: mkxpzGame, initialTab: .runtime).environment(store),
+                    size: CGSize(width: 720, height: 760), name: "10-detail-runtime-mkxpz",
+                    dir: directory, appearance: appearance)
+            }
+            // 手动指定存档目录的关键状态：未知、空目录与已有存档列表。
             let savePreviewRoot = previewDirectory.appendingPathComponent("manual-save")
             try FileManager.default.createDirectory(at: savePreviewRoot, withIntermediateDirectories: true)
+            let populatedSaveRoot = previewDirectory.appendingPathComponent("populated-save")
+            try FileManager.default.createDirectory(at: populatedSaveRoot, withIntermediateDirectories: true)
+            for (name, bytes) in [("file0.rpgsave", 1240), ("file1.rpgsave", 8420), ("file2.rpgsave", 9150), ("config.rpgsave", 280), ("global.rpgsave", 640)] {
+                try Data(repeating: 0x41, count: bytes).write(to: populatedSaveRoot.appendingPathComponent(name))
+            }
             let unknownSaveGame = GameRecord(
                 id: "__save-preview__", gameTitle: "存档位置未知示例",
                 gamePath: previewDirectory.appendingPathComponent("Game.exe").path,
                 gameEngine: "tyrano", gameArgs: [:])
+            let populatedSaveGameSeed = GameRecord(
+                id: "__save-populated__", gameTitle: "存档列表预览示例",
+                gamePath: previewDirectory.appendingPathComponent("Game.exe").path,
+                gameEngine: "nwjs", gameArgs: [:])
             // 存档会话校验当前库记录，预览也必须使用已登记的独立测试库。
             let saveData = previewDirectory.appendingPathComponent("save-state")
             try FileManager.default.createDirectory(at: saveData, withIntermediateDirectories: true)
-            try JSONStore.defaultEncoder.encode(GameMap(games: [unknownSaveGame.id: unknownSaveGame]))
+            try JSONStore.defaultEncoder.encode(GameMap(games: [
+                unknownSaveGame.id: unknownSaveGame,
+                populatedSaveGameSeed.id: populatedSaveGameSeed,
+            ]))
                 .write(to: saveData.appendingPathComponent("games.json"), options: .atomic)
             let saveStore = AppStore()
             saveStore.ownsInterfaceLanguage = false
@@ -177,8 +195,19 @@ enum UISnapshot {
             failures += captureWindow(
                 SaveSection(game: unknownSaveGame).environment(saveStore)
                     .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(Color(nsColor: .windowBackgroundColor)),
-                size: CGSize(width: 600, height: 470), name: "22-save-unknown",
+                    .background(Color.tsumigeyaCanvas),
+                size: CGSize(width: 680, height: 470), name: "22-save-unknown",
+                dir: directory, appearance: appearance)
+
+            guard saveStore.setSaveDirectoryOverride(gameId: populatedSaveGameSeed.id, path: populatedSaveRoot.path),
+                  let populatedSaveGame = saveStore.game(id: populatedSaveGameSeed.id) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            failures += captureWindow(
+                SaveSection(game: populatedSaveGame).environment(saveStore)
+                    .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color.tsumigeyaCanvas),
+                size: CGSize(width: 680, height: 700), name: "23-save-populated",
                 dir: directory, appearance: appearance)
 
             guard saveStore.setSaveDirectoryOverride(gameId: unknownSaveGame.id, path: savePreviewRoot.path),
@@ -188,8 +217,8 @@ enum UISnapshot {
             failures += captureWindow(
                 SaveSection(game: manualSaveGame).environment(saveStore)
                     .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(Color(nsColor: .windowBackgroundColor)),
-                size: CGSize(width: 600, height: 520), name: "23-save-manual-directory",
+                    .background(Color.tsumigeyaCanvas),
+                size: CGSize(width: 680, height: 520), name: "23-save-manual-directory",
                 dir: directory, appearance: appearance)
 
             if var game = store.games.first {
