@@ -1,147 +1,408 @@
-// 设置页。分组定义在 `SettingsGroups.swift`（纯数据 + 「没漏项」判据），本文件只按分组渲染，
-// 不判断某项该属于哪组 —— 那个判断写进 UI 就没人知道全不全。
-// 分组切换用分段控件选中一组，`Form` + `Section` 负责分组外观与「标签左、控件右」的表单布局。
+// 设置页：对齐主界面、翻译与修改器窗口的卡片式视觉与渐进式披露风格。
+// 分组定义仍在 `SettingsGroups.swift`（纯数据 + 完整性测试），本文件负责分层卡片渲染。
+import AppKit
 import SwiftUI
 import TsumigeyaCore
 
 struct SettingsPage: View {
+    var sidebarVisible: Bool = true
+    var onToggleSidebar: (() -> Void)? = nil
+
     @Environment(AppStore.self) private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedGroup: SettingsGroups.GroupId
 
-    init(initialGroup: SettingsGroups.GroupId = .general) {
+    init(
+        initialGroup: SettingsGroups.GroupId = .general,
+        sidebarVisible: Bool = true,
+        onToggleSidebar: (() -> Void)? = nil
+    ) {
         _selectedGroup = State(initialValue: initialGroup)
+        self.sidebarVisible = sidebarVisible
+        self.onToggleSidebar = onToggleSidebar
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("设置")).font(.system(size: 24, weight: .bold))
-                Text(selectedGroup == .metadata ? L("语言与接口选项自动保存；密钥和自定义参数需单独确认。") : L("更改后自动保存，无需另外确认。"))
-                    .font(.callout).foregroundStyle(.secondary)
-                Picker(L("设置分组"), selection: $selectedGroup) {
-                    ForEach(SettingsGroups.groups, id: \.id) { group in
-                        Text(group.id.title).tag(group.id)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.top, 12)
-            }
-            .padding(24)
-
-            Form {
-                ForEach(SettingsGroups.groups.filter { $0.id == selectedGroup }, id: \.id) { group in
-                    if group.id == .metadata {
+            topBar
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch selectedGroup {
+                    case .general:
+                        generalContent
+                    case .metadata:
                         MetadataSettingsForm()
-                    } else if group.id == .general {
-                        Section(L("外观与游戏库")) {
-                            SettingRow(key: .appearance)
-                            SettingRow(key: .deletionConfirmation)
-                        }
-                        Section(L("语言与多语言版本")) {
-                            SettingRow(key: .language)
-                            SettingRow(key: .preferredLanguage)
-                            SettingRow(key: .fallbackLanguage)
-                            SettingRow(key: .languageSwitchPrompt)
-                        }
-                        Section(L("启动与引擎")) {
-                            SettingRow(key: .nonInstalledAutodetect)
-                            SettingRow(key: .diagnoseBeforeLaunch)
-                        }
-                        GlobalTranslationServiceSection()
-                    } else {
-                        Section {
-                            if group.keys.isEmpty {
-                                InfoRows()
-                            } else {
-                                ForEach(group.keys, id: \.self) { key in
-                                    SettingRow(key: key)
-                                }
-                            }
-                        } header: {
-                            GroupLabel(id: group.id)
-                        }
+                    case .data:
+                        InfoRows()
                     }
                 }
+                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
             }
-            .formStyle(.grouped)
+            .scrollIndicators(.automatic)
             .id(selectedGroup)
         }
-        .frame(maxWidth: 900, maxHeight: .infinity, alignment: .topLeading)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.tsumigeyaCanvas)
+    }
+
+    // MARK: - 吸顶顶栏与胶囊分组切换
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            if !sidebarVisible, let onToggleSidebar {
+                Button(action: onToggleSidebar) {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .help(L("展开侧边栏（⌘⌥S）"))
+                .accessibilityLabel(L("展开侧边栏"))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("设置"))
+                    .font(.system(size: 16, weight: .bold))
+                Text(selectedGroup == .metadata
+                     ? L("语言与选项自动保存，AI 密钥需点击保存。")
+                     : L("更改后自动保存，无需另外确认。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 2) {
+                ForEach(SettingsGroups.groups, id: \.id) { group in
+                    let selected = selectedGroup == group.id
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.14)) {
+                            selectedGroup = group.id
+                        }
+                    } label: {
+                        Text(group.id.title)
+                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(selected ? .primary : .secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(colorScheme == .dark ? Color(white: 0.20) : Color.white)
+                                        .shadow(
+                                            color: .black.opacity(colorScheme == .dark ? 0.25 : 0.08),
+                                            radius: colorScheme == .dark ? 2 : 3,
+                                            y: 1
+                                        )
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(3)
+            .background(
+                colorScheme == .dark ? Color(white: 0.12) : Color.black.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.tsumigeyaBorder, lineWidth: 0.75)
+            )
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .background(Color.tsumigeyaTopBar)
+    }
+
+    // MARK: - 「通用」页签内容
+
+    private var generalContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsCard(
+                title: L("外观与游戏库"),
+                subtitle: L("界面主题、显示语言与防误删保护"),
+                icon: "paintbrush"
+            ) {
+                SettingRow(key: .appearance)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .language)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .deletionConfirmation)
+            }
+
+            SettingsCard(
+                title: L("多语言游戏版本"),
+                subtitle: L("当同一作品包含多个语言目录（如 _CHN／_EN）时的自动识别偏好"),
+                icon: "globe"
+            ) {
+                SettingRow(key: .preferredLanguage)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .fallbackLanguage)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .languageSwitchPrompt)
+            }
+
+            SettingsCard(
+                title: L("启动与引擎"),
+                subtitle: L("批量入库识别与启动前安全检查"),
+                icon: "play.circle"
+            ) {
+                SettingRow(key: .nonInstalledAutodetect)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .diagnoseBeforeLaunch)
+            }
+
+            GlobalTranslationServiceSection()
+        }
     }
 }
 
-// MARK: - 全局游戏翻译服务设置（与翻译页共用 translation-service.json 与系统钥匙串）
+// MARK: - 通用卡片与设置行基础组件（与 MetadataSettingsView 共享）
+
+struct SettingsCard<Content: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var icon: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 30)
+                        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+    }
+}
+
+struct SettingsControlRow<Control: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var stacked: Bool = false
+    @ViewBuilder var control: () -> Control
+
+    var body: some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: 8) {
+                labelBlock
+                control()
+            }
+            .padding(.vertical, 2)
+        } else {
+            HStack(alignment: .center, spacing: 16) {
+                labelBlock
+                Spacer(minLength: 12)
+                control()
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private var labelBlock: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SettingsFieldBlock<Field: View>: View {
+    let label: String
+    var hint: String? = nil
+    @ViewBuilder var field: () -> Field
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.primary)
+            field()
+            if let hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - 全局游戏翻译服务（状态条 + 按需展开配置）
 
 private struct GlobalTranslationServiceSection: View {
     @Environment(AppStore.self) private var store: AppStore
     @State private var settings = TranslationServiceSettings()
     @State private var key = ""
     @State private var message = ""
+    @State private var isExpanded = false
     @State private var isTesting = false
     @State private var testStatus: (ok: Bool, text: String)?
     @State private var testTask: Task<Void, Never>?
 
+    private var isConfigured: Bool {
+        !settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
-        Section {
-            formRow(L("翻译接口完整地址")) {
-                TextField("", text: $settings.endpoint)
-                    .formFieldStyle()
-                    .onChange(of: settings.endpoint) { _, newEndpoint in
-                        testStatus = nil
-                        key = (try? TranslationCredential.read(account: newEndpoint)) ?? ""
+        SettingsCard(
+            title: L("游戏翻译服务"),
+            subtitle: L("供所有游戏的内置 AI 翻译共用；如果只导入现成译文 JSON 可不配置。"),
+            icon: "character.bubble"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(isConfigured ? Color.green : Color.tsumigeyaCaution)
+                        .frame(width: 7, height: 7)
+                    if isConfigured {
+                        Text(String(format: L("已就绪：%@ → %@"), settings.model, settings.targetLanguage))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text(L("尚未配置 AI 翻译接口"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-            }
-            formRow(L("模型名称")) {
-                TextField("", text: $settings.model)
-                    .formFieldStyle()
-            }
-            formRow(L("目标语言")) {
-                TextField("", text: $settings.targetLanguage)
-                    .formFieldStyle()
-            }
-            formRow(L("接口密钥（本机免密服务可留空）")) {
-                SecureField("", text: $key)
-                    .formFieldStyle()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Button(L("保存接口与密钥")) {
-                        do {
-                            try TranslationServiceStore.save(settings, key: key, dataDir: store.dataDir)
-                            message = L("翻译接口已保存；密钥只存放在系统钥匙串。")
-                            for session in store.assistanceSessions.values where !session.busy {
-                                session.reload()
+                    Spacer(minLength: 8)
+                    Button(isExpanded ? L("收起配置") : (isConfigured ? L("修改接口") : L("配置接口"))) {
+                        withAnimation(.easeInOut(duration: 0.16)) { isExpanded.toggle() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+                if isExpanded {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SettingsFieldBlock(label: L("翻译接口完整地址")) {
+                            TextField("https://api.openai.com/v1/chat/completions", text: $settings.endpoint)
+                                .formFieldStyle()
+                                .onChange(of: settings.endpoint) { _, newEndpoint in
+                                    testStatus = nil
+                                    key = (try? TranslationCredential.read(account: newEndpoint)) ?? ""
+                                }
+                        }
+
+                        HStack(spacing: 12) {
+                            SettingsFieldBlock(label: L("模型名称")) {
+                                TextField("gpt-4o-mini", text: $settings.model)
+                                    .formFieldStyle()
                             }
-                        } catch {
-                            message = error.localizedDescription
+                            SettingsFieldBlock(label: L("目标语言")) {
+                                TextField("", text: $settings.targetLanguage)
+                                    .formFieldStyle()
+                            }
+                            .frame(maxWidth: 180)
+                        }
+
+                        SettingsFieldBlock(
+                            label: L("接口密钥（本机免密服务可留空）"),
+                            hint: L("密钥只保存在系统钥匙串；远程服务需 HTTPS，本机服务允许 HTTP。")
+                        ) {
+                            SecureField("", text: $key)
+                                .formFieldStyle()
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                do {
+                                    try TranslationServiceStore.save(settings, key: key, dataDir: store.dataDir)
+                                    message = L("翻译接口已保存；密钥只存放在系统钥匙串。")
+                                    for session in store.assistanceSessions.values where !session.busy {
+                                        session.reload()
+                                    }
+                                } catch {
+                                    message = error.localizedDescription
+                                }
+                            } label: {
+                                Text(L("保存接口与密钥"))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(Color.tsumigeyaPrimaryLabel)
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 6)
+                                    .background(Color.tsumigeyaPrimaryFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(isTesting ? L("正在测试…") : L("测试连接")) {
+                                runTest()
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isTesting || settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                            if isTesting {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+
+                        if !message.isEmpty {
+                            Label(message, systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                        if let testStatus {
+                            Label(testStatus.text, systemImage: testStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(testStatus.ok ? .green : .orange)
+                                .textSelection(.enabled)
                         }
                     }
-                    Button(isTesting ? L("正在测试…") : L("测试连接")) {
-                        runTest()
-                    }
-                    .disabled(isTesting || settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if isTesting {
-                        ProgressView().controlSize(.small)
-                    }
+                    .padding(14)
+                    .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
                 }
-                if !message.isEmpty {
-                    Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-                if let testStatus {
-                    Label(testStatus.text, systemImage: testStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(testStatus.ok ? .green : .orange)
-                        .textSelection(.enabled)
-                }
-                Text(L("接口设置供所有游戏的内置翻译共用；远程服务必须使用 HTTPS，本机服务允许 HTTP。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-        } header: {
-            Text(L("游戏翻译服务"))
         }
         .task(id: store.dataDir) {
             load()
@@ -185,100 +446,185 @@ private struct GlobalTranslationServiceSection: View {
     }
 }
 
-// MARK: - 分组标题
-
-struct GroupLabel: View {
-    let id: SettingsGroups.GroupId
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(id.title)
-                .font(.system(size: 12, weight: .semibold))
-            Text(id.footnote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-// MARK: - 一行设置
+// MARK: - 一行设置（卡片样式）
 
 struct SettingRow: View {
     let key: SettingsGroups.Key
     @Environment(AppStore.self) private var store: AppStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            switch key {
-            case .metadataPreferredLanguage, .metadataFallbackLanguage:
-                Picker(key == .metadataPreferredLanguage ? L("作品信息优先语言") : L("缺失时回退语言"), selection: Binding(
-                    get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) }
-                )) {
-                    if key == .metadataFallbackLanguage { Text(L("不回退")).tag("none") }
+        switch key {
+        case .metadataPreferredLanguage:
+            SettingsControlRow(
+                title: L("作品信息优先语言"),
+                subtitle: L("抓取商品详情页时优先显示的语言（不影响游戏本身的语言）。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
                     ForEach(MetadataLanguage.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
                 }
-                Text(L("只选择商品页面语言，不代表游戏支持该语言；未翻译的字段可能保留原文。已有资料请手动刷新。"))
-                    .font(.caption).foregroundStyle(.secondary)
-            case .metadataEndpoint, .metadataModel:
-                formRow(key == .metadataEndpoint ? L("AI 接口完整地址") : L("模型名称")) {
-                    TextField("", text: Binding(
-                        get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) }
-                    ))
-                    .formFieldStyle()
+                .labelsHidden()
+                .frame(width: 170)
+            }
+
+        case .metadataFallbackLanguage:
+            SettingsControlRow(
+                title: L("缺失时回退语言"),
+                subtitle: L("优先语言无简介或译文时自动改用此语言；已有资料请手动刷新。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("不回退")).tag("none")
+                    ForEach(MetadataLanguage.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
                 }
-            case .metadataMode:
-                Picker(L("AI 接口协议"), selection: Binding(get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) })) {
+                .labelsHidden()
+                .frame(width: 170)
+            }
+
+        case .metadataEndpoint:
+            SettingsFieldBlock(label: L("AI 接口完整地址")) {
+                TextField("https://api.openai.com/v1/chat/completions", text: stringBinding(key))
+                    .formFieldStyle()
+            }
+
+        case .metadataModel:
+            SettingsFieldBlock(label: L("模型名称")) {
+                TextField("gpt-4o-mini", text: stringBinding(key))
+                    .formFieldStyle()
+            }
+
+        case .metadataMode:
+            SettingsControlRow(
+                title: L("AI 接口协议"),
+                subtitle: L("绝大多数兼容 OpenAI 的服务选「聊天接口」；需模型原生联网时选 Responses。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
                     Text(L("兼容聊天接口 · 可配独立搜索")).tag("chat")
                     Text(L("Responses · 支持原生或独立搜索")).tag("responses")
                 }
-            case .metadataLANEndpoint, .metadataSearchLANEndpoint:
-                MetadataLANPermissionView(search: key == .metadataSearchLANEndpoint)
-            case .metadataTimeout, .metadataInputLimit, .metadataSearchLimit:
-                Picker(key == .metadataTimeout ? L("模型等待上限") : key == .metadataInputLimit ? L("单次正文长度上限") : L("搜索候选数量上限"), selection: Binding(get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) })) {
-                    if key == .metadataTimeout {
-                        Text(L("九十秒")).tag("90"); Text(L("三分钟")).tag("180"); Text(L("五分钟")).tag("300"); Text(L("十分钟")).tag("600")
-                    } else if key == .metadataInputLimit {
-                        Text(L("八千字")).tag("8000"); Text(L("一万六千字")).tag("16000"); Text(L("三万字")).tag("30000"); Text(L("四万五千字")).tag("45000")
-                    } else {
-                        Text(L("三条")).tag("3"); Text(L("五条")).tag("5"); Text(L("十条")).tag("10")
+                .labelsHidden()
+                .frame(width: 240)
+            }
+
+        case .metadataLANEndpoint, .metadataSearchLANEndpoint:
+            MetadataLANPermissionView(search: key == .metadataSearchLANEndpoint)
+
+        case .metadataTimeout:
+            SettingsControlRow(title: L("模型等待上限")) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("九十秒")).tag("90")
+                    Text(L("三分钟")).tag("180")
+                    Text(L("五分钟")).tag("300")
+                    Text(L("十分钟")).tag("600")
+                }
+                .labelsHidden()
+                .frame(width: 140)
+            }
+
+        case .metadataInputLimit:
+            SettingsControlRow(title: L("单次正文长度上限")) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("八千字")).tag("8000")
+                    Text(L("一万六千字")).tag("16000")
+                    Text(L("三万字")).tag("30000")
+                    Text(L("四万五千字")).tag("45000")
+                }
+                .labelsHidden()
+                .frame(width: 140)
+            }
+
+        case .metadataSearchLimit:
+            SettingsControlRow(title: L("搜索候选数量上限")) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("三条")).tag("3")
+                    Text(L("五条")).tag("5")
+                    Text(L("十条")).tag("10")
+                }
+                .labelsHidden()
+                .frame(width: 140)
+            }
+
+        case .metadataJSONOutput:
+            SettingsControlRow(
+                title: L("请求模型输出 JSON 对象"),
+                subtitle: L("仅在接口支持结构化输出时启用；不支持时请关闭。")
+            ) {
+                Toggle("", isOn: boolBinding(key))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
+        case .metadataDisableThinking:
+            SettingsControlRow(
+                title: L("关闭兼容模型的思考模式"),
+                subtitle: L("仅聊天协议发送模板参数，需接口支持 enable_thinking，默认关闭。")
+            ) {
+                Toggle("", isOn: boolBinding(key))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
+        case .metadataSearchProvider:
+            SettingsControlRow(
+                title: L("按名称搜索的方式"),
+                subtitle: L("查找非 DLsite 作品时的联网搜索来源；独立搜索不要求模型本身具备联网能力。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("关闭联网搜索")).tag("disabled")
+                    Text(L("模型原生联网")).tag("native")
+                    Text(L("独立搜索 · Tavily")).tag("tavily")
+                    Text(L("独立搜索 · SearXNG")).tag("searxng")
+                    Text(L("独立搜索 · 自定义接口")).tag("custom")
+                }
+                .labelsHidden()
+                .frame(width: 210)
+            }
+
+        case .metadataSearchEndpoint:
+            if !["disabled", "native"].contains(store.settingString(.metadataSearchProvider)) {
+                SettingsFieldBlock(
+                    label: L("搜索接口完整地址（Tavily 留空使用官方地址）"),
+                    hint: L("SearXNG 请填完整搜索路径并开启 JSON；自定义接口仅支持 JSON 响应和 Bearer 认证。")
+                ) {
+                    TextField("", text: stringBinding(key))
+                        .formFieldStyle()
+                }
+            }
+
+        case .metadataSearchMethod:
+            if store.settingString(.metadataSearchProvider) == "custom" {
+                SettingsControlRow(title: L("自定义搜索请求方式")) {
+                    Picker("", selection: stringBinding(key)) {
+                        Text(L("GET · 查询参数")).tag("GET")
+                        Text(L("POST · JSON 正文")).tag("POST")
                     }
+                    .labelsHidden()
+                    .frame(width: 180)
                 }
-            case .metadataJSONOutput:
-                Toggle(L("请求模型输出 JSON 对象"), isOn: boolBinding(key))
-                Text(L("仅在服务支持结构化输出时启用；不支持时请关闭，不会自动重试产生额外调用。")) .font(.caption).foregroundStyle(.secondary)
-            case .metadataDisableThinking:
-                Toggle(L("关闭兼容模型的思考模式"), isOn: boolBinding(key))
-                Text(L("仅聊天协议发送模板参数；需服务支持 enable_thinking。默认不发送，避免与其他服务不兼容。")) .font(.caption).foregroundStyle(.secondary)
-            case .metadataSearchProvider:
-                Picker(L("按名称搜索的方式"), selection: stringBinding(key)) {
-                    Text(L("关闭联网搜索")).tag("disabled"); Text(L("模型原生联网")).tag("native")
-                    Text(L("独立搜索 · Tavily")).tag("tavily"); Text(L("独立搜索 · SearXNG")).tag("searxng"); Text(L("独立搜索 · 自定义接口")).tag("custom")
+            }
+
+        case .metadataSearchParameters:
+            if store.settingString(.metadataSearchProvider) == "custom" {
+                MetadataSearchParametersEditor()
+            }
+
+        case .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath:
+            if store.settingString(.metadataSearchProvider) == "custom" {
+                SettingsFieldBlock(
+                    label: searchFieldLabel,
+                    hint: key == .metadataSearchResultsPath ? L("字段路径使用点号分隔，结果路径留空表示根数组。") : nil
+                ) {
+                    TextField("", text: stringBinding(key))
+                        .formFieldStyle()
                 }
-                Text(L("独立搜索不要求模型支持联网或工具调用。先搜索并选来源，再由模型读取正文整理。搜索失败不切换其他收费服务。")) .font(.caption).foregroundStyle(.secondary)
-            case .metadataSearchEndpoint:
-                if !["disabled", "native"].contains(store.settingString(.metadataSearchProvider)) {
-                    formRow(L("搜索接口完整地址（Tavily 留空使用官方地址）")) {
-                        TextField("", text: stringBinding(key))
-                            .formFieldStyle()
-                    }
-                    Text(L("SearXNG 请填完整搜索路径并在服务端启用 JSON；自定义接口仅支持 JSON 响应和 Bearer 认证。")) .font(.caption).foregroundStyle(.secondary)
-                }
-            case .metadataSearchMethod:
-                if store.settingString(.metadataSearchProvider) == "custom" {
-                    Picker(L("自定义搜索请求方式"), selection: stringBinding(key)) { Text(L("GET · 查询参数")).tag("GET"); Text(L("POST · JSON 正文")).tag("POST") }
-                }
-            case .metadataSearchParameters:
-                if store.settingString(.metadataSearchProvider) == "custom" { MetadataSearchParametersEditor() }
-            case .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath:
-                if store.settingString(.metadataSearchProvider) == "custom" {
-                    formRow(searchFieldLabel) {
-                        TextField("", text: stringBinding(key))
-                            .formFieldStyle()
-                    }
-                    if key == .metadataSearchResultsPath { Text(L("字段路径使用点号分隔，结果路径留空表示根数组。")) .font(.caption).foregroundStyle(.secondary) }
-                }
-            case .appearance:
-                Picker(L("外观"), selection: Binding(
+            }
+
+        case .appearance:
+            SettingsControlRow(
+                title: L("外观"),
+                subtitle: L("选择浅色、深色，或跟随系统自动切换。")
+            ) {
+                Picker("", selection: Binding(
                     get: { store.settingString(.appearance) },
                     set: { store.setSetting(.appearance, .string($0)) }
                 )) {
@@ -287,85 +633,127 @@ struct SettingRow: View {
                     Text(L("深色")).tag("dark")
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 260)
+                .labelsHidden()
+                .frame(width: 240)
+            }
 
-            case .language:
-                Picker(L("界面语言"), selection: Binding(
+        case .language:
+            SettingsControlRow(
+                title: L("界面语言"),
+                subtitle: L("切换后界面立即生效；系统为其他语言时默认显示英文。"),
+                stacked: true
+            ) {
+                Picker("", selection: Binding(
                     get: { store.interfaceLanguage.settingValue },
                     set: { store.setInterfaceLanguage(InterfaceLanguage.fromSetting($0)) }
                 )) {
                     Text(L("跟随系统")).tag(InterfaceLanguage.system.settingValue)
                     Text(L("简体中文")).tag(InterfaceLanguage.simplifiedChinese.settingValue)
-                    // 语言名用各自的语言写，不走译文表：谁选它，谁就看懂。
                     Text("English").tag(InterfaceLanguage.english.settingValue)
                     Text("日本語").tag(InterfaceLanguage.japanese.settingValue)
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 420)
-                Text(L("默认跟随系统语言；系统语言不是中文、英文或日文时显示英文。切换后界面立即更新。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .labelsHidden()
+                .frame(width: 360, alignment: .leading)
+            }
 
-            case .preferredLanguage:
-                Picker(L("首选语言版本"), selection: stringBinding(key)) {
+        case .preferredLanguage:
+            SettingsControlRow(
+                title: L("首选语言版本"),
+                subtitle: L("优先识别并推荐此语言的游戏目录。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
                     Text(L("不启用")).tag("none")
                     Text(L("中文")).tag("zh")
                     Text(L("日文")).tag("ja")
                     Text(L("英文")).tag("en")
                     Text(L("韩文")).tag("ko")
                 }
-                Text(L("按目录名后缀（如 _CHN／_EN）识别同一作品的其它语言版本；认不出的目录不提示。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(width: 140)
+            }
 
-            case .fallbackLanguage:
-                Picker(L("次选语言版本"), selection: stringBinding(key)) {
+        case .fallbackLanguage:
+            SettingsControlRow(
+                title: L("次选语言版本"),
+                subtitle: L("没有首选语言版本时的备选语言。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
                     Text(L("不启用")).tag("none")
                     Text(L("中文")).tag("zh")
                     Text(L("日文")).tag("ja")
                     Text(L("英文")).tag("en")
                     Text(L("韩文")).tag("ko")
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(width: 140)
+            }
 
-            case .languageSwitchPrompt:
-                Toggle(L("启动非偏好语言版时提示"), isOn: boolBinding(key))
-                Text(L("在游戏详情页提示这一版不是首选或次选语言，并列出同作品的其它版本。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+        case .languageSwitchPrompt:
+            SettingsControlRow(
+                title: L("启动非偏好语言版时提示"),
+                subtitle: L("在详情页提醒当前不是偏好语言，并提供同作品其它版本快捷切换。")
+            ) {
+                Toggle("", isOn: boolBinding(key))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
 
-            case .deletionConfirmation:
-                Toggle(L("删除游戏前弹确认"), isOn: Binding(
+        case .deletionConfirmation:
+            SettingsControlRow(
+                title: L("删除游戏前弹确认"),
+                subtitle: L("从游戏库移除前弹出确认框（不会删除磁盘上的游戏本体）。")
+            ) {
+                Toggle("", isOn: Binding(
                     get: { store.settingBool(.deletionConfirmation) },
                     set: { store.setSetting(.deletionConfirmation, .bool($0)) }
                 ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
 
-            case .nonInstalledAutodetect:
-                Toggle(L("自动识别未装引擎的游戏"), isOn: Binding(
+        case .nonInstalledAutodetect:
+            SettingsControlRow(
+                title: L("自动识别未装引擎的游戏"),
+                subtitle: L("关闭后批量入库将跳过尚未安装引擎的作品；单个添加不受影响。")
+            ) {
+                Toggle("", isOn: Binding(
                     get: { store.settingBool(.nonInstalledAutodetect) },
                     set: { store.setSetting(.nonInstalledAutodetect, .bool($0)) }
                 ))
-                Text(L("关掉后批量入库只收录运行时已就绪的游戏；扫描会说明跳过了多少个。单个添加不受影响。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
 
-            case .diagnoseBeforeLaunch:
-                Toggle(L("启动前自动诊断"), isOn: Binding(
+        case .diagnoseBeforeLaunch:
+            SettingsControlRow(
+                title: L("启动前自动诊断"),
+                subtitle: L("启动前快速检查目录与运行组件，遇到缺失或异常时提前拦截并说明原因。")
+            ) {
+                Toggle("", isOn: Binding(
                     get: { store.settingBool(.diagnoseBeforeLaunch) },
                     set: { store.setSetting(.diagnoseBeforeLaunch, .bool($0)) }
                 ))
-                Text(L("诊断是纯本地文件扫描，毫秒级。只在发现阻断问题（运行时缺失、目录不可读等）时拦下启动并说明原因。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
             }
         }
-        }
+    }
 
     private func stringBinding(_ key: SettingsGroups.Key) -> Binding<String> {
         Binding(get: { store.settingString(key) }, set: { store.setSetting(key, .string($0)) })
     }
+
     private func boolBinding(_ key: SettingsGroups.Key) -> Binding<Bool> {
         Binding(get: { store.settingBool(key) }, set: { store.setSetting(key, .bool($0)) })
     }
+
     private var searchFieldLabel: String {
         switch key {
         case .metadataSearchQueryKey: L("关键词参数名")
@@ -378,23 +766,145 @@ struct SettingRow: View {
     }
 }
 
+// MARK: - 「数据与版本」页签
+
 struct InfoRows: View {
     @Environment(AppStore.self) private var store: AppStore
+    @State private var copiedPath = false
+    @State private var copyTask: Task<Void, Never>?
+
+    private var installedEngineCount: Int {
+        EngineRegistry.launchable.filter { store.isEngineInstalled($0.folder) }.count
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InfoRow(L("数据目录"), store.dataDir, mono: true)
-            Button(L("在访达中打开数据目录")) {
-                NSWorkspace.shared.open(URL(fileURLWithPath: store.dataDir))
-            }
-            InfoRow(L("版本"), appVersion)
-            InfoRow(L("平台"), "macOS \(platformString)")
+        VStack(alignment: .leading, spacing: 16) {
+            appAboutCard
+            dataDirectoryCard
+        }
+        .onDisappear {
+            copyTask?.cancel()
+            copyTask = nil
         }
     }
 
-    /// 安装包使用 Info.plist；SwiftPM 开发入口没有版本信息，回退成开发标记。
-    /// 回退值不能写具体版本号：写死过 `3.1.0` 而发版早已走远，开发构建显示的版本会和真实发版对不上。
-    /// 这里不是界面文案，别走 `L()`：版本号不该按界面语言变。
+    private var appAboutCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                if let icon = NSApp?.applicationIconImage {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                } else {
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 22))
+                        .frame(width: 48, height: 48)
+                        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text("Tsumigeya")
+                            .font(.system(size: 16, weight: .bold))
+                        Text(appVersion)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.tsumigeyaSurface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
+                    }
+                    Text(L("macOS 同人游戏启动器与本地资料库"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 12) {
+                statTile(label: L("版本"), value: appVersion)
+                statTile(label: L("平台"), value: "macOS \(platformString)")
+                statTile(
+                    label: L("本地游戏库"),
+                    value: String(format: L("%lld 款游戏 · %lld 个引擎"), Int64(store.games.count), Int64(installedEngineCount))
+                )
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+    }
+
+    private var dataDirectoryCard: some View {
+        SettingsCard(
+            title: L("数据目录"),
+            subtitle: L("游戏清单、作品资料、界面偏好与已安装的运行引擎均保存在这里。"),
+            icon: "externaldrive"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text((store.dataDir as NSString).abbreviatingWithTildeInPath)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+                HStack(spacing: 10) {
+                    Button {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: store.dataDir))
+                    } label: {
+                        Label(L("在访达中打开数据目录"), systemImage: "folder")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color.tsumigeyaPrimaryLabel)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(Color.tsumigeyaPrimaryFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.dataDir, forType: .string)
+                        copyTask?.cancel()
+                        withAnimation(.easeInOut(duration: 0.14)) { copiedPath = true }
+                        copyTask = Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(1800))
+                            guard !Task.isCancelled else { return }
+                            withAnimation(.easeInOut(duration: 0.14)) { copiedPath = false }
+                        }
+                    } label: {
+                        Label(copiedPath ? L("已复制路径") : L("复制路径"), systemImage: copiedPath ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func statTile(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+    }
+
     private var appVersion: String {
         if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
            !v.isEmpty {
@@ -407,32 +917,5 @@ struct InfoRows: View {
         "\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
             + ".\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion) · "
             + (Arch.current() == .arm64 ? "arm64" : "x64")
-    }
-}
-
-struct InfoRow: View {
-    let label: String
-    let value: String
-    var mono: Bool = false
-
-    init(_ label: String, _ value: String, mono: Bool = false) {
-        self.label = label
-        self.value = value
-        self.mono = mono
-    }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .frame(width: 120, alignment: .leading)
-            Text(value)
-                .font(mono ? .system(size: 11, design: .monospaced) : .system(size: 12))
-                .textSelection(.enabled)
-                .lineLimit(2)
-                .truncationMode(.middle)
-            Spacer()
-        }
     }
 }

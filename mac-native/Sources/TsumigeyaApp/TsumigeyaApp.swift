@@ -76,7 +76,8 @@ struct TsumigeyaApp: App {
                 .environment(store)
                 .environment(\.locale, store.interfaceLocale)
                 .id(store.interfaceLanguage.settingValue)
-                .frame(minWidth: 720, idealWidth: 820, minHeight: 540, idealHeight: 660)
+                .frame(minWidth: 720, idealWidth: 820, minHeight: 540, idealHeight: 680)
+                .containerBackground(Color.tsumigeyaCanvas, for: .window)
         }
 
         // 独立「游戏翻译」窗口：与「游戏修改器」彻底分离，聚焦提取 / AI 翻译 / MTool 导入与写入。

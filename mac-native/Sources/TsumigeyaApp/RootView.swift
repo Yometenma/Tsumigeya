@@ -523,7 +523,12 @@ struct RootView: View {
                 }
             )
         case .settings:
-            SettingsPage()
+            SettingsPage(
+                sidebarVisible: sidebarVisible,
+                onToggleSidebar: {
+                    withAnimation(.easeInOut(duration: 0.18)) { sidebarVisible.toggle() }
+                }
+            )
         }
     }
 
