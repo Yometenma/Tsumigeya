@@ -52,15 +52,15 @@ Add a game you have already downloaded and extracted to your library, and it ide
 
 ## ✦ Recent updates
 
-**v3.3.1**
+**v3.3.2**
 
-- **Smoother and more compatible RGSS (`mkxp-z`) launches**: `Z-Universal.app` is now launched through macOS LaunchServices to fix periodic frame pacing stutters; a built-in `tsumigeya-compat.rb` preload fixes crashes from lowercase Win32API names (such as `mouse_event`), `.dll` casing, and `SystemParametersInfo`; performance switches are trimmed to effective options (Metal renderer, refresh-rate sync, frame skip) with automatic OpenGL runaway-speed protection.
-- **Clean Wine process shutdown**: stopping a Wine game now terminates and reaps the background `wineserver` waiter cleanly.
-- **Redesigned shelf & obsidian dark theme (v3.3.0)**: collapsible sidebar, `4:3` cover gallery (grid/list, drag-to-categorize, `⌘⇧H` privacy blur, keyboard navigation), immersive detail Hero with inline engine parameters, and a pure neutral dark palette.
-- **Dedicated Translation & Trainer windows (v3.3.0)**: split into two independent windows — a 3-step Translation workflow with MTool `.json` drag-and-drop, resumable AI translation, and live catch-up, plus a one-click Trainer window with visual feature cards.
-- **Workflow upgrades (v3.3.0)**: play-time tracking, per-engine install/uninstall locks, continuous bulk-review queue, and endpoint connection tests for AI, search, and translation.
+- **Mouse control for RGSS (`mkxp-z`)**: optional mouse support for keyboard-only RPG Maker XP / VX / VX Ace games (menu hover/click & scroll wheel, left-click dialogue advance, right-click cancel/menu), plus an independently toggleable Click-to-Move A* pathfinding and interaction option on maps.
+- **Multi-platform metadata & local covers**: native metadata fetching from Steam, VNDB, and itch.io alongside DLsite, plus picking any local image as a game cover.
+- **Unified launch settings, saves & dialogs**: engine parameters are organized into Basic and collapsible Advanced sections with plain-language hints; save slots show readable labels with a `.zip` drag-and-drop restore zone; settings, engine manager, bulk add, and edit sheets share a consistent card layout.
+- **Smoother & more compatible RGSS launches (v3.3.1)**: LaunchServices launch for `Z-Universal.app`, built-in Win32API compatibility preload, and clean Wine `wineserver` shutdown.
+- **Redesigned shelf, obsidian dark theme & dedicated tool windows (v3.3.0)**: `4:3` cover gallery, neutral dark palette, separate 3-step Translation and one-click Trainer windows, plus play-time tracking.
 
-[Download v3.3.1 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.3.1) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
+[Download v3.3.2 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.3.2) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
 
 <a id="features"></a>
 
