@@ -16,7 +16,7 @@ public enum SettingsGroups {
         case fallbackLanguage
         case languageSwitchPrompt
         case metadataPreferredLanguage, metadataFallbackLanguage, metadataEndpoint, metadataModel, metadataMode
-        case metadataLANEndpoint, metadataTimeout, metadataInputLimit, metadataJSONOutput, metadataDisableThinking, metadataSearchProvider, metadataSearchEndpoint, metadataSearchLANEndpoint, metadataSearchLimit, metadataSearchMethod, metadataSearchQueryKey, metadataSearchResultsPath, metadataSearchTitlePath, metadataSearchURLPath, metadataSearchSummaryPath, metadataSearchParameters
+        case metadataLANEndpoint, metadataTimeout, metadataInputLimit, metadataJSONOutput, metadataDisableThinking, metadataExternalConsent, metadataSearchProvider, metadataSearchEndpoint, metadataSearchLANEndpoint, metadataSearchLimit, metadataSearchMethod, metadataSearchQueryKey, metadataSearchResultsPath, metadataSearchTitlePath, metadataSearchURLPath, metadataSearchSummaryPath, metadataSearchParameters
     }
 
     /// 全部设置项的唯一清单。
@@ -81,7 +81,7 @@ public enum SettingsGroups {
                 .diagnoseBeforeLaunch,
               ]),
         Group(id: .metadata,
-              keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
+              keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataExternalConsent, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
         // `data` 组没有设置项，只放只读信息（数据目录 / 版本）；
         // `keys` 为空是刻意的，设置页对空 `keys` 走 `InfoRows()`，否则用户找不到数据目录在哪。
         Group(id: .data, keys: []),

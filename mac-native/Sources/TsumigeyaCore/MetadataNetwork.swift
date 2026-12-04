@@ -70,7 +70,11 @@ public enum MetadataNetwork {
         for _ in 0..<4 {
             try await checkPublicHost(current)
             var request = URLRequest(url: current, timeoutInterval: 30)
-            request.setValue("Tsumigeya/1.0 (user-requested metadata)", forHTTPHeaderField: "User-Agent")
+            request.setValue(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+                forHTTPHeaderField: "User-Agent"
+            )
+            request.setValue("zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7", forHTTPHeaderField: "Accept-Language")
             let (data, response) = try await self.request(request, maxBytes: maxBytes)
             if (300...399).contains(response.statusCode), let location = response.value(forHTTPHeaderField: "Location"),
                let next = URL(string: location, relativeTo: current)?.absoluteURL, publicURL(next.absoluteString) != nil {

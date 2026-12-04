@@ -47,6 +47,17 @@ public struct MetadataPage: Sendable {
                let address = attr("content"), let resolved = URL(string: address, relativeTo: url)?.absoluteURL,
                MetadataNetwork.publicURL(resolved.absoluteString) != nil { image = resolved.absoluteString; break }
         }
+        if image == nil, let linked = DLsitePageData.productJSONLD(html) {
+            let candidates = linked["image"]?.arrayValue?.compactMap(\.stringValue)
+                ?? [linked["image"]?.stringValue].compactMap { $0 }
+            for address in candidates {
+                if let resolved = URL(string: address, relativeTo: url)?.absoluteURL,
+                   MetadataNetwork.publicURL(resolved.absoluteString) != nil {
+                    image = resolved.absoluteString
+                    break
+                }
+            }
+        }
         cover = image
     }
 }
@@ -169,15 +180,26 @@ public struct MetadataAIService: Sendable {
         guard text.utf8.count < 300_000, let json = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).objectValue else {
             throw MetadataFailure("模型没有返回可识别的作品资料，请重试或手动填写。")
         }
-        func normalized(_ text: String) -> String { text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ") }
+        func normalized(_ text: String) -> String {
+            let folded = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text)
+                .lowercased()
+                .replacingOccurrences(of: "’", with: "'")
+                .replacingOccurrences(of: "‘", with: "'")
+                .replacingOccurrences(of: "“", with: "\"")
+                .replacingOccurrences(of: "”", with: "\"")
+                .replacingOccurrences(of: "—", with: "-")
+                .replacingOccurrences(of: "–", with: "-")
+            return folded.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        }
         let evidenceText = normalized(page.text)
         var evidence: [String: String] = [:]
         func value(_ raw: JSONValue?, field: String) -> String? {
             guard let object = raw?.objectValue, let value = object["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !value.isEmpty, value.count <= (field == "description" ? 15_000 : 500),
-                  let quote = object["evidence"]?.stringValue, quote.count >= 3, quote.count <= 4000,
-                  normalized(quote).count >= 3, evidenceText.contains(normalized(quote)),
-                  field != "releaseDate" || normalized(quote).contains(value) else { return nil }
+                  let quote = object["evidence"]?.stringValue, quote.count >= 3, quote.count <= 4000 else { return nil }
+            let normQuote = normalized(quote)
+            guard normQuote.count >= 3, evidenceText.contains(normQuote),
+                  field != "releaseDate" || normQuote.contains(normalized(value)) else { return nil }
             evidence[field] = quote
             return value
         }

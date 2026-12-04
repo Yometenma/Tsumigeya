@@ -52,7 +52,7 @@ struct DLsiteAssociationTests {
         """
     }
 
-    @Test("精确获取先预览，取消不写库；确认后保存且不改本地名称")
+    @Test("精确获取先预览，取消不写库；确认后保存并自动同步未手改名称")
     func previewBeforeSave() async throws {
         let fixture = try ScrapingFixture(transport: FakeTransport(body: page()))
         defer { fixture.cleanup() }
@@ -73,7 +73,20 @@ struct DLsiteAssociationTests {
         #expect(fixture.store.filteredGames.map(\.id) == ["1"])
         fixture.store.searchText = "没有该作品"
         #expect(fixture.store.filteredGames.isEmpty)
-        #expect(fixture.store.game(id: "1")?.gameTitle == "本地中文名")
+        #expect(fixture.store.game(id: "1")?.gameTitle == "网络作品")
+    }
+
+    @Test("手动修改过的游戏名在关联新作品时不被自动覆盖")
+    func manualTitlePreservedOnAssociation() async throws {
+        let fixture = try ScrapingFixture(transport: FakeTransport(body: page()))
+        defer { fixture.cleanup() }
+        await fixture.load()
+        #expect(fixture.store.updateGame(id: "1", title: "玩家自定名称", engine: "nwjs", gameArgs: [:]))
+        #expect(fixture.store.game(id: "1")?.isTitleManuallyEdited == true)
+        fixture.store.fetchMeta(gameId: "1", rj: "RJ123456", preview: true)
+        try await fixture.waitUntil { !fixture.store.fetchingMeta.contains("1") }
+        #expect(fixture.store.applyMetaPreview(gameId: "1"))
+        #expect(fixture.store.game(id: "1")?.gameTitle == "玩家自定名称")
     }
 
     @Test("统一名称查找合并成人向和全年龄候选，选择后仍需确认")
@@ -130,7 +143,7 @@ struct DLsiteAssociationTests {
         let saved = try #require(GameMetaStore.load(dataDir: fixture.directory.path, gameId: "1"))
         #expect(saved.work.category == preview.category)
         #expect(saved.work.ageRating == preview.ageRating)
-        #expect(fixture.store.game(id: "1")?.gameTitle == "本地中文名")
+        #expect(fixture.store.game(id: "1")?.gameTitle == "作品")
     }
 
     @Test("同作品刷新保留手改，换作品不混入旧字段", arguments: ["RJ123456", "RJ654321"])

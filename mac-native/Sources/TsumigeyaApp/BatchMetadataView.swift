@@ -57,11 +57,10 @@ struct BatchMetadataView: View {
         .frame(width: 800, height: 650)
         .background(Color.tsumigeyaCanvas)
         .onAppear {
-            if store.batchMetaItems.isEmpty {
+            if store.batchMetaItems.isEmpty && !store.batchMetaRunning {
                 store.prepareBatchMeta(refreshAssociated: store.batchMetaRefreshAssociated)
             }
         }
-        .onDisappear { store.cancelBatchMeta() }
         .sheet(isPresented: Binding(
             get: { store.manualRJFor != nil },
             set: { if !$0 { store.closeManualRJ() } }
@@ -86,7 +85,7 @@ struct BatchMetadataView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("批量补全作品信息"))
                     .font(.system(size: 15.5, weight: .bold))
-                Text(L("含唯一编号的作品会自动抓取并保存；按名称搜索到的候选需由你预览确认。"))
+                Text(L("带编号自动抓取，其余按名称搜索后手动确认。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -94,9 +93,11 @@ struct BatchMetadataView: View {
 
             Spacer(minLength: 10)
 
-            Button(L("关闭")) { store.closeBatchMeta() }
-                .buttonStyle(.bordered)
-                .keyboardShortcut(.cancelAction)
+            Button(store.batchMetaRunning ? L("后台运行") : L("关闭")) {
+                store.hideBatchMetaSheet()
+            }
+            .buttonStyle(.bordered)
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -143,7 +144,7 @@ struct BatchMetadataView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(L("正在逐项抓取作品资料（自动间隔至少 0.8 秒以避免限流）…"))
+                Text(L("正在抓取作品资料…"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.primary)
                 Spacer()
@@ -263,7 +264,7 @@ struct BatchMetadataView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .fixedSize()
-                .disabled(store.batchMetaRunning || store.game(id: item.id) != item.game)
+                .disabled(store.game(id: item.id)?.gamePath != item.game.gamePath)
             }
         }
         .padding(.horizontal, 14)
@@ -360,28 +361,23 @@ struct BatchMetadataView: View {
                 Button(L("重试失败项")) { store.startBatchMeta(retryFailures: true) }
                     .buttonStyle(.bordered)
                     .disabled(failedCount == 0)
+            }
 
-                if confirmationCount > 0 {
-                    Button {
-                        let ids = store.batchMetaItems
-                            .filter { $0.state == .needsConfirmation }
-                            .map(\.id)
-                        store.beginBatchManualRJQueue(gameIds: ids)
-                    } label: {
-                        Label(String(format: L("连续核对待确认（%@）"), "\(confirmationCount)"),
-                              systemImage: "checklist")
-                            .font(.system(size: 12.5, weight: .medium))
-                    }
-                    .buttonStyle(.bordered)
+            if confirmationCount > 0 {
+                Button {
+                    let ids = store.batchMetaItems
+                        .filter { $0.state == .needsConfirmation }
+                        .map(\.id)
+                    store.beginBatchManualRJQueue(gameIds: ids)
+                } label: {
+                    Label(String(format: L("连续核对待确认（%@）"), "\(confirmationCount)"),
+                          systemImage: "checklist")
+                        .font(.system(size: 12.5, weight: .medium))
                 }
+                .buttonStyle(.bordered)
             }
 
             Spacer(minLength: 8)
-
-            Text(L("按作品类型自动归类并保留手动调整；不改游戏名与存档。"))
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)

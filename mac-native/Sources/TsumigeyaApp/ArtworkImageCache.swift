@@ -133,6 +133,25 @@ actor ArtworkImageCache {
         }
     }
 
+    /// 本地自选封面直接在后台下采样解码，不经网络白名单。
+    nonisolated static func decodeLocalFile(_ url: URL, maxPixelSize: Int) async throws -> CGImage {
+        let size = max(1, min(maxPixelSize, 4096))
+        return try await Task.detached(priority: .utility) {
+            let data = try Data(contentsOf: url)
+            guard isValidImage(data, maxBytes: LocalCoverStore.maxBytes),
+                  let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: size
+                  ] as CFDictionary) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            return image
+        }.value
+    }
+
     /// actor 内按用途下采样并立即解码，避免 SwiftUI 在主线程绘制原尺寸压缩图片。
     func image(for source: URL, maxPixelSize: Int, refreshing: Bool = false) async throws -> CGImage {
         guard let url = allowsExternal ? MetadataNetwork.publicURL(source.absoluteString) : Self.normalizedURL(source.absoluteString) else {
@@ -377,8 +396,13 @@ struct CachedRemoteImage: View {
             image = nil
             failed = false
             do {
-                let cache = external ? ArtworkImageCache.external : ArtworkImageCache.shared
-                let decoded = try await cache.image(for: url, maxPixelSize: maxPixelSize, refreshing: attempt > 0)
+                let decoded: CGImage
+                if url.isFileURL {
+                    decoded = try await ArtworkImageCache.decodeLocalFile(url, maxPixelSize: maxPixelSize)
+                } else {
+                    let cache = external ? ArtworkImageCache.external : ArtworkImageCache.shared
+                    decoded = try await cache.image(for: url, maxPixelSize: maxPixelSize, refreshing: attempt > 0)
+                }
                 guard !Task.isCancelled else { return }
                 image = decoded
             } catch {

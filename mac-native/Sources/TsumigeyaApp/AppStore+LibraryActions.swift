@@ -37,9 +37,9 @@ extension AppStore {
     }
 
     /// 持久化由游戏库负责；AppStore 只协调请求、会话和界面反馈。
-    func addGame(title: String, folder: String, engine: String, entryPath: String? = nil) -> Bool {
+    func addGame(title: String, folder: String, engine: String, entryPath: String? = nil, titleManuallyEdited: Bool = false) -> Bool {
         let beforeIDs = Set(games.map(\.id))
-        let ok = saveLibraryChange { try library.add(title: title, folder: folder, engine: engine, entryPath: entryPath) }
+        let ok = saveLibraryChange { try library.add(title: title, folder: folder, engine: engine, entryPath: entryPath, titleManuallyEdited: titleManuallyEdited) }
         if ok {
             lastAddedGameID = games.first { !beforeIDs.contains($0.id) }?.id
             showToast(String(format: L("已添加「%@」"), title))

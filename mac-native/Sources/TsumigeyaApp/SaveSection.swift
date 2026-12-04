@@ -521,16 +521,11 @@ private struct SaveSessionContent: View {
                 .foregroundStyle(isDropTargeted ? Color.tsumigeyaLink : .secondary)
                 .frame(width: 28, height: 28)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isDropTargeted
-                     ? L("松开鼠标即可恢复这个存档包")
-                     : L("也可以直接把存档备份（.zip）拖到这里恢复"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(isDropTargeted ? .primary : .secondary)
-                Text(L("恢复前会自动备份现有存档，不用担心误覆盖丢失进度。"))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
+            Text(isDropTargeted
+                 ? L("松开鼠标即可恢复这个存档包")
+                 : L("拖入存档备份（.zip）即可恢复（恢复前自动备份现有存档）"))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(isDropTargeted ? .primary : .secondary)
             Spacer()
         }
         .padding(14)
@@ -599,10 +594,6 @@ private struct SaveSessionContent: View {
                             .disabled(isRunning || isWorking)
                         }
                     }
-
-                    Text(L("更改存档位置只影响启动器的读取与备份目标，不会移动你原有的存档文件。"))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
                 }
                 .padding(.top, 10)
             },

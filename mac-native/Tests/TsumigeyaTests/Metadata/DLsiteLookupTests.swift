@@ -120,6 +120,24 @@ struct SearchKeywordTests {
         #expect(kw.contains("Unholy"), "实际: \(kw)")
         #expect(!kw.contains("_"))
     }
+
+    @Test("支持 VJ 商业编号识别与分区推荐")
+    func supportsVJCodes() {
+        #expect(RJNumber.normalize("vj01001234") == "VJ01001234")
+        #expect(RJNumber.candidates(in: "/games/VJ01001234_demo") == ["VJ01001234"])
+        #expect(RJNumber.preferredCategories(for: "VJ01001234").first == "pro")
+        let ref = DlsiteLookup.workReference("https://www.dlsite.com/pro/work/=/product_id/VJ01001234.html")
+        #expect(ref == .init(rj: "VJ01001234", category: "pro"))
+    }
+
+    @Test("深度清洗前后缀噪点并生成回退变体")
+    func cleansComplexFolderNames() {
+        #expect(DlsiteLookup.searchKeyword(from: "[汉化组] RJ123456 魔法少女 [步兵] v1.03") == "魔法少女")
+        #expect(DlsiteLookup.searchKeyword(from: "迷宫探险 官中 v2.0") == "迷宫探险")
+        let variants = DlsiteLookup.keywordVariants("[社团A] 勇者物语 〜失落的王冠〜 [汉化]")
+        #expect(variants.contains("勇者物语 〜失落的王冠〜"))
+        #expect(variants.contains("勇者物语"))
+    }
 }
 
 @Suite("搜索解析（真实页面夹具）")
@@ -224,7 +242,13 @@ struct DlsiteSearchParseTests {
     @Test("搜索 URL")
     func searchURL() {
         let url = DLsiteSearch.searchURL(keyword: "Karryn")
-        #expect(url?.contains("maniax/fsr/=/keyword/Karryn") == true)
+        #expect(url?.contains("maniax/fsr/=/keyword/Karryn/") == true)
+        // 带 locale 时关键词后必须有 `/` 分隔，否则 DLsite 会把 `?locale=` 吞进关键词。
+        let localized = DLsiteSearch.searchURL(keyword: "Karryn", language: .simplifiedChinese)
+        #expect(localized == "https://www.dlsite.com/maniax/fsr/=/keyword/Karryn/?locale=zh_CN")
+        // 多词空格必须编码为 `+`（`%20` 会触发 DLsite 403）。
+        let multi = DLsiteSearch.searchURL(keyword: "Unholy maiden", language: .simplifiedChinese)
+        #expect(multi == "https://www.dlsite.com/maniax/fsr/=/keyword/Unholy+maiden/?locale=zh_CN")
         // 日文要编码
         let ja = DLsiteSearch.searchURL(keyword: "カリンズ")
         #expect(ja != nil)

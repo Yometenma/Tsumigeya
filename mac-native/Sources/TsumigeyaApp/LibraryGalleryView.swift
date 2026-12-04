@@ -438,7 +438,7 @@ struct LibraryGalleryView: View {
         }
         Divider()
         Button(L("查找并关联作品…")) { store.beginManualRJ(gameId: game.id) }
-        Button(L("编辑游戏…")) { onEditGame(game.id) }
+        Button(L("编辑资料…")) { onEditGame(game.id) }
         Button(L("在访达中显示")) { store.revealInFinder(game: game) }
         Divider()
         Button(L("从游戏库移除…"), role: .destructive) { store.confirmDelete(game: game) }

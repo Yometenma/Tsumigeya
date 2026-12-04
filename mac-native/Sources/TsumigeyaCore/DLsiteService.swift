@@ -18,6 +18,16 @@ public actor DLsiteService {
 
     private var lastRequestStart: ContinuousClock.Instant?
 
+    private struct SearchCacheKey: Hashable {
+        let keyword: String
+        let extraKeywords: [String]
+        let category: String?
+        let preferred: MetadataLanguage?
+        let fallback: MetadataLanguage?
+    }
+    private var searchCache: [SearchCacheKey: (report: SearchReport, cachedAt: TimeInterval)] = [:]
+    private let searchCacheTTL: TimeInterval = 300
+
     public init(
         dataDir: String,
         transport: DLsiteTransport = DLsiteURLTransport(),
@@ -191,32 +201,49 @@ public actor DLsiteService {
     }
 
     public func fetchResolved(rj: String, category: String? = nil, refresh: Bool = false, preference: MetadataLanguagePreference? = nil) async -> Result<DlsiteWork, DLsiteError> {
-        let categories = category.map { [$0] } ?? ["maniax", "home", "pro"]
+        let normalized = RJNumber.normalize(rj) ?? rj
+        let categories = category.map { [$0] } ?? RJNumber.preferredCategories(for: normalized)
         var last: DLsiteError = .parseFailed(rj: rj)
-        for category in categories {
-            let result = await fetchWork(rj: rj, category: category, refresh: refresh, language: preference?.preferred)
+
+        // 第一轮先用优先语言扫过各分区，避免 404 分区重复打回退语言。
+        for cat in categories {
+            let result = await fetchWork(rj: normalized, category: cat, refresh: refresh, language: preference?.preferred)
             switch result {
             case .success(var work):
-                // 页面缺少目标语言时只在同一个 RJ 内回退，绝不自动换到翻译版商品。
+                // 页面缺少目标语言时只在同一个编号内回退，绝不自动换到翻译版商品。
                 if let preference, let actualLanguage = work.metadataLanguage, actualLanguage != preference.preferred.rawValue,
                    let fallback = preference.fallback, fallback != preference.preferred {
-                    let result = await fetchWork(rj: rj, category: category, refresh: refresh, language: fallback)
-                    if case .success(let fallbackWork) = result { work = fallbackWork }
-                    if case .failure(.cancelled) = result { return .failure(.cancelled) }
+                    let fallbackResult = await fetchWork(rj: normalized, category: cat, refresh: refresh, language: fallback)
+                    if case .success(let fallbackWork) = fallbackResult { work = fallbackWork }
+                    if case .failure(.cancelled) = fallbackResult { return .failure(.cancelled) }
                 }
-                work.category = work.category ?? category
+                work.category = work.category ?? cat
                 return .success(work)
             case .failure(let error):
                 last = error
                 switch error {
                 case .httpStatus(404), .parseFailed:
-                    if let preference, let fallback = preference.fallback, fallback != preference.preferred {
-                        let fallbackResult = await fetchWork(rj: rj, category: category, refresh: refresh, language: fallback)
-                        if case .success = fallbackResult { return fallbackResult }
-                        if case .failure(.cancelled) = fallbackResult { return .failure(.cancelled) }
-                    }
                     continue
-                default: return .failure(error)
+                default:
+                    return .failure(error)
+                }
+            }
+        }
+
+        // 所有分区优先语言均 404/解析失败后，才按回退语言再试一次。
+        if let preference, let fallback = preference.fallback, fallback != preference.preferred {
+            for cat in categories {
+                let fallbackResult = await fetchWork(rj: normalized, category: cat, refresh: refresh, language: fallback)
+                switch fallbackResult {
+                case .success(var work):
+                    work.category = work.category ?? cat
+                    return .success(work)
+                case .failure(let error):
+                    last = error
+                    switch error {
+                    case .httpStatus(404), .parseFailed: continue
+                    default: return .failure(error)
+                    }
                 }
             }
         }
@@ -234,36 +261,97 @@ public actor DLsiteService {
     }
 
     /// 保持页面顺序，跨分类按编号去重；部分分类失败不能丢掉已找到的候选。
-    public func searchReport(keyword: String, category: String? = nil, preference: MetadataLanguagePreference? = nil) async -> Result<SearchReport, DLsiteError> {
+    public func searchReport(keyword: String, category: String? = nil, preference: MetadataLanguagePreference? = nil, extraKeywords: [String] = []) async -> Result<SearchReport, DLsiteError> {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedExtras = DLsitePageData.unique(extraKeywords.map(DlsiteLookup.searchKeyword(from:)))
+        let cacheKey = SearchCacheKey(
+            keyword: trimmed,
+            extraKeywords: cleanedExtras,
+            category: category,
+            preferred: preference?.preferred,
+            fallback: preference?.fallback
+        )
+        let current = now()
+        if let cached = searchCache[cacheKey], current >= cached.cachedAt, current - cached.cachedAt < searchCacheTTL {
+            return .success(cached.report)
+        }
+
         let categories = category.map { [$0] } ?? ["maniax", "home"]
+        let variants = Array(DLsitePageData.unique(DlsiteLookup.keywordVariants(trimmed) + cleanedExtras).prefix(4))
         var tried: [String] = []
-        for variant in DlsiteLookup.keywordVariants(keyword) {
-            tried.append(variant)
+
+        func runSearch(variant: String, targetCategories: [String], language: MetadataLanguage?) async -> Result<([DLsiteSearch.Hit], [String]), DLsiteError> {
             var hits: [DLsiteSearch.Hit] = []
             var warnings: [String] = []
             var firstError: DLsiteError?
             var seen: Set<String> = []
-            for category in categories {
-                var result = await search(keyword: variant, category: category, language: preference?.preferred)
-                if case .success(let found) = result, found.isEmpty,
-                   let preference, let fallback = preference.fallback, fallback != preference.preferred {
-                    result = await search(keyword: variant, category: category, language: fallback)
-                }
+            for cat in targetCategories {
+                let result = await search(keyword: variant, category: cat, language: language)
                 switch result {
                 case .success(let found):
                     hits += found.filter { seen.insert($0.rj).inserted }
-                case .failure(.cancelled): return .failure(.cancelled)
+                case .failure(.cancelled):
+                    return .failure(.cancelled)
                 case .failure(let error):
                     firstError = firstError ?? error
-                    let scope = category == "home" ? L10n.string("一般向") : (category == "pro" ? L10n.string("商业作品") : L10n.string("成人向同人"))
+                    let scope = cat == "home" ? L10n.string("一般向") : (cat == "pro" ? L10n.string("商业作品") : L10n.string("成人向同人"))
                     warnings.append(String(format: L10n.string("%@未完成：%@"), "\(scope)", "\(error.message)"))
                 }
             }
-            if !hits.isEmpty { return .success(SearchReport(hits: hits, warnings: warnings, keywordsTried: tried)) }
-            // 网络或验证错误不是空结果，不能触发名称回退而掩盖故障。
+            if !hits.isEmpty { return .success((hits, warnings)) }
             if let firstError { return .failure(firstError) }
+            return .success(([], warnings))
         }
-        return .success(SearchReport(hits: [], warnings: [], keywordsTried: tried))
+
+        func cacheAndReturn(_ report: SearchReport) -> Result<SearchReport, DLsiteError> {
+            if searchCache.count >= 64 { searchCache.removeAll() }
+            searchCache[cacheKey] = (report, now())
+            return .success(report)
+        }
+
+        // 第一轮：优先语言逐词搜索主力分区，命中即返回。
+        for variant in variants {
+            tried.append(variant)
+            switch await runSearch(variant: variant, targetCategories: categories, language: preference?.preferred) {
+            case .success(let (hits, warnings)):
+                if !hits.isEmpty {
+                    return cacheAndReturn(SearchReport(hits: hits, warnings: warnings, keywordsTried: tried))
+                }
+            case .failure(let error):
+                // 网络或验证错误不是空结果，不能触发名称回退而掩盖故障。
+                return .failure(error)
+            }
+        }
+
+        // 第二轮：未指定分区且主力分区全空时，补查一次商业作品区 `pro`。
+        let primaryClean = variants.last ?? variants.first
+        if category == nil, let primaryClean {
+            switch await runSearch(variant: primaryClean, targetCategories: ["pro"], language: preference?.preferred) {
+            case .success(let (hits, warnings)):
+                if !hits.isEmpty {
+                    return cacheAndReturn(SearchReport(hits: hits, warnings: warnings, keywordsTried: tried))
+                }
+            case .failure(.cancelled):
+                return .failure(.cancelled)
+            case .failure:
+                break
+            }
+        }
+
+        // 第三轮：仍无结果且启用了回退语言时，仅对最干净的关键词查一次回退语言，避免组合爆炸。
+        if let primaryClean, let preference, let fallback = preference.fallback, fallback != preference.preferred {
+            let fallbackCategories = category.map { [$0] } ?? ["maniax", "home"]
+            switch await runSearch(variant: primaryClean, targetCategories: fallbackCategories, language: fallback) {
+            case .success(let (hits, warnings)):
+                if !hits.isEmpty {
+                    return cacheAndReturn(SearchReport(hits: hits, warnings: warnings, keywordsTried: tried))
+                }
+            case .failure(let error):
+                return .failure(error)
+            }
+        }
+
+        return cacheAndReturn(SearchReport(hits: [], warnings: [], keywordsTried: tried))
     }
 
     private static func isVerificationPage(_ html: String) -> Bool {

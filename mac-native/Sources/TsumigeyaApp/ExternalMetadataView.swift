@@ -1,15 +1,24 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import TsumigeyaCore
 
 struct ExternalMetadataView: View {
     @Environment(AppStore.self) private var store: AppStore
     let gameId: String
     @State private var input = ""
-    @State private var consent = false
     @State private var draft: DlsiteWork?
     @State private var selected: Set<String> = []
     @State private var changed: Set<String> = []
+    @State private var syncTitle = true
     @State private var localError: String?
+    private var consent: Bool { store.settingBool(.metadataExternalConsent) }
+    private var consentBinding: Binding<Bool> {
+        Binding(
+            get: { store.settingBool(.metadataExternalConsent) },
+            set: { store.setSetting(.metadataExternalConsent, .bool($0)) }
+        )
+    }
     private var busy: Bool { store.fetchingMeta.contains(gameId) }
     private let labels = ["title": L("作品标题"), "titleSub": L("原文／副标题"), "circle": L("开发商／发行商"), "description": L("作品介绍"), "coverUrl": L("封面地址"), "workType": L("作品类型代码"), "ageRating": L("年龄分级"), "releaseDate": L("发售日期"), "series": L("系列"), "tags": L("标签"), "languages": L("游戏支持语言"), "creators": L("制作"), "voiceActors": L("配音"), "supportedSystems": L("原版支持系统")]
 
@@ -18,11 +27,11 @@ struct ExternalMetadataView: View {
             if let draft {
                 preview(draft)
             } else {
-                Text(L("粘贴公开商品页让 AI 整理，或输入游戏名联网查找。也可完全手动填写，不需要接口。"))
+                Text(L("输入商店页链接或游戏名由 AI 整理，也可直接手动填写。"))
                     .font(.callout).foregroundStyle(.secondary)
                 TextField(L("官网／商店页 HTTPS 链接，或游戏名＋开发商／年份"), text: $input)
                     .textFieldStyle(.roundedBorder).disabled(busy)
-                Toggle(L("允许把搜索词发给所选搜索服务、把必要正文发给模型接口（可能收费）"), isOn: $consent)
+                Toggle(L("允许把搜索词发给所选搜索服务、把必要正文发给模型接口（可能收费；状态会自动记住）"), isOn: consentBinding)
                     .font(.caption).disabled(busy)
                 HStack {
                     Button(input.lowercased().hasPrefix("https://") ? L("读取并整理页面") : L("联网查找候选")) { start() }
@@ -46,7 +55,7 @@ struct ExternalMetadataView: View {
                         }
                     }
                 }
-                Text(L("普通聊天模型可配独立搜索；模型原生搜索需要支持联网工具的 Responses 接口。请在「设置 → 作品信息」选择搜索方式。需登录、验证或动态加载的页面可能无法读取；来源中的内容也可能不准确，请核对后保存。不会自动关联搜索首条。"))
+                Text(L("搜索与模型接口可在「设置 → 作品信息」中配置。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let error = localError ?? store.metaError[gameId] {
@@ -72,19 +81,32 @@ struct ExternalMetadataView: View {
         draft = work
         selected = Set(EditedFields.editable.filter { !MetadataFields.text(work, field: $0).isEmpty })
         changed = []; localError = nil
+        let isSameWork = old != nil && old?.work.identity == original.identity
+        syncTitle = (store.game(id: gameId)?.isTitleManuallyEdited != true) && !isSameWork
     }
     private func preview(_ work: DlsiteWork) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if work.coverUrl != nil { WorkRemoteImage(address: work.coverUrl, external: true).frame(height: 150) }
-                    Text(L("勾选要保存的字段，可直接修改。取消勾选不会清除同一作品的已有字段；更换作品则不继承旧资料。"))
+                    if work.coverUrl != nil {
+                        WorkRemoteImage(address: work.coverUrl, external: true, localDataDir: store.dataDir)
+                            .frame(height: 150)
+                    }
+                    Text(L("勾选需要保存的字段，可直接编辑。"))
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(EditedFields.editable, id: \.self) { field in
                         VStack(alignment: .leading, spacing: 4) {
-                            Toggle(labels[field] ?? field, isOn: Binding(
-                                get: { selected.contains(field) }, set: { if $0 { selected.insert(field) } else { selected.remove(field) } }
-                            )).font(.subheadline)
+                            HStack {
+                                Toggle(labels[field] ?? field, isOn: Binding(
+                                    get: { selected.contains(field) }, set: { if $0 { selected.insert(field) } else { selected.remove(field) } }
+                                )).font(.subheadline)
+                                if field == "coverUrl" {
+                                    Spacer()
+                                    Button(L("选择本地图片…")) { pickLocalCoverForDraft() }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                }
+                            }
                             if selected.contains(field) {
                                 TextField(L("留空表示未知"), text: Binding(
                                     get: { draft.map { MetadataFields.text($0, field: field) } ?? "" },
@@ -106,11 +128,13 @@ struct ExternalMetadataView: View {
                         Link(L("来源：") + address, destination: url).font(.caption)
                     }
                     if let old = store.meta(for: gameId), old.work.identity != work.identity {
-                        Label(L("确认后将更换当前资料来源，不继承旧作品字段；游戏库名称、人工分类和存档不变。"), systemImage: "arrow.triangle.2.circlepath")
+                        Label(L("确认后将更换当前资料来源，不继承旧作品字段；人工分类与存档不变。"), systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption).foregroundStyle(.orange)
                     }
                 }
             }
+            Toggle(L("同时将游戏库名称更新为作品标题"), isOn: $syncTitle)
+                .font(.caption)
             HStack {
                 Button(L("返回查找")) { store.discardMetaPreview(gameId: gameId); draft = nil }
                 Spacer()
@@ -124,13 +148,36 @@ struct ExternalMetadataView: View {
         guard let title = selectedWork.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             localError = L("请至少填写并保留作品标题。"); return
         }
-        if let cover = selectedWork.coverUrl, MetadataNetwork.publicURL(cover) == nil {
-            localError = L("封面必须使用公开 HTTPS 图片地址；不填写时不会生成封面。"); return
+        if let cover = selectedWork.coverUrl,
+           !LocalCoverStore.isLocalCover(cover),
+           MetadataNetwork.publicURL(cover) == nil {
+            localError = L("封面必须使用公开 HTTPS 图片地址或本地自选图片；不填写时不会生成封面。"); return
         }
-        if store.applyExternalPreview(gameId: gameId, work: selectedWork, edited: changed.intersection(selected)) {
+        if store.applyExternalPreview(gameId: gameId, work: selectedWork, edited: changed.intersection(selected), syncGameTitle: syncTitle) {
             store.advanceManualRJQueue()
         } else {
             localError = store.metaError[gameId] ?? L("资料未保存，请重新准备预览后再试。")
+        }
+    }
+
+    private func pickLocalCoverForDraft() {
+        localError = nil
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.message = L("选择一张本地图片作为作品封面（PNG / JPG / WebP / GIF / HEIC）")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let localAddress = try LocalCoverStore.save(sourceFileURL: url, dataDir: store.dataDir, gameId: gameId)
+            guard var copy = draft else { return }
+            copy.coverUrl = localAddress
+            draft = copy
+            selected.insert("coverUrl")
+            changed.insert("coverUrl")
+        } catch {
+            localError = error.localizedDescription
         }
     }
 }

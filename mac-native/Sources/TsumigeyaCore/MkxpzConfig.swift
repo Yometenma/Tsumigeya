@@ -27,9 +27,10 @@ public enum MkxpzConfig {
         }
 
         // 其余参数原样透传（转成 mkxp.json 认的类型）。
-        // rgssVersion 与 RTP 跳过，上面已算出。
+        // rgssVersion / RTP 已在上面算出；mouseControl / mouseMapMove 是启动器预载开关，不写入 mkxp.json。
         for (key, value) in ctx.gameArgs
-            where key != "rgssVersion" && key != "RTP" {
+            where key != "rgssVersion" && key != "RTP"
+                && key != "mouseControl" && key != "mouseMapMove" {
             config[key] = value
         }
 

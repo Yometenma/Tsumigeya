@@ -8,38 +8,47 @@ import Foundation
 
 public enum RJNumber {
 
-    /// 校验并规范化 RJ 号。
+    /// 校验并规范化 DLsite 作品编号（RJ / VJ）。
     ///
-    /// 接受 `RJ294126` / `rj294126` / `RJ-294126` / `294126`。
+    /// 接受 `RJ294126` / `rj294126` / `RJ-294126` / `294126` / `VJ01001234`。
     ///
-    /// - Returns: 规范化后的 `RJ<6-8位数字>`；非法返回 nil。
-    ///
-    /// 位数取 6~8：现有 RJ 号为 6 位，历史上出现过更长的，留 8 位余量。
+    /// - Returns: 规范化后的 `RJ<6-8位数字>` 或 `VJ<6-8位数字>`；非法返回 nil。
     public static func normalize(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        // 允许前缀 RJ/rj 与分隔符（空格 / 连字符 / 下划线）
-        let pattern = "^[Rr]?[Jj]?[\\s\\-_]*(\\d{6,8})$"
+        let pattern = #"^(?:([Rr][Jj]|[Vv][Jj])[\s\-_]*)?(\d{6,8})$"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
         guard let match = regex.firstMatch(in: trimmed, range: range),
-              match.numberOfRanges >= 2,
-              let digitsRange = Range(match.range(at: 1), in: trimmed) else {
+              match.numberOfRanges >= 3,
+              let digitsRange = Range(match.range(at: 2), in: trimmed) else {
             return nil
         }
-        return "RJ\(trimmed[digitsRange])"
+        let prefix: String
+        if match.range(at: 1).location != NSNotFound,
+           let prefixRange = Range(match.range(at: 1), in: trimmed) {
+            prefix = trimmed[prefixRange].uppercased()
+        } else {
+            prefix = "RJ"
+        }
+        return "\(prefix)\(trimmed[digitsRange])"
     }
 
-    /// 从任意文本里提取 RJ 号候选（按出现顺序去重）。
+    /// 编号对应的推荐检索分区顺序：VJ 属于商业作品区 `pro`，其余优先 `maniax`。
+    public static func preferredCategories(for code: String) -> [String] {
+        code.uppercased().hasPrefix("VJ") ? ["pro", "maniax", "home"] : ["maniax", "home", "pro"]
+    }
+
+    /// 从任意文本里提取 RJ / VJ 号候选（按出现顺序去重）。
     ///
     /// 不加词边界前缀：`RJ294126` 常紧跟中文或下划线，加 `\b` 会漏匹配
-    /// （`_` 在正则里算单词字符）。尾部必须有 `(?!\d)`，否则 9 位数字会被截成 8 位 RJ。
+    /// （`_` 在正则里算单词字符）。尾部必须有 `(?!\d)`，否则 9 位数字会被截成 8 位编号。
     public static func candidates(in value: String?) -> [String] {
         guard let value, !value.isEmpty else { return [] }
 
-        let pattern = "[Rr][Jj][\\s\\-_]*(\\d{6,8})(?!\\d)"
+        let pattern = #"([Rr][Jj]|[Vv][Jj])[\s\-_]*(\d{6,8})(?!\d)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
 
         var found: [String] = []
@@ -47,10 +56,11 @@ public enum RJNumber {
         let matches = regex.matches(in: value, range: NSRange(location: 0, length: ns.length))
 
         for match in matches {
-            guard match.numberOfRanges >= 2 else { continue }
-            let digits = ns.substring(with: match.range(at: 1))
-            let rj = "RJ\(digits)"
-            if !found.contains(rj) { found.append(rj) }
+            guard match.numberOfRanges >= 3 else { continue }
+            let prefix = ns.substring(with: match.range(at: 1)).uppercased()
+            let digits = ns.substring(with: match.range(at: 2))
+            let code = "\(prefix)\(digits)"
+            if !found.contains(code) { found.append(code) }
         }
         return found
     }
@@ -173,10 +183,31 @@ public struct DlsiteWork: Sendable, Equatable {
     public var metadataLanguage: String? = nil
     public var requestedLanguage: String? = nil
     public var fieldEvidence: [String: String] = [:]
-    public var isExternal: Bool { source == "external" || source == "manual" }
-    public var identity: String { isExternal ? "external:" + (externalID ?? sourceURLs.first ?? "") : "dlsite:" + rj }
-    public var sourceLabel: String { source == "manual" ? L10n.string("手动填写") : (isExternal ? L10n.string("外部页面 · AI 整理") : "DLsite") }
-    public var pageURL: String? { isExternal ? sourceURLs.first : DLsiteService.pageURL(category: category ?? "maniax", rj: rj, language: metadataLanguage.flatMap(MetadataLanguage.init(rawValue:))) }
+    public var isExternal: Bool {
+        guard let source, !source.isEmpty else { return false }
+        return source != "dlsite"
+    }
+    /// 非 DLsite 但可免费直连刷新的原生平台（Steam / VNDB / itch.io）。
+    public var isNativeDirectSource: Bool {
+        ["steam", "vndb", "itch"].contains(source ?? "")
+    }
+    public var identity: String {
+        if let source, ["steam", "vndb", "itch"].contains(source) {
+            return "\(source):" + (externalID ?? sourceURLs.first ?? "")
+        }
+        return isExternal ? "external:" + (externalID ?? sourceURLs.first ?? "") : "dlsite:" + rj
+    }
+    public var sourceLabel: String {
+        switch source {
+        case "steam": return "Steam"
+        case "vndb": return "VNDB"
+        case "itch": return "itch.io"
+        case "manual": return L10n.string("手动填写")
+        case "external": return L10n.string("外部页面 · AI 整理")
+        default: return "DLsite"
+        }
+    }
+    public var pageURL: String? { isExternal ? sourceURLs.first : DLsiteService.pageURL(category: category ?? (rj.uppercased().hasPrefix("VJ") ? "pro" : "maniax"), rj: rj, language: metadataLanguage.flatMap(MetadataLanguage.init(rawValue:))) }
 
 
     public init(

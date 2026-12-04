@@ -274,6 +274,13 @@ public enum LaunchPlanner {
             return .failure(.engineBinaryMissing(binary: binary))
         }
 
+        let mouseEnabled = ctx.gameArgs["mouseControl"]?.boolValue == true
+        let mapMoveEnabled = ctx.gameArgs["mouseMapMove"]?.boolValue ?? true
+        var env: [String: String] = [:]
+        if mouseEnabled {
+            env[MkxpzMouseControl.mapMoveEnvKey] = mapMoveEnabled ? "1" : "0"
+        }
+
         // 诊断只检查可行性，不能改写 Game.ini、创建别名或覆盖 app 内配置。
         if performPreparation {
             // ① 修 Title：删掉 ini 也照样能跑，失败只记不拦
@@ -299,10 +306,20 @@ public enum LaunchPlanner {
             let existingPreloads = config["preloadScript"]?.arrayValue
                 ?? config["preloadScript"]?.stringValue.map { [.string($0)] }
                 ?? []
-            if MkxpzCompat.usesKawariki(existingPreloads),
+            var preloads = existingPreloads
+            if MkxpzCompat.usesKawariki(preloads),
                let compatPath = try? MkxpzCompat.ensureScript(dataDir: ctx.dataDir) {
-                config["preloadScript"] = .array(
-                    MkxpzCompat.injectIntoPreload(existingPreloads, compatPath: compatPath))
+                preloads = MkxpzCompat.injectIntoPreload(preloads, compatPath: compatPath)
+            }
+            if mouseEnabled {
+                if let mousePath = try? MkxpzMouseControl.ensureScript(dataDir: ctx.dataDir) {
+                    preloads = MkxpzMouseControl.injectIntoPreload(preloads, mousePath: mousePath)
+                }
+            } else {
+                preloads = MkxpzMouseControl.stripFromPreload(preloads)
+            }
+            if !preloads.isEmpty || config["preloadScript"] != nil {
+                config["preloadScript"] = .array(preloads)
             }
             do {
                 if let _ = try NativeAssistance.preload(for: ctx.folder) {
@@ -327,6 +344,7 @@ public enum LaunchPlanner {
             args: [],
             cwd: nil,
             engine: "mkxpz",
+            environment: env,
             appBundlePath: BinaryPaths.mkxpzAppBundle(ctx.dataDir)
         ))
     }

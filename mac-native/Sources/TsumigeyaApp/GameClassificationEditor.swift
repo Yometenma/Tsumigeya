@@ -10,26 +10,49 @@ struct GameClassificationEditor: View {
     @State private var confirmsRestore = false
 
     var body: some View {
-        Group {
-            Text(L("按已保存的作品类型自动归类；手动勾选或移除在点击「保存」后生效，不受资料刷新影响。题材标签不参与主分类。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
             if store.categories.isEmpty {
-                Text(L("暂无分类。保存作品资料后可自动归类，也可以在游戏库中新建分类。"))
+                Text(L("暂无分类。保存作品资料后可自动归类，也可以在游戏库侧边栏新建分类。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Categories.ordered(store.categories), id: \.id) { pair in
-                    Toggle(pair.def.sourceWorkType == nil ? pair.def.name : pair.def.name + L("（作品类型）"), isOn: Binding(
-                        get: { draftCategories.contains(pair.id) },
-                        set: { member in
-                            if member { draftCategories.insert(pair.id) }
-                            else { draftCategories.remove(pair.id) }
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(Categories.ordered(store.categories), id: \.id) { pair in
+                        let selected = draftCategories.contains(pair.id)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.12)) {
+                                if selected { draftCategories.remove(pair.id) }
+                                else { draftCategories.insert(pair.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: selected ? "checkmark" : "plus")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(pair.def.displayName)
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                if pair.def.sourceWorkType != nil {
+                                    Text(L("自动"))
+                                        .font(.caption2)
+                                        .opacity(0.7)
+                                }
+                            }
+                            .foregroundStyle(selected ? Color.tsumigeyaPrimaryLabel : .primary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(
+                                selected ? Color.tsumigeyaPrimaryFill : Color.tsumigeyaSurface,
+                                in: Capsule()
+                            )
+                            .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.tsumigeyaBorder))
                         }
-                    ))
+                        .buttonStyle(.plain)
+                    }
                 }
             }
+
             Button(L("恢复自动分类")) { confirmsRestore = true }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(!store.library.manualClassificationGameIDs.contains(gameID))
                 .alert(L("恢复自动分类？"), isPresented: $confirmsRestore) {
                     Button(L("恢复自动分类"), role: .destructive) {
@@ -40,8 +63,9 @@ struct GameClassificationEditor: View {
                     }
                     Button(L("取消"), role: .cancel) {}
                 } message: {
-                    Text(L("将清除这个游戏的手动分类调整，按已保存的作品类型重新归类。已删除的分类不会恢复。此操作立刻保存。"))
+                    Text(L("将清除这个游戏的手动分类调整，按作品类型重新归类。"))
                 }
+
             if let error = store.operationError {
                 Text(error).font(.caption).foregroundStyle(.red)
             }

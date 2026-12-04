@@ -212,7 +212,7 @@ public enum EngineDependencies {
     /// 否则重装会静默丢掉用户填的全部参数。`preloadScript` 的默认值带 `<dataDir>` 占位符，
     /// 由 `GameArgs.prepare` 在启动时展开。
     static let mkxpzArgOrder: [String] = [
-        "rgssVersion", "fullscreen", "vsync",
+        "rgssVersion", "fullscreen", "mouseControl", "mouseMapMove", "vsync",
         "preferMetalRenderer", "syncToRefreshrate", "frameSkip",
         "defScreenW", "defScreenH", "windowTitle",
         "RTP", "fontSub", "preloadScript", "midiSoundFont",
@@ -234,6 +234,16 @@ public enum EngineDependencies {
             "type": .string("boolean"),
             "label": .string("Start in Fullscreen"),
             "default": .bool(false),
+        ]),
+        "mouseControl": .object([
+            "type": .string("boolean"),
+            "label": .string("Mouse Control"),
+            "default": .bool(false),
+        ]),
+        "mouseMapMove": .object([
+            "type": .string("boolean"),
+            "label": .string("Click-to-Move on Map"),
+            "default": .bool(true),
         ]),
         "vsync": .object(["type": .string("boolean"), "label": .string("VSync"), "default": .bool(false)]),
         "preferMetalRenderer": .object(["type": .string("boolean"), "label": .string("Prefer Metal Renderer"), "default": .bool(true)]),

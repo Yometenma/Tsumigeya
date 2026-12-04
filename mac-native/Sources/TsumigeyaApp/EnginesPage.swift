@@ -106,7 +106,7 @@ struct EnginesPage: View {
                         .background(Color.tsumigeyaSurface, in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
                 }
-                Text(L("只需安装你游戏库里用到的运行组件，无需全部安装。"))
+                Text(L("按需安装你玩的游戏对应的运行组件即可。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

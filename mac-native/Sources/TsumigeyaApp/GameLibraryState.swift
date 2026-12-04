@@ -134,11 +134,17 @@ final class GameLibraryState {
         reloadRelatedData()
     }
 
-    func add(title: String, folder: String, engine: String, entryPath: String?) throws {
-        try perform { try $0.add(title: title, folder: folder, engine: engine, entryPath: entryPath) }
+    func add(title: String, folder: String, engine: String, entryPath: String?, titleManuallyEdited: Bool = false) throws {
+        try perform { try $0.add(title: title, folder: folder, engine: engine, entryPath: entryPath, titleManuallyEdited: titleManuallyEdited) }
     }
     func update(id: String, title: String, engine: String, gameArgs: [String: JSONValue]) throws {
         try perform { try $0.update(id: id, title: title, engine: engine, gameArgs: gameArgs) }
+    }
+    func syncTitleFromMetadata(id: String, title: String, expected: GameRecord) {
+        guard loadError == nil else { return }
+        if let updated = try? file.syncTitleFromMetadata(id: id, title: title, expected: expected) {
+            games = updated.ordered
+        }
     }
     func addBatch(_ candidates: [LibraryIntake.Candidate]) throws {
         try perform { try $0.addBatch(candidates) }

@@ -28,7 +28,7 @@ struct NwjsVersionsSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("安装其它 NW.js 版本"))
                         .font(.system(size: 15, weight: .semibold))
-                    Text(L("装好后可在游戏详情「启动配置」里随时切换；不会覆盖或删除已装版本。"))
+                    Text(L("安装后可在游戏「启动配置」中随时切换版本。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

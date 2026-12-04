@@ -259,6 +259,51 @@ struct DLsiteServiceTests {
         ]
         #expect(Set(messages).count == messages.count, "每种错误要有不同的说明")
     }
+
+    @Test("跨分区抓取先用优先语言扫完分区，404 不重复回退语言")
+    func fetchResolvedSkipsFallbackOn404Category() async throws {
+        let dataDir = makeDataDir()
+        defer { try? FileManager.default.removeItem(atPath: dataDir) }
+
+        actor CategoryTransport: DLsiteTransport {
+            var urls: [String] = []
+            func fetch(url: String, timeout: TimeInterval) async throws -> (status: Int, body: String) {
+                urls.append(url)
+                if url.contains("/home/") {
+                    return (200, #"<html lang="zh-CN"><script type="application/ld+json">{"@type":"Product","sku":"RJ118525","name":"全年龄作品"}</script></html>"#)
+                }
+                return (404, "")
+            }
+        }
+
+        let transport = CategoryTransport()
+        let service = DLsiteService(dataDir: dataDir, transport: transport, minIntervalMs: 0)
+        let work = try await service.fetchResolved(
+            rj: "RJ118525",
+            preference: .init(preferred: .simplifiedChinese, fallback: .japanese)
+        ).get()
+        #expect(work.category == "home")
+        let urls = await transport.urls
+        #expect(urls.count == 2)
+        #expect(urls[0].contains("/maniax/"))
+        #expect(urls[1].contains("/home/"))
+    }
+
+    @Test("搜索结果短期内命中内存缓存不重复请求")
+    func searchCacheHits() async throws {
+        let dataDir = makeDataDir()
+        defer { try? FileManager.default.removeItem(atPath: dataDir) }
+
+        let searchHTML = #"<title>検索結果</title><div data-list_item_product_id="RJ331590"><dd class="work_name"><a title="Karryn">Karryn</a></dd></div>"#
+        let fake = FakeTransport(body: searchHTML)
+        let service = DLsiteService(dataDir: dataDir, transport: fake, minIntervalMs: 0, now: { 1000.0 })
+
+        let first = try await service.searchReport(keyword: "Karryn", category: "maniax").get()
+        let second = try await service.searchReport(keyword: "Karryn", category: "maniax").get()
+        #expect(first.hits.count == 1)
+        #expect(second == first)
+        #expect(await fake.requestCount == 1)
+    }
 }
 
 // MARK: - 可变时钟

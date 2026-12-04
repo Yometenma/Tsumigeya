@@ -161,7 +161,7 @@ struct DLsiteRecoveryTests {
         #expect(hits.count == 1)
         let urls = await fake.urls
         #expect(urls.count == 4)
-        #expect(urls[2].contains("Game%20Title"))
+        #expect(urls[2].contains("Game+Title"))
     }
 
     @Test("网络错误不伪装成无结果，也不盲目尝试更多关键词")

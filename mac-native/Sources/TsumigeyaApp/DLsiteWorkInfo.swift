@@ -6,11 +6,22 @@ struct WorkRemoteImage: View {
     let address: String?
     var external = false
     var maxPixelSize = 2048
+    var localDataDir: String? = nil
+
+    private var resolvedURL: URL? {
+        guard let address else { return nil }
+        if LocalCoverStore.isLocalCover(address), let localDataDir {
+            return LocalCoverStore.fileURL(for: address, dataDir: localDataDir)
+        }
+        return external
+            ? MetadataNetwork.publicURL(address)
+            : DLsiteParser.normalizeCoverUrl(address).flatMap(URL.init(string:))
+    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary)
-            if let url = (external ? address.flatMap(MetadataNetwork.publicURL) : address.flatMap(DLsiteParser.normalizeCoverUrl).flatMap(URL.init(string:))) {
+            if let url = resolvedURL {
                 CachedRemoteImage(url: url, external: external, maxPixelSize: maxPixelSize).id(url)
             } else {
                 Image(systemName: "photo")
@@ -172,11 +183,6 @@ struct DLsiteWorkInfo: View {
                 Text(String(format: L("信息获取时间：%@"), fetchTimeText(work.fetchedAt)))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-            }
-
-            if !work.isExternal {
-                Text(L("页面语言不等于游戏语言；未翻译的字段可能保留原文。"))
-                    .font(.caption2).foregroundStyle(.secondary)
             }
 
             if !work.fieldEvidence.isEmpty {

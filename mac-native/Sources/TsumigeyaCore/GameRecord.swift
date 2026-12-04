@@ -100,6 +100,19 @@ extension GameRecord {
             unknownFields.removeValue(forKey: "tsumigeyaSaveDirectory")
         }
     }
+
+    /// 标记游戏库显示名是否被用户手动改过；未手改的游戏在首次关联作品时默认同步作品标题。
+    public var isTitleManuallyEdited: Bool {
+        unknownFields["tsumigeyaManualTitle"]?.boolValue == true
+    }
+
+    public mutating func setTitleManuallyEdited(_ edited: Bool) {
+        if edited {
+            unknownFields["tsumigeyaManualTitle"] = .bool(true)
+        } else {
+            unknownFields.removeValue(forKey: "tsumigeyaManualTitle")
+        }
+    }
 }
 
 extension GameRecord: Codable {

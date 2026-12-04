@@ -1,79 +1,7 @@
-// 引擎参数表单：读引擎 manifest 的 schema，把 gameArgs 渲染成可编辑控件。
-// 同时支持编辑页原生表单样式（.form）与详情页卡片设置行样式（.card），
+// 引擎参数设置行：读引擎 manifest 的 schema，把 gameArgs 渲染为可编辑卡片控件。
 // 控件判据保持单一实现（见 `EngineArgRowTests`）。
 import SwiftUI
-import AppKit
 import TsumigeyaCore
-
-/// 编辑页「引擎参数」区块（含标题行）。
-struct EngineArgFormSection: View {
-    let game: GameRecord
-    /// 草稿里当前选中的引擎 folder（翻译参数名、取 schema 都用它）。
-    let engine: String
-    @Binding var gameArgs: [String: JSONValue]
-    @Binding var saveError: String?
-    @Binding var isOpen: Bool
-    @Environment(AppStore.self) private var store: AppStore
-
-    var body: some View {
-        Section {
-            if isOpen {
-                if engine == "wine" {
-                    Button(L("选择 Windows 启动文件…")) {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = false
-                        panel.canChooseFiles = true
-                        panel.allowsMultipleSelection = false
-                        panel.directoryURL = URL(fileURLWithPath: DetectPath.gameDirForFiles(game.gamePath))
-                        panel.begin { response in
-                            guard response == .OK, let url = panel.url else { return }
-                            guard WineRuntime.isExecutable(url.path) else {
-                                saveError = L("请选择有效的 Windows EXE。")
-                                return
-                            }
-                            gameArgs["executable"] = .string(url.path)
-                        }
-                    }
-                    .disabled(store.runningGames[game.id] != nil)
-                    Text(L("Wine 为每个游戏保留独立的 Windows 环境。依赖 Windows 专用驱动或反作弊的程序可能无法运行。"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let manifest = store.manifest(for: engine),
-                   !manifest.gameArgs.isEmpty {
-                    MkxpzPerformanceHintView(engine: engine, gameArgs: gameArgs)
-                    ForEach(manifest.orderedGameArgs, id: \.name) { pair in
-                        EngineArgRow(
-                            name: pair.name,
-                            def: pair.def,
-                            engine: engine,
-                            value: Binding(
-                                get: { EngineArgs.value(for: pair.name, in: gameArgs, schema: pair.def) },
-                                set: { newValue in
-                                    if let v = newValue {
-                                        gameArgs[pair.name] = v
-                                    } else {
-                                        gameArgs.removeValue(forKey: pair.name)
-                                    }
-                                }),
-                            availableVersions: store.availableVersions(for: pair.def, engine: engine)
-                        )
-                    }
-                } else if store.manifest(for: engine) == nil {
-                    Label(L("这个引擎还没装，读不到参数定义。去「引擎管理」页装好后再回来。"),
-                          systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(L("这个引擎没有可调参数。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } header: {
-            editSectionHeader(L("引擎参数"), L("与启动方式相关的设置"), isOpen: $isOpen)
-        }
-    }
-}
 
 // MARK: - mkxp-z 性能提示
 
@@ -131,22 +59,14 @@ struct MkxpzPerformanceHintView: View {
 // MARK: - 一个引擎参数行
 
 struct EngineArgRow: View {
-    enum Presentation {
-        /// 编辑页 `Form(.grouped)` 内的紧凑表单行。
-        case form
-        /// 详情页启动配置卡片内的可读设置行（主标题 + 白话副标 + 右对齐控件）。
-        case card
-    }
-
     let name: String
     let def: GameArgDef
     /// 引擎 folder（翻译参数名与取白话说明要用）。
     let engine: String
     @Binding var value: JSONValue?
     let availableVersions: [String]
-    var presentation: Presentation = .form
     var isDisabled: Bool = false
-    /// Wine `executable` 行在卡片模式下可内联触发选择文件弹窗。
+    /// Wine `executable` 行可内联触发选择文件弹窗。
     var onBrowseExecutable: (() -> Void)? = nil
 
     // 控件和测试共享同一套绑定，避免显示值与父层草稿脱节。
@@ -182,12 +102,7 @@ struct EngineArgRow: View {
     }
 
     var body: some View {
-        switch presentation {
-        case .form:
-            formLayout
-        case .card:
-            cardLayout
-        }
+        cardLayout
     }
 
     // MARK: - 卡片设置行布局（详情页「启动配置」）
@@ -303,75 +218,6 @@ struct EngineArgRow: View {
 
         case .text, .array:
             EmptyView()
-        }
-    }
-
-    // MARK: - 原生表单行布局（编辑页）
-
-    private var formLayout: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            switch control {
-            case .boolean:
-                editFormRow(label) {
-                    Toggle("", isOn: booleanBinding).labelsHidden()
-                }
-
-            case .text:
-                editFormRow(label) {
-                    TextField("", text: textBinding)
-                        .formFieldStyle()
-                }
-
-            case .integer:
-                editFormRow(label) {
-                    TextField("", value: intBinding, format: .number)
-                        .formFieldStyle()
-                        .frame(width: 120, alignment: .leading)
-                }
-
-            case .float:
-                editFormRow(label) {
-                    TextField("", value: floatBinding, format: .number)
-                        .formFieldStyle()
-                        .frame(width: 120, alignment: .leading)
-                }
-
-            case .dropdown(let options):
-                editFormRow(label) {
-                    dropdownPicker(options: options)
-                }
-
-            case .multiVersion(let versions):
-                editFormRow(label) {
-                    if versions.isEmpty {
-                        Text(L("磁盘上还没有可选版本"))
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    } else {
-                        multiVersionPicker(versions: versions)
-                    }
-                }
-
-            case .array:
-                editFormRow(label) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("", text: arrayTextBinding, axis: .vertical)
-                            .formFieldStyle()
-                            .lineLimit(1...6)
-                            .font(.system(size: 11, design: .monospaced))
-                        Text(L("一行一项；留空表示不额外添加。"))
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-            case .unsupported(let type):
-                editFormRow(label) {
-                    Text(String(format: L("不支持的类型「%@」（只读）"), "\(type ?? "?")"))
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
         }
     }
 

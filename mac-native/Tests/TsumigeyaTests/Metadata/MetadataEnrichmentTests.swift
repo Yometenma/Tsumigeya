@@ -149,6 +149,18 @@ struct MetadataEnrichmentTests {
         #expect(long.text.count == 45_000)
         let bad = MetadataPage(url: URL(string: "https://example.com")!, html: "<meta property='og:image' content='http://localhost/private'>")
         #expect(bad.cover == nil)
+        let jsonLDCover = MetadataPage(url: URL(string: "https://example.com/game")!, html: #"<script type="application/ld+json">{"@type":"Product","image":"https://cdn.example/ld-cover.png"}</script><p>Hello</p>"#)
+        #expect(jsonLDCover.cover == "https://cdn.example/ld-cover.png")
+    }
+
+    @Test("引文匹配兼容大小写、全半角与弯引号差异，仍拒绝捏造")
+    func tolerantEvidenceMatching() throws {
+        let html = "<h1>Ｅｘａｍｐｌｅ　Ａｄｖｅｎｔｕｒｅ</h1><p>Hero’s journey — chapter one.</p>"
+        let p = MetadataPage(url: URL(string: "https://store.example/g")!, html: html)
+        let json = #"{"title":{"value":"示例冒险","evidence":"example adventure"},"description":{"value":"英雄之旅","evidence":"hero's journey - chapter one."}}"#
+        let work = try MetadataAIService.parse(text: json, page: p, language: .simplifiedChinese)
+        #expect(work.title == "示例冒险")
+        #expect(work.description == "英雄之旅")
     }
     @Test("页面整理请求只发送必要正文，不包含游戏记录或本机路径")
     func requestContract() async throws {
@@ -276,7 +288,7 @@ struct ExternalMetadataStateTests {
         #expect(store.meta(for: "1")?.work.isExternal == true)
         #expect(GameMetaStore.load(dataDir: dir.path, gameId: "1")?.work.title == "外部标题")
         store.searchText = "外部标题"; #expect(store.filteredGames.count == 1)
-        #expect(store.game(id: "1")?.gameTitle == "本地标题")
+        #expect(store.game(id: "1")?.gameTitle == "外部标题")
     }
     @Test("草稿手改能保存且刷新不会覆盖")
     func draftEdit() async throws {

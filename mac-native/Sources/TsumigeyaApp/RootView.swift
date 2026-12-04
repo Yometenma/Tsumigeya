@@ -220,13 +220,37 @@ struct RootView: View {
                         ) {
                             store.openBatchImport()
                         }
-                        sidebarActionRow(
-                            title: L("批量补全作品信息…"),
-                            icon: "wand.and.stars",
-                            disabled: store.games.isEmpty
-                        ) {
+                        Button {
                             store.isBatchMetaPresented = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                if store.batchMetaRunning {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .frame(width: 16)
+                                } else {
+                                    Image(systemName: "wand.and.stars")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 16)
+                                }
+                                Text(store.batchMetaRunning ? L("正在批量补全…") : L("批量补全作品信息…"))
+                                    .font(.system(size: 12.5, weight: store.batchMetaRunning ? .semibold : .medium))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                if store.batchMetaRunning {
+                                    Text("\(store.batchMetaProcessedCount)/\(store.batchMetaItems.count)")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
+                        .buttonStyle(.plain)
+                        .disabled(store.games.isEmpty)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -732,7 +756,7 @@ private struct AppPresentations: ViewModifier {
         }
         .sheet(isPresented: Binding(
             get: { store.isBatchMetaPresented },
-            set: { if !$0 { store.closeBatchMeta() } }
+            set: { if !$0 { store.hideBatchMetaSheet() } }
         )) {
             BatchMetadataView().environment(store)
         }

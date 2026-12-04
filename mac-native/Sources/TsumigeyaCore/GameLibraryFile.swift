@@ -27,7 +27,7 @@ public struct GameLibraryFile: Sendable {
         return updated
     }
 
-    public func add(title: String, folder: String, engine: String, entryPath: String? = nil) throws -> GameMap {
+    public func add(title: String, folder: String, engine: String, entryPath: String? = nil, titleManuallyEdited: Bool = false) throws -> GameMap {
         try modify { map in
             if let id = LibraryIntake.duplicateFolder(folder, in: map) {
                 throw LibraryIntake.Failure(String(format: L10n.string("此目录已入库（游戏 %@）"), "\(id)"))
@@ -39,7 +39,8 @@ public struct GameLibraryFile: Sendable {
                 case .failure(let error): throw LibraryIntake.Failure(error.message)
                 }
             } else { entry = (folder as NSString).appendingPathComponent("Game.exe") }
-            let draft = GameRecord(id: "", gameTitle: title, gamePath: entry, gameEngine: engine, gameArgs: [:])
+            var draft = GameRecord(id: "", gameTitle: title, gamePath: entry, gameEngine: engine, gameArgs: [:])
+            if titleManuallyEdited { draft.setTitleManuallyEdited(true) }
             switch GameLibrary.save(into: map, draft: draft) {
             case .success(let saved): return saved.map
             case .failure(let error): throw LibraryIntake.Failure(error.message)
@@ -50,6 +51,9 @@ public struct GameLibraryFile: Sendable {
     public func update(id: String, title: String, engine: String, gameArgs: [String: JSONValue]) throws -> GameMap {
         try modify { map in
             guard var draft = map.games[id] else { throw LibraryIntake.Failure(L10n.string("游戏已移除。")) }
+            let trimmedNew = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedOld = draft.gameTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedNew != trimmedOld { draft.setTitleManuallyEdited(true) }
             draft.gameTitle = title
             draft.gameEngine = engine
             draft.gameArgs = gameArgs
@@ -57,6 +61,29 @@ public struct GameLibraryFile: Sendable {
             case .success(let saved): return saved.map
             case .failure(let error): throw LibraryIntake.Failure(error.message)
             }
+        }
+    }
+
+    /// 刮削关联作品后同步游戏库标题。重名或记录已变动时静默跳过，不破坏已保存的作品资料。
+    public func syncTitleFromMetadata(id: String, title: String, expected: GameRecord) throws -> GameMap? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        let map = try read()
+        guard var draft = map.games[id], draft == expected else { return nil }
+        guard draft.gameTitle.trimmingCharacters(in: .whitespacesAndNewlines) != trimmed else { return nil }
+        draft.gameTitle = trimmed
+        switch GameLibrary.save(into: map, draft: draft, id: id) {
+        case .success(let saved):
+            if let error = JSONStore.save(saved.map, to: url) {
+                throw LibraryIntake.Failure(String(format: L10n.string("保存游戏库失败，未完成操作：%@"), "\(error)"))
+            }
+            return saved.map
+        case .failure(.duplicateTitle):
+            return nil
+        case .failure(let error):
+            throw LibraryIntake.Failure(error.message)
         }
     }
 
@@ -141,10 +168,10 @@ public struct GameLibraryFile: Sendable {
                 throw LibraryIntake.Failure(String(format: L10n.string("保存游戏库失败：%@"), "\(error)"))
             }
             completed.append(.game)
-            // 兼容目录（nw.js 清单缺 name 时生成的派生 app 目录）跟着游戏记录一起清。
-            // 它可再生、不含用户数据，清理失败不回退删除结果。
+            // 兼容目录（nw.js 清单缺 name 时生成的派生 app 目录）和自选本地封面跟着游戏记录一起清。
             NwjsAppShim.removeCache(
                 dataDir: dataDir, folder: DetectPath.gameDirForFiles(expected.gamePath))
+            LocalCoverStore.remove(dataDir: dataDir, gameId: expected.id)
             return RemovalReport(completed: completed, failure: nil, map: updated)
         } catch {
             return RemovalReport(completed: completed, failure: "\(error)", map: nil)

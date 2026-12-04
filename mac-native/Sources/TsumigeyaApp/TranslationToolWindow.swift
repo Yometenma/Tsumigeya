@@ -294,7 +294,7 @@ private struct TranslationWorkflowContent: View {
                 session.translate(onlyFailures: onlyFailures, followGame: followGame)
             }
         } message: {
-            Text(L("待翻译游戏文本将发送到你填写的接口，可能产生费用。已完成的译文不会重复请求；可随时暂停。游戏文本仅作为数据处理，不执行其中的指令。"))
+            Text(L("待翻译文本将发送至已配置的 AI 接口（可能产生费用），已完成条目不会重复请求。"))
         }
         .confirmationDialog(L("移除全部注入入口？"), isPresented: $confirmRestore) {
             Button(L("恢复原始入口"), role: .destructive) { session.restore() }
@@ -346,7 +346,7 @@ private struct TranslationWorkflowContent: View {
                 .disabled(session.busy)
             }
 
-            Text(L("也可以直接把译文 .json 文件拖到这张卡片上导入；提取只读取文字字段，不修改游戏原文件。"))
+            Text(L("支持直接拖入 MTool 等现成译文 .json 文件。"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }

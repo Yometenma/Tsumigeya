@@ -2,6 +2,7 @@
 // 翻译与实时辅助可从独立工具窗打开以便停靠在游戏窗口旁。
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import TsumigeyaCore
 
 struct GameDetailView: View {
@@ -274,6 +275,16 @@ struct GameDetailView: View {
                     .strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first(where: \.isFileURL) else { return false }
+                return store.setLocalCover(gameId: game.id, fileURL: url)
+            }
+            .contextMenu {
+                Button(L("选择本地图片作为封面…")) {
+                    pickLocalCover()
+                }
+            }
+            .help(L("支持拖入本地图片或右键更换封面"))
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -583,13 +594,21 @@ struct GameDetailView: View {
         Menu {
             Button(L("检查启动条件…")) { showsDiagnostics = true }
             if let onEdit {
-                Button(L("编辑游戏…"), action: onEdit)
+                Button(L("编辑资料…"), action: onEdit)
             }
             Divider()
             Button(L("重新定位游戏目录…")) { showsRelocation = true }
                 .disabled(store.runningGames[game.id] != nil)
             Button(L("在访达中显示")) { store.revealInFinder(game: game) }
             Button(L("查找并关联作品…")) { store.beginManualRJ(gameId: game.id) }
+            Button(L("更换本地封面…")) { pickLocalCover() }
+            if let workTitle = store.meta(for: game.id)?.work.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !workTitle.isEmpty,
+               workTitle != game.gameTitle {
+                Button(L("使用作品标题作为游戏名")) {
+                    store.syncGameTitleToWorkTitle(gameId: game.id)
+                }
+            }
             Divider()
             Button(L("从游戏库移除…"), role: .destructive) { store.confirmDelete(game: game) }
         } label: {
@@ -833,8 +852,6 @@ struct GameDetailView: View {
                 if let error = store.metaError[game.id] {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
-                    Text(L("原有作品信息未更改，可重试刷新或重新查找作品。"))
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let notice = store.metaNotice[game.id] {
                     Label(notice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
@@ -852,10 +869,26 @@ struct GameDetailView: View {
                         Text(noMetaHint)
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                        Button(L("查找并关联作品…")) { store.beginManualRJ(gameId: game.id) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(store.fetchingMeta.contains(game.id))
+                        HStack(spacing: 10) {
+                            if let detectedCode = lookup.rj {
+                                Button(String(format: L("一键获取 %@ 资料"), detectedCode)) {
+                                    store.fetchMeta(gameId: game.id, rj: detectedCode)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(store.fetchingMeta.contains(game.id))
+
+                                Button(L("查找并关联…")) { store.beginManualRJ(gameId: game.id) }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(store.fetchingMeta.contains(game.id))
+                            } else {
+                                Button(L("查找并关联作品…")) { store.beginManualRJ(gameId: game.id, autoSearch: true) }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(store.fetchingMeta.contains(game.id))
+                            }
+                        }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -929,17 +962,15 @@ struct GameDetailView: View {
 
     private var noMetaHint: String {
         guard let step = lookup.step else {
-            return L("可通过「查找作品」关联作品信息。")
+            return L("可通过下方按钮查找并关联作品资料（支持 DLsite / Steam / VNDB / itch.io）。")
         }
         switch step {
         case .byRJ(let rj):
-            return String(format: L("检测到 RJ 号 %@。点「查找作品」可预览并关联作品信息。"), "\(rj)")
+            return String(format: L("检测到作品编号 %@，可直接一键获取资料，或手动查找其他来源。"), "\(rj)")
         case .byKeyword(let keyword):
-            return String(format: L("路径里没有 RJ 号，可以按名字搜索「%@」，"), "\(keyword)")
-                + L("从结果里选一个作品。")
+            return String(format: L("未检测到作品编号，可按「%@」在 DLsite、Steam、VNDB 或 itch.io 中查找并关联。"), "\(keyword)")
         case .manual:
-            return L("路径里没有 RJ 号，标题也没法当关键词。请手动输入 RJ（")
-                + L("从 DLsite 作品页地址里找 product_id/RJ…）。")
+            return L("未检测到作品编号，请点击下方按钮输入作品名、编号或商店链接（支持 DLsite / Steam / VNDB / itch.io）。")
         }
     }
 
@@ -947,23 +978,30 @@ struct GameDetailView: View {
     private var dlsiteActions: some View {
         let busy = store.fetchingMeta.contains(game.id)
         if let meta = store.meta(for: game.id) {
-            if !meta.work.isExternal {
+            if !meta.work.isExternal || meta.work.isNativeDirectSource {
                 Button(L("刷新信息")) {
-                    store.fetchMeta(gameId: game.id, rj: meta.work.rj, refresh: true, category: meta.work.category)
+                    store.refreshAssociatedWork(gameId: game.id)
                 }
                 .controlSize(.small)
                 .disabled(busy)
             }
-            Button(meta.work.isExternal ? L("补全／更换资料…") : L("更换关联…")) {
+            Button(meta.work.isExternal && !meta.work.isNativeDirectSource ? L("补全／更换资料…") : L("更换关联…")) {
                 store.beginManualRJ(gameId: game.id)
             }
             .controlSize(.small)
             .disabled(busy)
-        } else {
-            Button(L("查找作品…")) { store.beginManualRJ(gameId: game.id) }
-                .controlSize(.small)
-                .disabled(busy)
         }
+    }
+
+    private func pickLocalCover() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.message = L("选择一张本地图片作为作品封面（PNG / JPG / WebP / GIF / HEIC）")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = store.setLocalCover(gameId: game.id, fileURL: url)
     }
 
     private var engineDisplayName: String {

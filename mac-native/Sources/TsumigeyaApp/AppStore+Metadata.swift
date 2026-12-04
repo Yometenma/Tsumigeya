@@ -31,13 +31,60 @@ extension AppStore {
         return result
     }
     var externalCandidates: [String: [MetadataCandidate]] { metadata.externalCandidates }
+    var providerHits: [String: [ProviderSearchHit]] { metadata.providerHits }
+    func searchNativeProvider(gameId: String, provider: MetadataProviderKind, keyword: String) {
+        metadata.searchNativeProvider(gameId: gameId, provider: provider, keyword: keyword)
+    }
+    func fetchNativeProvider(gameId: String, provider: MetadataProviderKind, externalID: String, preview: Bool = true) {
+        metadata.fetchNativeProvider(gameId: gameId, provider: provider, externalID: externalID, preview: preview)
+    }
+    func refreshAssociatedWork(gameId: String) {
+        guard let work = meta(for: gameId)?.work else { return }
+        if !work.isExternal {
+            fetchMeta(gameId: gameId, rj: work.rj, refresh: true, category: work.category)
+        } else if let source = work.source,
+                  let provider = MetadataProviderKind(rawValue: source),
+                  [.steam, .vndb, .itch].contains(provider),
+                  let externalID = work.externalID ?? work.sourceURLs.first {
+            fetchNativeProvider(gameId: gameId, provider: provider, externalID: externalID, preview: false)
+        }
+    }
+    @discardableResult
+    func setLocalCover(gameId: String, fileURL: URL) -> Bool {
+        guard let game = game(id: gameId) else { return false }
+        do {
+            let localAddress = try LocalCoverStore.save(sourceFileURL: fileURL, dataDir: dataDir, gameId: gameId)
+            var currentMeta: GameDlsiteMeta
+            if let existing = meta(for: gameId) {
+                currentMeta = existing
+            } else {
+                var work = DlsiteWork(rj: "", title: game.gameTitle, fetchedAt: ISO8601DateFormatter().string(from: .now))
+                work.source = "manual"
+                work.externalID = UUID().uuidString
+                currentMeta = GameDlsiteMeta(work: work)
+            }
+            currentMeta.work.coverUrl = localAddress
+            if !currentMeta.editedFields.contains("coverUrl") {
+                currentMeta.editedFields.append("coverUrl")
+            }
+            let ok = updateMeta(gameId: gameId, meta: currentMeta)
+            if ok { showToast(L("已更新本地封面")) }
+            return ok
+        } catch {
+            operationError = error.localizedDescription
+            return false
+        }
+    }
     func searchExternal(gameId: String, name: String) { metadata.searchExternal(gameId: gameId, name: name) }
     func extractExternal(gameId: String, address: String) { metadata.extractExternal(gameId: gameId, address: address) }
     func prepareManualExternal(gameId: String) { metadata.prepareManualExternal(gameId: gameId) }
-    func applyExternalPreview(gameId: String, work: DlsiteWork, edited: Set<String>) -> Bool {
+    func applyExternalPreview(gameId: String, work: DlsiteWork, edited: Set<String>, syncGameTitle: Bool? = nil) -> Bool {
         guard let original = metadata.metaPreviews[gameId], original.identity == work.identity else { return false }
-        let ok = metadata.applyExternalOrDLsitePreview(gameId: gameId, incoming: work, draftEdited: edited)
-        if ok { showToast(L("已保存作品信息")) }
+        let ok = metadata.applyExternalOrDLsitePreview(gameId: gameId, incoming: work, draftEdited: edited, syncGameTitle: syncGameTitle)
+        if ok {
+            batchMetadata.confirmSaved(gameId: gameId)
+            showToast(L("已保存作品信息"))
+        }
         return ok
     }
 
@@ -132,8 +179,8 @@ extension AppStore {
     func cancelLookup(gameId: String) { metadata.cancelLookup(gameId: gameId) }
     func discardMetaPreview(gameId: String) { metadata.discardMetaPreview(gameId: gameId) }
     @discardableResult
-    func applyMetaPreview(gameId: String) -> Bool {
-        guard metadata.applyMetaPreview(gameId: gameId) else {
+    func applyMetaPreview(gameId: String, syncGameTitle: Bool? = nil) -> Bool {
+        guard metadata.applyMetaPreview(gameId: gameId, syncGameTitle: syncGameTitle) else {
             if let error = metadata.metaError[gameId] { reportMetadataSaveFailure(error) }
             return false
         }
@@ -141,15 +188,36 @@ extension AppStore {
         showToast(L("已保存作品信息"))
         return true
     }
+
+    func syncGameTitleToWorkTitle(gameId: String) {
+        guard let game = game(id: gameId),
+              let workTitle = meta(for: gameId)?.work.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !workTitle.isEmpty else { return }
+        library.syncTitleFromMetadata(id: gameId, title: workTitle, expected: game)
+        showToast(L("已同步游戏库名称"))
+    }
     func prepareBatchMeta(refreshAssociated: Bool) {
         batchMetadata.prepareBatchMeta(games: filteredGames, refreshAssociated: refreshAssociated)
     }
+    func prepareBatchMeta(games: [GameRecord], refreshAssociated: Bool = false) {
+        batchMetadata.prepareBatchMeta(games: games, refreshAssociated: refreshAssociated)
+    }
     func startBatchMeta(retryFailures: Bool = false) { batchMetadata.startBatchMeta(retryFailures: retryFailures) }
     func cancelBatchMeta() { batchMetadata.cancelBatchMeta() }
+    /// 收起弹窗但允许批量任务在后台继续执行。
+    func hideBatchMetaSheet() {
+        closeManualRJ()
+        isBatchMetaPresented = false
+    }
+    /// 停止批量任务并关闭弹窗。
     func closeBatchMeta() {
         cancelBatchMeta()
         closeManualRJ()
         isBatchMetaPresented = false
+    }
+
+    var batchMetaProcessedCount: Int {
+        batchMetaItems.filter { $0.state != .pending && $0.state != .running }.count
     }
 }
 
@@ -169,6 +237,9 @@ extension AppStore {
         }
         // 作品没有真实图片时返回空值，由界面处理缺图状态。
         guard let address else { return nil }
+        if LocalCoverStore.isLocalCover(address) {
+            return LocalCoverStore.fileURL(for: address, dataDir: dataDir)
+        }
         guard let normalized = work?.isExternal == true ? MetadataNetwork.publicURL(address)?.absoluteString : DLsiteParser.normalizeCoverUrl(address) else { return nil }
         return URL(string: normalized)
     }

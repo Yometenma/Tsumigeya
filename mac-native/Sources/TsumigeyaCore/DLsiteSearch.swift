@@ -13,9 +13,9 @@ public enum DLsiteSearch {
 
     // MARK: - URL
 
-    /// 构造搜索 URL。唯一有效的格式是 `https://www.dlsite.com/{category}/fsr/=/keyword/{编码关键词}`：
-    /// 其余写法（`/fs?keyword=`、`/fsr/=/keywords/`）要么 404，要么返回条件搜索页而非结果页。
-    /// `category` 必须是纯小写字母。
+    /// 构造搜索 URL。唯一有效的格式是 `https://www.dlsite.com/{category}/fsr/=/keyword/{编码关键词}/`：
+    /// 末尾必须保留 `/` 再接 `?locale=`，否则 DLsite 路由会把 `?locale=...` 吞进搜索关键词；
+    /// 空格必须编码为 `+`（`%20` 会触发站点 403）。
     public static func searchURL(
         keyword: String, category: String = "maniax", language: MetadataLanguage? = nil
     ) -> String? {
@@ -27,11 +27,13 @@ public enum DLsiteSearch {
             (0x61...0x7A).contains($0.value)
         } && !category.isEmpty ? category : "maniax"
 
-        // 用 `addingPercentEncoding` 而不是手拼：日文关键词必须编码。
-        guard let encoded = trimmed.addingPercentEncoding(
-            withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))) else { return nil }
+        let words = trimmed.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%+"))
+        let encodedParts = words.compactMap { $0.addingPercentEncoding(withAllowedCharacters: allowed) }
+        guard encodedParts.count == words.count, !encodedParts.isEmpty else { return nil }
+        let encoded = encodedParts.joined(separator: "+")
 
-        return "https://www.dlsite.com/\(safeCategory)/fsr/=/keyword/\(encoded)" + (language.map { "?locale=" + $0.rawValue } ?? "")
+        return "https://www.dlsite.com/\(safeCategory)/fsr/=/keyword/\(encoded)/" + (language.map { "?locale=" + $0.rawValue } ?? "")
     }
 
     /// 结果页判据：`<title>` 含「検索結果」。搜不到时 DLsite 返回的是普通页面而不是空列表，

@@ -1,110 +1,198 @@
-// 作品信息草稿编辑区块：把 DLsite 元数据的字段绑到内存草稿上。手改标记必须跟着字段一起走，
-// 与保存逻辑分开后这一块才能单独核对。
+// 作品信息草稿编辑卡片：将封面、标题、社团、简介及拓展字段卡片化呈现，
+// 手改字段自动记录到 editedFields，确保后续刷新作品资料时不被覆盖。
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import TsumigeyaCore
 
-/// 编辑页「作品信息」区块（含标题行）。
 struct GameEditMetadataSection: View {
+    let gameId: String
+    let dataDir: String
     @Binding var metaDraft: GameDlsiteMeta?
     @Binding var metaListText: [String: String]
-    /// 保存基线：输入回到原值时靠它判断「手改标记该不该撤销」。
+    /// 保存基线：输入回到原值时靠它判断手改标记是否撤销。
     let baselineMeta: GameDlsiteMeta?
-    @Binding var isOpen: Bool
+    @State private var coverError: String?
+    @State private var showMoreFields = false
 
-    /// 只在有元数据时显示区块内容，但仍显示标题行：让用户知道这里能改元数据，并给出「去详情页抓取」的提示。
     var body: some View {
-        Section {
-            if isOpen {
-                if let meta = metaDraft {
-                    metaEditFields(meta)
-                } else {
-                    Label(L("还没有作品信息。可先到详情页查找 DLsite，或选择其他游戏进行 AI 补全／手动填写。"),
-                          systemImage: "info.circle")
-                        .font(.caption)
+        SettingsCard(
+            title: L("作品信息"),
+            subtitle: L("手改内容在刷新资料时不会覆盖"),
+            icon: "doc.richtext"
+        ) {
+            if let meta = metaDraft {
+                metaEditFields(meta)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
+                    Text(L("还没有作品信息。可先在详情页查找并关联作品（支持 DLsite / Steam / VNDB / itch.io），或使用批量补全。"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
             }
-        } header: {
-            editSectionHeader(L("作品信息"), L("标题 / 社团 / 简介（手改的值不会被刷新覆盖）"),
-                      isOpen: $isOpen)
         }
     }
 
-    // MARK: - 字段
+    // MARK: - 元数据字段
 
-    /// 元数据编辑字段。
-    ///
-    /// 用户改过的字段必须记进 `editedFields`，否则下次刷新会被 DLsite 的值覆盖。
-    /// `rj` 不在可编辑列表里：改 RJ 等于换一部作品，应该重新搜索或重新添加。
     @ViewBuilder
     private func metaEditFields(_ meta: GameDlsiteMeta) -> some View {
-        // 标题
-        editFormRow(L("标题")) {
-            TextField("", text: Binding(
-                get: { meta.work.title ?? "" },
-                set: { editMetaField("title", keyPath: \.title, value: $0) }
-            ))
-            .formFieldStyle()
-        }
+        VStack(alignment: .leading, spacing: 14) {
+            // 封面与基础标识行
+            HStack(alignment: .center, spacing: 14) {
+                WorkRemoteImage(
+                    address: meta.work.coverUrl,
+                    external: meta.work.isExternal,
+                    maxPixelSize: 280,
+                    localDataDir: dataDir
+                )
+                .frame(width: 96, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
 
-        // 社团
-        editFormRow(L("社团")) {
-            TextField("", text: Binding(
-                get: { meta.work.circle ?? "" },
-                set: { editMetaField("circle", keyPath: \.circle, value: $0) }
-            ))
-            .formFieldStyle()
-        }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("作品封面"))
+                        .font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 8) {
+                        Button {
+                            pickLocalCover()
+                        } label: {
+                            Label(L("选择本地图片…"), systemImage: "photo")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
 
-        // 简介（多行）：标签与编辑器同列，标签宽度与其它行一致，编辑器占满右侧。
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L("简介"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .frame(width: editFormLabelWidth, alignment: .leading)
-            TextEditor(text: Binding(
-                get: { meta.work.description ?? "" },
-                set: { editMetaField("description", keyPath: \.description, value: $0) }
-            ))
-            .font(.system(size: 12))
-            .frame(height: 90)
-            .padding(4)
-            .background(Color(nsColor: .textBackgroundColor),
-                        in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5)
-                .strokeBorder(Color.secondary.opacity(0.25)))
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+                        if meta.editedFields.contains("coverUrl"),
+                           let baselineCover = baselineMeta?.work.coverUrl,
+                           baselineCover != meta.work.coverUrl {
+                            Button(L("恢复原封面")) {
+                                editMetaField("coverUrl", keyPath: \.coverUrl, value: baselineCover)
+                                coverError = nil
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
 
-        DisclosureGroup(L("更多作品信息")) {
-            metaTextField(L("发售日期"), field: "releaseDate", keyPath: \.releaseDate)
-            metaTextField(L("系列"), field: "series", keyPath: \.series)
-            metaListField(L("题材标签"), field: "tags", keyPath: \.tags)
-            metaListField(L("语言代码"), field: "languages", keyPath: \.languages)
-            metaListField(L("制作"), field: "creators", keyPath: \.creators)
-            metaListField(L("配音"), field: "voiceActors", keyPath: \.voiceActors)
-            metaTextField(L("原版系统"), field: "supportedSystems", keyPath: \.supportedSystems)
-            Text(L("多项内容用顿号或逗号分隔；语言代码如 JPN、ENG、CHI_HANS。手动修改后刷新会保留。"))
-                .font(.caption).foregroundStyle(.secondary)
-        }
+                    if let coverError {
+                        Text(coverError).font(.caption2).foregroundStyle(.orange)
+                    } else if LocalCoverStore.isLocalCover(meta.work.coverUrl) {
+                        Text(L("当前使用本地自定义封面，刷新资料时不会覆盖。"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(L("建议 4:3 横图（PNG / JPG / WebP / HEIC）"))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
 
-        // RJ 只读：改 RJ 等于换一部作品。
-        editFormRow("RJ") {
-            HStack(spacing: 8) {
+            Divider()
+
+            HStack(alignment: .top, spacing: 12) {
+                SettingsFieldBlock(label: L("标题")) {
+                    TextField("", text: Binding(
+                        get: { meta.work.title ?? "" },
+                        set: { editMetaField("title", keyPath: \.title, value: $0) }
+                    ))
+                    .formFieldStyle()
+                }
+
+                SettingsFieldBlock(label: L("社团")) {
+                    TextField("", text: Binding(
+                        get: { meta.work.circle ?? "" },
+                        set: { editMetaField("circle", keyPath: \.circle, value: $0) }
+                    ))
+                    .formFieldStyle()
+                }
+                .frame(maxWidth: 240)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("简介"))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                TextEditor(text: Binding(
+                    get: { meta.work.description ?? "" },
+                    set: { editMetaField("description", keyPath: \.description, value: $0) }
+                ))
+                .font(.system(size: 12.5))
+                .scrollContentBackground(.hidden)
+                .frame(height: 108)
+                .padding(8)
+                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+            }
+
+            // 更多作品信息（折叠收纳）
+            DisclosureGroup(
+                isExpanded: $showMoreFields,
+                content: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            metaTextField(L("发售日期"), field: "releaseDate", keyPath: \.releaseDate)
+                            metaTextField(L("系列"), field: "series", keyPath: \.series)
+                        }
+                        metaListField(L("题材标签"), field: "tags", keyPath: \.tags)
+                        HStack(spacing: 12) {
+                            metaListField(L("语言代码"), field: "languages", keyPath: \.languages)
+                            metaTextField(L("原版系统"), field: "supportedSystems", keyPath: \.supportedSystems)
+                        }
+                        HStack(spacing: 12) {
+                            metaListField(L("制作"), field: "creators", keyPath: \.creators)
+                            metaListField(L("配音"), field: "voiceActors", keyPath: \.voiceActors)
+                        }
+                        Text(L("多项用顿号或逗号分隔；语言代码如 JPN、ENG、CHI_HANS。"))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.top, 10)
+                },
+                label: {
+                    Text(L("更多作品信息（发售日期、标签、制作与配音）"))
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            )
+            .padding(12)
+            .background(Color.tsumigeyaSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+            // 关联编号与手改摘要（只读）
+            HStack(spacing: 10) {
                 Text(meta.work.isExternal ? meta.work.sourceLabel : meta.work.rj)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.tsumigeyaSurface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
                     .textSelection(.enabled)
-                Spacer()
+
                 if !meta.editedFields.isEmpty {
                     Text(String(format: L("已手改：%@"), "\(meta.editedFields.map(metadataFieldName).joined(separator: "、"))"))
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+
+                Spacer(minLength: 8)
+
+                Text(L("如需更换关联作品，请在详情页点击「更换关联」"))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
-        Text(L("需要更换作品时，请在详情页选择「更换关联」，无需重新添加游戏。"))
-            .font(.caption2)
-            .foregroundStyle(.secondary)
     }
 
     private func metadataFieldName(_ field: String) -> String {
@@ -115,7 +203,7 @@ struct GameEditMetadataSection: View {
     }
 
     private func metaTextField(_ title: String, field: String, keyPath: WritableKeyPath<DlsiteWork, String?>) -> some View {
-        editFormRow(title) {
+        SettingsFieldBlock(label: title) {
             TextField("", text: Binding(
                 get: { metaDraft?.work[keyPath: keyPath] ?? "" },
                 set: { editMetaField(field, keyPath: keyPath, value: $0) }
@@ -125,7 +213,7 @@ struct GameEditMetadataSection: View {
     }
 
     private func metaListField(_ title: String, field: String, keyPath: WritableKeyPath<DlsiteWork, [String]>) -> some View {
-        editFormRow(title) {
+        SettingsFieldBlock(label: title) {
             TextField("", text: Binding(
                 get: { metaListText[field] ?? metaDraft?.work[keyPath: keyPath].joined(separator: "、") ?? "" },
                 set: { value in
@@ -136,7 +224,9 @@ struct GameEditMetadataSection: View {
                     meta.work[keyPath: keyPath] = values
                     if values == baseline.work[keyPath: keyPath] && !baseline.editedFields.contains(field) {
                         meta.editedFields.removeAll { $0 == field }
-                    } else if !meta.editedFields.contains(field) { meta.editedFields.append(field) }
+                    } else if !meta.editedFields.contains(field) {
+                        meta.editedFields.append(field)
+                    }
                     metaDraft = meta
                 }
             ))
@@ -149,7 +239,6 @@ struct GameEditMetadataSection: View {
     ) {
         guard var meta = metaDraft, let originalMeta = baselineMeta else { return }
         let originalValue = originalMeta.work[keyPath: keyPath]
-        // 撤销输入到原值时，同时撤销本次新增的手改标记；保留原有标记。
         if value == (originalValue ?? "") {
             meta.work[keyPath: keyPath] = originalValue
             if !originalMeta.editedFields.contains(field) {
@@ -162,5 +251,22 @@ struct GameEditMetadataSection: View {
             }
         }
         metaDraft = meta
+    }
+
+    private func pickLocalCover() {
+        coverError = nil
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.message = L("选择一张本地图片作为作品封面（PNG / JPG / WebP / GIF / HEIC）")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let localAddress = try LocalCoverStore.save(sourceFileURL: url, dataDir: dataDir, gameId: gameId)
+            editMetaField("coverUrl", keyPath: \.coverUrl, value: localAddress)
+        } catch {
+            coverError = error.localizedDescription
+        }
     }
 }

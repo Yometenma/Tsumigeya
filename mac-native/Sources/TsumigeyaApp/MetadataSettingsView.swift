@@ -61,9 +61,7 @@ struct MetadataCredentialView: View {
         VStack(alignment: .leading, spacing: 10) {
             SettingsFieldBlock(
                 label: search ? L("独立搜索密钥（不与模型共用）") : L("作品信息接口密钥（本机服务可留空）"),
-                hint: search
-                    ? L("仅保存在系统钥匙串并通过请求头发送；不会上传游戏或存档。")
-                    : L("密钥仅保存在系统钥匙串；仅在你主动整理资料时发送网页正文，不会上传游戏或存档。")
+                hint: L("密钥仅保存在系统钥匙串。")
             ) {
                 SecureField("", text: $key)
                     .formFieldStyle()
@@ -281,7 +279,7 @@ struct MetadataSettingsForm: View {
 
     private let languages: [SettingsGroups.Key] = [.metadataPreferredLanguage, .metadataFallbackLanguage]
     private let model: [SettingsGroups.Key] = [.metadataEndpoint, .metadataLANEndpoint, .metadataModel, .metadataMode]
-    private let options: [SettingsGroups.Key] = [.metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking]
+    private let options: [SettingsGroups.Key] = [.metadataExternalConsent, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking]
     private let search: [SettingsGroups.Key] = [.metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit]
     private let custom: [SettingsGroups.Key] = [.metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]
 
@@ -298,7 +296,7 @@ struct MetadataSettingsForm: View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsCard(
                 title: L("资料语言"),
-                subtitle: L("抓取 DLsite 与外部页面作品资料时的优先显示语言"),
+                subtitle: L("抓取 DLsite、Steam、VNDB、itch.io 与外部页面作品资料时的优先显示语言"),
                 icon: "doc.text.magnifyingglass"
             ) {
                 ForEach(Array(languages.enumerated()), id: \.element) { idx, key in
@@ -317,7 +315,7 @@ struct MetadataSettingsForm: View {
     private var modelSectionCard: some View {
         SettingsCard(
             title: L("整理资料的模型"),
-            subtitle: L("可选功能：用于整理非 DLsite 站点的作品简介与标签；仅使用 DLsite 官方资料可不配置。"),
+            subtitle: L("可选功能：仅用于「AI／手动」整理其他公开网页；DLsite、Steam、VNDB 与 itch.io 均免配置直连。"),
             icon: "sparkles"
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -391,7 +389,7 @@ struct MetadataSettingsForm: View {
     private var searchSectionCard: some View {
         SettingsCard(
             title: L("搜索来源"),
-            subtitle: L("按作品名查找非 DLsite 作品资料时的联网搜索方式"),
+            subtitle: L("可选功能：仅用于「AI／手动」页签按作品名联网查找其他站点"),
             icon: "magnifyingglass"
         ) {
             VStack(alignment: .leading, spacing: 12) {

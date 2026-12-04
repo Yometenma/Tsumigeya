@@ -18,6 +18,7 @@ struct GameRuntimeView: View {
     @State private var inlineArgsSaved = false
     @State private var inlineSavedTask: Task<Void, Never>?
     @State private var showAdvanced = false
+    @State private var pendingEngineSwitch: String?
 
     init(
         game: GameRecord,
@@ -73,9 +74,32 @@ struct GameRuntimeView: View {
         .onChange(of: game.gameArgs) { _, _ in
             syncInlineArgsIfNeeded(force: true)
         }
+        .onChange(of: game.gameEngine) { _, _ in
+            syncInlineArgsIfNeeded(force: true)
+            showAdvanced = false
+        }
         .onDisappear {
             inlineSavedTask?.cancel()
             inlineSavedTask = nil
+        }
+        .alert(
+            L("切换运行引擎？"),
+            isPresented: Binding(
+                get: { pendingEngineSwitch != nil },
+                set: { if !$0 { pendingEngineSwitch = nil } }
+            )
+        ) {
+            Button(L("确认切换"), role: .destructive) {
+                if let target = pendingEngineSwitch {
+                    pendingEngineSwitch = nil
+                    switchEngine(to: target)
+                }
+            }
+            Button(L("取消"), role: .cancel) {
+                pendingEngineSwitch = nil
+            }
+        } message: {
+            Text(engineSwitchConfirmMessage)
         }
     }
 
@@ -146,6 +170,29 @@ struct GameRuntimeView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+
+                Menu {
+                    ForEach(EngineRegistry.all, id: \.folder) { engine in
+                        Button {
+                            requestSwitchEngine(to: engine.folder)
+                        } label: {
+                            if engine.folder == game.gameEngine {
+                                Label(engineMenuLabel(engine), systemImage: "checkmark")
+                            } else {
+                                Text(engineMenuLabel(engine))
+                            }
+                        }
+                    }
+                } label: {
+                    Label(L("切换引擎"), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .menuStyle(.borderedButton)
+                .fixedSize()
+                .disabled(isRunning)
+                .help(isRunning
+                      ? L("游戏运行中不可切换引擎，请先停止游戏。")
+                      : L("仅在自动识别有误时更换运行引擎；切换后会重置当前引擎的启动参数。"))
             }
         }
         .padding(16)
@@ -192,7 +239,7 @@ struct GameRuntimeView: View {
         if needsRuntimeInstall {
             return String(format: L("缺少 %@ 运行组件，点击下方按钮一键安装后即可游玩。"), runtimeDisplayName)
         }
-        return L("运行环境已就绪，绝大多数游戏保持默认设置即可直接游玩。")
+        return L("运行环境已就绪。")
     }
 
     @ViewBuilder
@@ -351,16 +398,8 @@ struct GameRuntimeView: View {
 
     private func basicParametersCard(items: [(name: String, def: GameArgDef)]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("常用设置"))
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(L("画面显示、运行版本与常见兼容开关"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
+            Text(L("常用设置"))
+                .font(.system(size: 14, weight: .semibold))
 
             if !showAdvanced && MkxpzPerformanceHintView.hasWarning(engine: game.gameEngine, gameArgs: inlineArgs) {
                 MkxpzPerformanceHintView(engine: game.gameEngine, gameArgs: inlineArgs)
@@ -432,7 +471,10 @@ struct GameRuntimeView: View {
     }
 
     private func argRow(for pair: (name: String, def: GameArgDef)) -> some View {
-        EngineArgRow(
+        let isMouseMapDisabled = game.gameEngine == "mkxpz"
+            && pair.name == "mouseMapMove"
+            && inlineArgs["mouseControl"]?.boolValue != true
+        return EngineArgRow(
             name: pair.name,
             def: pair.def,
             engine: game.gameEngine,
@@ -444,8 +486,7 @@ struct GameRuntimeView: View {
                 }
             ),
             availableVersions: store.availableVersions(for: pair.def, engine: game.gameEngine),
-            presentation: .card,
-            isDisabled: pair.name == "executable" && game.gameEngine == "wine" && isRunning,
+            isDisabled: (pair.name == "executable" && game.gameEngine == "wine" && isRunning) || isMouseMapDisabled,
             onBrowseExecutable: (pair.name == "executable" && game.gameEngine == "wine") ? { pickWineExecutable() } : nil
         )
     }
@@ -618,6 +659,47 @@ struct GameRuntimeView: View {
             inlineArgsError = store.lastAddGameError ?? L("保存失败")
             return
         }
+        flashSaved()
+    }
+
+    private func engineMenuLabel(_ engine: EngineDefinition) -> String {
+        engine.launchable ? engine.name : String(format: L("%@（仅识别）"), "\(engine.name)")
+    }
+
+    private var engineSwitchConfirmMessage: String {
+        guard let target = pendingEngineSwitch else { return "" }
+        let targetName = EngineRegistry.find(folder: target)?.name ?? target
+        let hasArgs = !(game.gameArgs ?? [:]).isEmpty || !inlineArgs.isEmpty
+        if hasArgs {
+            return String(
+                format: L("将运行引擎切换为「%@」？切换后会重置当前引擎的启动参数，可在切换后重新调整。"),
+                targetName
+            )
+        }
+        return String(
+            format: L("将运行引擎切换为「%@」？仅建议在自动识别有误时手动更改。"),
+            targetName
+        )
+    }
+
+    private func requestSwitchEngine(to folder: String) {
+        guard !isRunning, folder != game.gameEngine else { return }
+        pendingEngineSwitch = folder
+    }
+
+    private func switchEngine(to folder: String) {
+        inlineArgsError = nil
+        guard store.updateGame(id: game.id, title: game.gameTitle, engine: folder, gameArgs: [:]) else {
+            inlineArgsError = store.lastAddGameError ?? L("保存失败")
+            return
+        }
+        inlineArgs = [:]
+        showAdvanced = false
+        let name = EngineRegistry.find(folder: folder)?.name ?? folder
+        store.showToast(String(format: L("已切换运行引擎为 %@"), name))
+    }
+
+    private func flashSaved() {
         inlineSavedTask?.cancel()
         withAnimation(.easeInOut(duration: 0.15)) { inlineArgsSaved = true }
         inlineSavedTask = Task { @MainActor in

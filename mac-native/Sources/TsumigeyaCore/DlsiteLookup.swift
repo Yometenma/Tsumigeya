@@ -23,15 +23,64 @@ public enum DlsiteLookup {
     /// 只有确实无结果才使用保守回退；不把标题截成单个常见词。
     public static func keywordVariants(_ input: String) -> [String] {
         let original = searchKeyword(from: input)
+        guard !original.isEmpty else { return [] }
         var values = [original]
-        var cleaned = original.replacingOccurrences(
-            of: #"(?i)[\[【（(][^\]】）)]*(?:汉化|漢化|简体|繁体|中文|机翻|翻译|ver\.?|v\d)[^\]】）)]*[\]】）)]"#,
+
+        var cleaned = original
+        // 移除任意位置的汉化/版本/打包括号块
+        cleaned = cleaned.replacingOccurrences(
+            of: #"(?i)[\[【（(][^\]】）)]*(?:汉化|漢化|简体|繁体|簡体|繁體|中文|官中|机翻|機翻|精翻|翻译|翻譯|步兵|无修|無修|去码|去碼|完整版|修正版|ver\.?|v\d|chs|cht|dlc|全cg)[^\]】）)]*[\]】）)]"#,
             with: " ", options: .regularExpression)
+        // 回退阶段剥离常见前缀社团括号（如 `[社团名] 作品名`），保留主标题
+        if let strippedLeading = stripLeadingBracketIfFollowedByTitle(cleaned) {
+            cleaned = strippedLeading
+        }
         cleaned = cleaned.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "　", with: " ")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        values.append(cleaned)
-        return DLsitePageData.unique(values)
+        if !cleaned.isEmpty { values.append(cleaned) }
+
+        // 若含副标题分隔符且主标题足够长，补充主标题作为最终回退
+        if let mainTitle = extractMainTitle(from: cleaned.isEmpty ? original : cleaned) {
+            values.append(mainTitle)
+        }
+
+        return Array(DLsitePageData.unique(values).prefix(3))
+    }
+
+    private static func stripLeadingBracketIfFollowedByTitle(_ text: String) -> String? {
+        let pairs: [(String, String)] = [("[", "]"), ("【", "】"), ("(", ")"), ("（", "）")]
+        var current = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var changed = false
+        while true {
+            var matched = false
+            for (open, close) in pairs where current.hasPrefix(open) {
+                guard let end = current.range(of: close, range: current.index(after: current.startIndex)..<current.endIndex) else { continue }
+                let rest = String(current[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if rest.count >= 2 {
+                    current = rest
+                    changed = true
+                    matched = true
+                    break
+                }
+            }
+            if !matched { break }
+        }
+        return changed ? current : nil
+    }
+
+    private static func extractMainTitle(from text: String) -> String? {
+        let delimiters = [" 〜", "〜", " ～", "～", " - ", " — ", " ― ", "：", ": "]
+        for delimiter in delimiters {
+            if let range = text.range(of: delimiter) {
+                let candidate = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if candidate.count >= 4 && candidate.count < text.count {
+                    return candidate
+                }
+            }
+        }
+        return nil
     }
 
 
@@ -84,40 +133,86 @@ public enum DlsiteLookup {
         var value = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return "" }
 
-        // ① 去掉纯版本号（`Ver.1.0.10` / `v1.2.3` / `Ver1.0`）
-        //    模式：`Ver` / `v` + 可选点号 + 数字串（可带多段）
-        if let regex = try? NSRegularExpression(
-            pattern: #"\s*(?:[Vv]er\.?|[Vv])\s*\d+(?:\.\d+)*\s*$"#) {
-            let ns = value as NSString
-            if let m = regex.firstMatch(
-                in: value, range: NSRange(location: 0, length: ns.length)) {
-                value = ns.replacingCharacters(in: m.range, with: "")
+        // 循环剥离前导 RJ/VJ 编号与明显的打包/汉化/日期标签，不动作品自带前缀（如 `【限定】`）
+        let leadingCodeRegex = try? NSRegularExpression(pattern: #"^(?:[\[【（(]?\s*(?:[Rr][Jj]|[Vv][Jj])[\s\-_]*\d{6,8}\s*[\]】）)]?[\s\-_]*)+"#)
+        let leadingNoiseMarkers = [
+            "汉化", "漢化", "机翻", "機翻", "精翻", "官中", "中文", "简体", "繁体", "簡体", "繁體",
+            "步兵", "无修", "無修", "去码", "去碼", "ai翻", "gpt", "dl版"
+        ]
+        let bracketPairs: [(String, String)] = [("【", "】"), ("（", "）"), ("(", ")"), ("[", "]")]
+        while true {
+            var strippedLeading = false
+            if let leadingCodeRegex {
+                let ns = value as NSString
+                if let match = leadingCodeRegex.firstMatch(in: value, range: NSRange(location: 0, length: ns.length)) {
+                    let rest = ns.replacingCharacters(in: match.range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !rest.isEmpty && rest != value {
+                        value = rest
+                        strippedLeading = true
+                    }
+                }
             }
+            for (open, close) in bracketPairs where value.hasPrefix(open) {
+                guard let end = value.range(of: close, range: value.index(after: value.startIndex)..<value.endIndex) else { continue }
+                let inner = String(value[value.index(after: value.startIndex)..<end.lowerBound])
+                let lower = inner.lowercased()
+                let isDateStamp = inner.range(of: #"^\d{6,8}$"#, options: .regularExpression) != nil
+                if isDateStamp || leadingNoiseMarkers.contains(where: { lower.contains($0) }) {
+                    let rest = String(value[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !rest.isEmpty {
+                        value = rest
+                        strippedLeading = true
+                        break
+                    }
+                }
+            }
+            if !strippedLeading { break }
         }
 
-        // ② 去掉末尾「像版本标注」的括号块
-        let versionMarkers = ["アップデート版", "更新版", "DL版", "完全版", "体験版",
-                              "ver", "Ver", "版本", "汉化版", "重制版"]
-        for open in ["【", "（", "(", "["] {
-            let close: String
-            switch open {
-            case "【": close = "】"
-            case "（": close = "）"
-            case "(": close = ")"
-            default: close = "]"
+        // 循环清理末尾的版本号、打包括号块和独立噪点词，避免 `游戏名 [汉化版] v1.2` 只剥掉一层
+        let trailingBracketMarkers = [
+            "アップデート版", "更新版", "dl版", "完全版", "体験版", "ver", "版本",
+            "汉化", "漢化", "重制版", "中文", "官中", "简体", "繁体", "簡体", "繁體",
+            "机翻", "機翻", "精翻", "翻译", "翻譯", "步兵", "无修", "無修", "去码", "去碼",
+            "完整版", "修正版", "最终版", "最終版", "steam版", "pc版", "dlc", "全cg",
+            "存档", "存檔", "作弊", "修改", "chs", "cht"
+        ]
+        let versionRegex = try? NSRegularExpression(pattern: #"\s*(?:[Vv]er\.?|[Vv]|[Bb]uild\s*)\s*\d+(?:\.\d+)*[a-zA-Z]?\s*$"#)
+        let bareNoiseRegex = try? NSRegularExpression(pattern: #"\s+(?:官中|中文版|汉化版|漢化版|机翻版|精翻版|无修版|無修版|步兵版|去码版|完整版|修正版|简体中文|繁体中文)\s*$"#)
+
+        while true {
+            let before = value
+
+            if let versionRegex {
+                let ns = value as NSString
+                if let m = versionRegex.firstMatch(in: value, range: NSRange(location: 0, length: ns.length)) {
+                    value = ns.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                }
             }
-            guard value.hasSuffix(close) else { continue }
-            // 找配对的 open（从末尾往前）
-            guard let range = value.range(of: open, options: .backwards) else { continue }
-            let inner = String(value[range.upperBound..<value.index(before: value.endIndex)])
-            // 只在内部含版本标记时才删（否则它是标题的一部分）
-            if versionMarkers.contains(where: { inner.contains($0) }) {
-                value = String(value[..<range.lowerBound])
-                    .trimmingCharacters(in: .whitespaces)
+
+            for (open, close) in bracketPairs {
+                guard value.hasSuffix(close),
+                      let range = value.range(of: open, options: .backwards) else { continue }
+                let inner = String(value[range.upperBound..<value.index(before: value.endIndex)])
+                let lower = inner.lowercased()
+                let isVersionLike = lower.range(of: #"^v\d"#, options: .regularExpression) != nil
+                if isVersionLike || trailingBracketMarkers.contains(where: { lower.contains($0) }) {
+                    value = String(value[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
             }
+
+            if let bareNoiseRegex {
+                let ns = value as NSString
+                if let m = bareNoiseRegex.firstMatch(in: value, range: NSRange(location: 0, length: ns.length)) {
+                    let stripped = ns.replacingCharacters(in: m.range, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !stripped.isEmpty { value = stripped }
+                }
+            }
+
+            if value == before { break }
         }
 
-        // ③ 压缩多余空白
+        // 压缩多余空白
         if let regex = try? NSRegularExpression(pattern: #"\s{2,}"#) {
             let ns = value as NSString
             value = regex.stringByReplacingMatches(

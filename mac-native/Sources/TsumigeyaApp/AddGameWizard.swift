@@ -20,6 +20,8 @@ struct AddGameWizard: View {
     @State private var selectedEngine: String = ""
     @State private var windowsEntry = ""
     @State private var gameTitle: String = ""
+    @State private var suggestedTitle: String = ""
+    @State private var autoFetchMetadata = true
     @State private var errorMessage: String?
     @State private var isDropTargeted = false
 
@@ -282,11 +284,16 @@ struct AddGameWizard: View {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 10) {
             Button(L("取消")) {
                 store.closeAddGame()
             }
             .keyboardShortcut(.cancelAction)
+
+            Toggle(L("有唯一编号时自动获取资料"), isOn: $autoFetchMetadata)
+                .toggleStyle(.checkbox)
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             Spacer()
 
@@ -349,7 +356,8 @@ struct AddGameWizard: View {
         } else {
             windowsEntry = ""
         }
-        gameTitle = Self.suggestedTitle(forFolder: outcome?.resolvedFolder ?? path)
+        suggestedTitle = Self.suggestedTitle(forFolder: outcome?.resolvedFolder ?? path)
+        gameTitle = suggestedTitle
     }
 
     /// 避免把 `GameData`、`www` 这类常见通用子目录名直接当成游戏名。
@@ -367,17 +375,26 @@ struct AddGameWizard: View {
     private func save(openLookup: Bool) {
         errorMessage = nil
         guard let outcome else { return }
+        let manuallyEdited = gameTitle.trimmingCharacters(in: .whitespacesAndNewlines) != suggestedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let ok = store.addGame(
             title: gameTitle,
             folder: outcome.resolvedFolder,
             engine: selectedEngine,
-            entryPath: windowsEntry
+            entryPath: windowsEntry,
+            titleManuallyEdited: manuallyEdited
         )
         if ok {
             let addedID = store.lastAddedGameID
             store.closeAddGame()
             if openLookup, let addedID {
-                store.beginManualRJ(gameId: addedID)
+                store.beginManualRJ(gameId: addedID, autoSearch: true)
+            } else if autoFetchMetadata, let addedID, let addedGame = store.game(id: addedID) {
+                let codes = store.detectRJ(for: addedGame)
+                if codes.count == 1, let code = codes.first {
+                    store.fetchMeta(gameId: addedID, rj: code)
+                } else if let steamID = DirectWorkReference.detectSteamAppID(inGamePath: addedGame.gamePath) {
+                    store.fetchNativeProvider(gameId: addedID, provider: .steam, externalID: steamID, preview: false)
+                }
             }
         } else {
             errorMessage = store.lastAddGameError ?? L("保存失败")

@@ -23,8 +23,8 @@ final class AppStore {
     let batchMetadata: BatchMetadataCoordinator
     private var saveSessions: [String: SaveSession] = [:]
 
-    init(dlsiteService: DLsiteService? = nil) {
-        metadata = LibraryMetadataStore(service: dlsiteService)
+    init(dlsiteService: DLsiteService? = nil, nativeMetadataService: NativeMetadataService = NativeMetadataService()) {
+        metadata = LibraryMetadataStore(service: dlsiteService, nativeService: nativeMetadataService)
         batchMetadata = BatchMetadataCoordinator(metadata: metadata)
         metadata.languagePreference = { [weak self] in
             guard let self else { return nil }
@@ -46,6 +46,7 @@ final class AppStore {
         metadata.currentGame = { [weak self] id in self?.game(id: id) }
         metadata.readMeta = { [weak self] id in self?.library.metadata(for: id) }
         metadata.didSave = { [weak self] id, meta, raw in self?.library.metadataDidSave(gameId: id, meta: meta, raw: raw) }
+        metadata.syncTitle = { [weak self] id, title, expected in self?.library.syncTitleFromMetadata(id: id, title: title, expected: expected) }
     }
 
     var manualRJFor: String?

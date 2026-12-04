@@ -14,7 +14,7 @@ struct BatchMetaItem: Identifiable {
 
         var title: String { L(rawValue) }
     }
-    let game: GameRecord
+    var game: GameRecord
     var id: String { game.id }
     var state: State = .pending
     var message: String?
@@ -28,10 +28,20 @@ final class BatchMetadataCoordinator {
 
     init(metadata: LibraryMetadataStore) { self.metadata = metadata }
 
+    /// 标题可能随刮削自动同步，判定同一游戏记录时核对 id、路径与引擎。
+    private func isSameGame(_ snapshot: GameRecord, current: GameRecord?) -> Bool {
+        guard let current else { return false }
+        return current.id == snapshot.id
+            && current.gamePath == snapshot.gamePath
+            && current.gameEngine == snapshot.gameEngine
+    }
+
     func confirmSaved(gameId: String) {
-        if batchMetaItems.first(where: { $0.id == gameId })?.game == metadata.currentGame(gameId) {
-            setBatchMeta(gameId, state: .saved, message: L("已确认关联并保存。"))
-        }
+        guard let index = batchMetaItems.firstIndex(where: { $0.id == gameId }),
+              let current = metadata.currentGame(gameId),
+              isSameGame(batchMetaItems[index].game, current: current) else { return }
+        batchMetaItems[index].game = current
+        setBatchMeta(gameId, state: .saved, message: L("已确认关联并保存。"))
     }
 
     /// 游戏管理可以在删除部分失败前撤销队列快照，防止尚未开始的旧任务重新补回资料。
@@ -83,7 +93,7 @@ final class BatchMetadataCoordinator {
                 guard batchMetaItems.first(where: { $0.id == item.id })?.state == .pending else { continue }
                 guard !Task.isCancelled, batchMetaToken == token else { break }
                 let id = item.id
-                guard metadata.currentGame(id) == item.game else {
+                guard let current = metadata.currentGame(id), isSameGame(item.game, current: current) else {
                     setBatchMeta(id, state: .skipped, message: L("游戏已移除或发生变化，请重新准备列表。"))
                     continue
                 }
@@ -93,7 +103,15 @@ final class BatchMetadataCoordinator {
                 }
                 batchMetaCurrentID = id
                 setBatchMeta(id, state: .running)
-                if let associated = metadata.meta(for: id), associated.work.isExternal {
+                if let associated = metadata.meta(for: id), associated.work.isNativeDirectSource,
+                   let source = associated.work.source,
+                   let provider = MetadataProviderKind(rawValue: source),
+                   let externalID = associated.work.externalID ?? associated.work.sourceURLs.first {
+                    metadata.fetchNativeProvider(gameId: id, provider: provider, externalID: externalID, preview: false)
+                    await metadata.waitForFetch(gameId: id)
+                    guard !Task.isCancelled, batchMetaToken == token else { break }
+                    finishBatchFetch(item)
+                } else if let associated = metadata.meta(for: id), associated.work.isExternal {
                     setBatchMeta(id, state: .skipped, message: L("外部作品请在详情中预览补全；批量任务不自动调用付费 AI。"))
                 } else if let associated = metadata.meta(for: id) {
                     metadata.fetchMeta(gameId: id, rj: associated.work.rj, refresh: true, category: associated.work.category)
@@ -101,7 +119,7 @@ final class BatchMetadataCoordinator {
                     guard !Task.isCancelled, batchMetaToken == token else { break }
                     finishBatchFetch(item)
                 } else {
-                    let numbers = metadata.detectRJ(for: item.game)
+                    let numbers = metadata.detectRJ(for: current)
                     if numbers.count == 1, let rj = numbers.first {
                         metadata.fetchMeta(gameId: id, rj: rj)
                         await metadata.waitForFetch(gameId: id)
@@ -109,10 +127,15 @@ final class BatchMetadataCoordinator {
                         finishBatchFetch(item)
                     } else if numbers.count > 1 {
                         setBatchMeta(id, state: .needsConfirmation, message: L("检测到多个编号，请核对后关联：") + numbers.joined(separator: "、"))
+                    } else if let steamAppID = DirectWorkReference.detectSteamAppID(inGamePath: current.gamePath) {
+                        metadata.fetchNativeProvider(gameId: id, provider: .steam, externalID: steamAppID, preview: false)
+                        await metadata.waitForFetch(gameId: id)
+                        guard !Task.isCancelled, batchMetaToken == token else { break }
+                        finishBatchFetch(item)
                     } else {
-                        let keyword = item.game.gameTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? DlsiteLookup.fallbackKeyword(fromPath: item.game.gamePath)
-                            : DlsiteLookup.searchKeyword(from: item.game.gameTitle)
+                        let keyword = current.gameTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? DlsiteLookup.fallbackKeyword(fromPath: current.gamePath)
+                            : DlsiteLookup.searchKeyword(from: current.gameTitle)
                         guard !keyword.isEmpty else {
                             setBatchMeta(id, state: .needsConfirmation, message: L("没有可用的名称或编号，请手动查找。"))
                             continue
@@ -121,7 +144,7 @@ final class BatchMetadataCoordinator {
                         await metadata.waitForSearch(gameId: id)
                         guard !Task.isCancelled, batchMetaToken == token else { break }
                         guard batchMetaItems.first(where: { $0.id == id })?.state == .running else { continue }
-                        guard metadata.currentGame(id) == item.game else {
+                        guard isSameGame(item.game, current: metadata.currentGame(id)) else {
                             setBatchMeta(id, state: .skipped, message: L("游戏已移除或发生变化。"))
                             continue
                         }
@@ -139,11 +162,13 @@ final class BatchMetadataCoordinator {
     }
 
     private func finishBatchFetch(_ item: BatchMetaItem) {
-        guard batchMetaItems.first(where: { $0.id == item.id })?.state == .running else { return }
-        guard metadata.currentGame(item.id) == item.game else {
+        guard let index = batchMetaItems.firstIndex(where: { $0.id == item.id }),
+              batchMetaItems[index].state == .running else { return }
+        guard let current = metadata.currentGame(item.id), isSameGame(item.game, current: current) else {
             setBatchMeta(item.id, state: .skipped, message: L("游戏已移除或发生变化。"))
             return
         }
+        batchMetaItems[index].game = current
         if let error = metadata.metaError[item.id] {
             setBatchMeta(item.id, state: .failed, message: error)
         } else if metadata.metaNotice[item.id] != nil {

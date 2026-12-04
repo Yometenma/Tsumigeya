@@ -65,16 +65,8 @@ struct SettingsPage: View {
                 .accessibilityLabel(L("展开侧边栏"))
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("设置"))
-                    .font(.system(size: 16, weight: .bold))
-                Text(selectedGroup == .metadata
-                     ? L("语言与选项自动保存，AI 密钥需点击保存。")
-                     : L("更改后自动保存，无需另外确认。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+            Text(L("设置"))
+                .font(.system(size: 16, weight: .bold))
 
             Spacer(minLength: 12)
 
@@ -347,7 +339,7 @@ private struct GlobalTranslationServiceSection: View {
 
                         SettingsFieldBlock(
                             label: L("接口密钥（本机免密服务可留空）"),
-                            hint: L("密钥只保存在系统钥匙串；远程服务需 HTTPS，本机服务允许 HTTP。")
+                            hint: L("密钥仅保存在系统钥匙串。")
                         ) {
                             SecureField("", text: $key)
                                 .formFieldStyle()
@@ -457,7 +449,7 @@ struct SettingRow: View {
         case .metadataPreferredLanguage:
             SettingsControlRow(
                 title: L("作品信息优先语言"),
-                subtitle: L("抓取商品详情页时优先显示的语言（不影响游戏本身的语言）。")
+                subtitle: L("抓取资料时优先使用的语言（不影响游戏内语言）")
             ) {
                 Picker("", selection: stringBinding(key)) {
                     ForEach(MetadataLanguage.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
@@ -469,7 +461,7 @@ struct SettingRow: View {
         case .metadataFallbackLanguage:
             SettingsControlRow(
                 title: L("缺失时回退语言"),
-                subtitle: L("优先语言无简介或译文时自动改用此语言；已有资料请手动刷新。")
+                subtitle: L("优先语言缺失时的备用语言")
             ) {
                 Picker("", selection: stringBinding(key)) {
                     Text(L("不回退")).tag("none")
@@ -567,7 +559,7 @@ struct SettingRow: View {
         case .metadataSearchProvider:
             SettingsControlRow(
                 title: L("按名称搜索的方式"),
-                subtitle: L("查找非 DLsite 作品时的联网搜索来源；独立搜索不要求模型本身具备联网能力。")
+                subtitle: L("仅用于「AI／手动」页签的联网搜索")
             ) {
                 Picker("", selection: stringBinding(key)) {
                     Text(L("关闭联网搜索")).tag("disabled")
@@ -620,10 +612,7 @@ struct SettingRow: View {
             }
 
         case .appearance:
-            SettingsControlRow(
-                title: L("外观"),
-                subtitle: L("选择浅色、深色，或跟随系统自动切换。")
-            ) {
+            SettingsControlRow(title: L("外观")) {
                 Picker("", selection: Binding(
                     get: { store.settingString(.appearance) },
                     set: { store.setSetting(.appearance, .string($0)) }
@@ -640,7 +629,6 @@ struct SettingRow: View {
         case .language:
             SettingsControlRow(
                 title: L("界面语言"),
-                subtitle: L("切换后界面立即生效；系统为其他语言时默认显示英文。"),
                 stacked: true
             ) {
                 Picker("", selection: Binding(
@@ -658,10 +646,7 @@ struct SettingRow: View {
             }
 
         case .preferredLanguage:
-            SettingsControlRow(
-                title: L("首选语言版本"),
-                subtitle: L("优先识别并推荐此语言的游戏目录。")
-            ) {
+            SettingsControlRow(title: L("首选语言版本")) {
                 Picker("", selection: stringBinding(key)) {
                     Text(L("不启用")).tag("none")
                     Text(L("中文")).tag("zh")
@@ -705,7 +690,7 @@ struct SettingRow: View {
         case .deletionConfirmation:
             SettingsControlRow(
                 title: L("删除游戏前弹确认"),
-                subtitle: L("从游戏库移除前弹出确认框（不会删除磁盘上的游戏本体）。")
+                subtitle: L("仅从列表移除，不删除磁盘文件")
             ) {
                 Toggle("", isOn: Binding(
                     get: { store.settingBool(.deletionConfirmation) },
@@ -742,6 +727,17 @@ struct SettingRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+            }
+
+        case .metadataExternalConsent:
+            SettingsControlRow(
+                title: L("记住外部 AI／搜索发送同意"),
+                subtitle: L("开启后，在「AI／手动」页联网查找或整理公开网页时不再每次重复勾选确认（可能产生接口费用）。")
+            ) {
+                Toggle("", isOn: boolBinding(.metadataExternalConsent))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
             }
         }
     }

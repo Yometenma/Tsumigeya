@@ -68,11 +68,32 @@ struct BatchMetadataTests {
         #expect(f.store.meta(for: "1")?.work.rj == "RJ123456")
         #expect(f.store.meta(for: "2") == nil)
         #expect(f.store.searchHits["2"]?.count == 1)
-        #expect(f.store.game(id: "1")?.gameTitle == "本地游戏")
+        #expect(f.store.game(id: "1")?.gameTitle == "网络作品")
         f.store.selectSearchHit(gameId: "2", rj: "RJ123456")
         try await f.wait { !f.store.fetchingMeta.contains("2") }
         #expect(f.store.applyMetaPreview(gameId: "2"))
         #expect(f.store.batchMetaItems.last?.state == .saved)
+        // 游戏 1 已占用了「网络作品」，游戏 2 同步时自动跳过重名冲突而不影响保存。
+        #expect(f.store.game(id: "2")?.gameTitle == "本地游戏")
+    }
+
+    @Test("收起弹窗允许批量任务在后台继续完成")
+    func hideSheetKeepsRunning() async throws {
+        let f = try BatchFixture([game("1", "/fixture/RJ123456/Game.exe")])
+        defer { f.cleanup() }
+        await f.load()
+        await f.transport.hold()
+        f.store.isBatchMetaPresented = true
+        f.store.prepareBatchMeta(refreshAssociated: false)
+        f.store.startBatchMeta()
+        let end = ContinuousClock.now.advanced(by: .seconds(3))
+        while await f.transport.requests.isEmpty, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+        f.store.hideBatchMetaSheet()
+        #expect(!f.store.isBatchMetaPresented)
+        #expect(f.store.batchMetaRunning)
+        await f.transport.release()
+        try await f.wait { !f.store.batchMetaRunning }
+        #expect(f.store.batchMetaItems.first?.state == .saved)
     }
 
     @Test("刷新保留手改，默认跳过已关联，使用当前筛选范围")

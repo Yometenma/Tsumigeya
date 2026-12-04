@@ -53,7 +53,7 @@ public enum EngineArgsLabels {
     private static let basicKeyOrder: [String: [String]] = [
         "nwjs": ["fullscreen", "version"],
         "tyrano": ["fullscreen", "version"],
-        "mkxpz": ["fullscreen", "vsync", "defScreenW", "defScreenH"],
+        "mkxpz": ["fullscreen", "mouseControl", "mouseMapMove", "vsync", "defScreenW", "defScreenH"],
         "easyrpg": ["fullscreen", "scaling", "vsync", "showFps"],
         "nscripter": ["fullscreen", "encoding"],
         "wine": ["locale", "executable"],
@@ -72,6 +72,8 @@ public enum EngineArgsLabels {
             "version": "如果游戏黑屏、闪退或画面异常，可尝试切换其他版本。",
         ],
         "mkxpz": [
+            "mouseControl": "为原本仅支持键盘的 RPG Maker XP/VX/VX Ace 游戏启用鼠标点选菜单、推进对话与右键取消。",
+            "mouseMapMove": "开启鼠标操作时，在地图界面左键点击可自动寻路移动；如与魔改移动脚本冲突可单独关闭。",
             "vsync": "开启可减少画面撕裂；如果感觉操作有延迟可关闭。",
             "defScreenW": "填 0 表示使用游戏默认窗口宽度。",
             "defScreenH": "填 0 表示使用游戏默认窗口高度。",
@@ -124,6 +126,8 @@ public enum EngineArgsLabels {
         "mkxpz": [
             "rgssVersion": "RGSS 版本",
             "fullscreen": "全屏启动",
+            "mouseControl": "鼠标操作",
+            "mouseMapMove": "地图点击移动",
             "vsync": "垂直同步",
             "preferMetalRenderer": "Metal 渲染后端（关闭则用 OpenGL）",
             "syncToRefreshrate": "同步显示器刷新率",

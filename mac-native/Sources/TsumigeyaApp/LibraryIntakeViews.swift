@@ -14,7 +14,7 @@ struct BatchImportView: View {
     @State private var hideExisting = false
     @State private var scanTask: Task<Void, Never>?
     @State private var scanToken: UUID?
-    @State private var summary = L("选择存放多个游戏的文件夹，扫描后勾选要加入的作品。")
+    @State private var summary = ""
     @State private var warnings: [String] = []
     @State private var error: String?
     @State private var didAutoScan = false
@@ -117,10 +117,12 @@ struct BatchImportView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("批量入库"))
                     .font(.system(size: 15.5, weight: .bold))
-                Text(summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
 
             Spacer(minLength: 10)
@@ -128,11 +130,11 @@ struct BatchImportView: View {
             if scanToken != nil {
                 Button(L("取消扫描")) { cancelScan() }
                     .buttonStyle(.bordered)
-            } else {
+            } else if !candidates.isEmpty {
                 Button {
                     chooseRoot()
                 } label: {
-                    Label(candidates.isEmpty ? L("选择目录并扫描…") : L("重新选择目录…"), systemImage: "folder")
+                    Label(L("重新选择目录…"), systemImage: "folder")
                         .font(.system(size: 12.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -155,14 +157,14 @@ struct BatchImportView: View {
 
             Spacer()
 
-            Text(L("仅加入游戏库清单，不会移动文件或自动联网。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Button(L("添加并补全资料")) {
+                commitBatch(startMetadata: true)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canAdd)
 
             Button {
-                let chosen = candidates.filter { selected.contains($0.id) }
-                if store.addBatch(chosen) { dismiss() }
-                else { error = store.lastAddGameError }
+                commitBatch(startMetadata: false)
             } label: {
                 Text(String(format: L("添加所选（%@）"), "\(selected.count)"))
                     .font(.system(size: 12.5, weight: .semibold))
@@ -185,6 +187,22 @@ struct BatchImportView: View {
         .padding(.vertical, 14)
     }
 
+    private func commitBatch(startMetadata: Bool) {
+        let beforeIDs = Set(store.games.map(\.id))
+        let chosen = candidates.filter { selected.contains($0.id) }
+        guard store.addBatch(chosen) else {
+            error = store.lastAddGameError
+            return
+        }
+        let added = store.games.filter { !beforeIDs.contains($0.id) }
+        dismiss()
+        if startMetadata && !added.isEmpty {
+            store.prepareBatchMeta(games: added, refreshAssociated: false)
+            store.isBatchMetaPresented = true
+            store.startBatchMeta()
+        }
+    }
+
     // MARK: - 主体状态
 
     private var emptyGuideCard: some View {
@@ -196,11 +214,11 @@ struct BatchImportView: View {
             VStack(spacing: 5) {
                 Text(L("选择一个存放多个游戏的文件夹"))
                     .font(.system(size: 15, weight: .semibold))
-                Text(L("启动器会自动向下扫描最多三层目录，识别各引擎作品后由你勾选确认入库。"))
+                Text(L("自动识别子目录中的各引擎作品，勾选后入库。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 440)
+                    .frame(maxWidth: 420)
             }
 
             Button {
@@ -214,10 +232,6 @@ struct BatchImportView: View {
                     .background(Color.tsumigeyaPrimaryFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-
-            Text(L("最多扫描 2000 个目录、200 个候选；个别未识别到的作品可使用单个添加。"))
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
@@ -230,9 +244,6 @@ struct BatchImportView: View {
             ProgressView()
             Text(L("正在扫描游戏目录…"))
                 .font(.callout.weight(.medium))
-            Text(L("识别游戏引擎结构不会修改任何文件，可随时取消。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -453,7 +464,7 @@ struct RelocateGameView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("重新定位游戏目录"))
                         .font(.system(size: 15, weight: .bold))
-                    Text(L("只更新文件夹位置，保留作品资料、分类、游玩时长与启动设置。"))
+                    Text(L("仅更新目录位置，资料、分类与存档均保留。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -495,13 +506,8 @@ struct RelocateGameView: View {
                 // 选择新目录卡片
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("新的游戏目录"))
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(L("请选择移动后的同一游戏文件夹（不会移动任何文件或存档）。"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(L("新的游戏目录"))
+                            .font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Button(candidate == nil ? L("选择新目录…") : L("重新选择…")) {
                             chooseFolder()
