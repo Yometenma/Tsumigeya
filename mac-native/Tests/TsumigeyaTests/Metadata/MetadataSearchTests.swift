@@ -209,8 +209,7 @@ struct MetadataSearchStateTests {
         let (dir, store) = try await fixture(); defer { try? FileManager.default.removeItem(at: dir) }
         store.setSetting(.metadataSearchProvider, .string("custom"))
         let log = SearchRequestLog()
-        // 响应被闸门挡住：可以确定「请求已发出、响应还没回来」，再关闭查找。
-        // 原来靠 100ms sleep 赌这个窗口，机器一忙就会变成「响应先到、后关闭」，判据随机变红。
+        // 用闸门卡住响应，确定性地在请求进行中关闭查找。
         let gate = SearchResponseGate()
         store.metadata.searchService = {
             var settings = MetadataSearchSettings(); settings.provider = .custom; settings.endpoint = "https://search.example/api"

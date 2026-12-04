@@ -11,7 +11,7 @@ swift build
 swift test --no-parallel
 ```
 
-默认测试套件包含离屏 `NSWindow` 渲染与 OCR 回归；如需导出全套静态页面图做视觉核对，可运行独立快照入口（产物放入 `.dev-scratch/`，用完清理，不提交）：
+如需导出全套静态页面图做视觉核对，可运行独立快照入口（产物放入 `.dev-scratch/`，用完清理，不提交）：
 
 ```bash
 mkdir -p ../.dev-scratch/ui

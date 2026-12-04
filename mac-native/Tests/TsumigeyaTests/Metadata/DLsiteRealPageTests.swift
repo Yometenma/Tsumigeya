@@ -120,15 +120,8 @@ struct DlsiteRealPageTests {
     }
 }
 
-// MARK: - 第二个真实样本（暴露「多个 contents」的 bug）
+// MARK: - 多样本解析（页面含多处 `contents` 字样）
 
-/// 本 suite 存在的理由：单个样本会掩盖 bug。
-///
-/// `extractContentsJSON` 若用 `html.range(of: "contents")` 找第一个 `contents`，RJ294126 的页面里只有 1 处
-/// （就是 `var contents`），测试全过；而 RJ331590 的页面里有 7 处 —— 前 6 处是 HTML class 名
-/// `work_parts_multitype_item type_contents`，第 7 处才是 `var contents = {...}`。
-/// 从第一个 `contents` 往后找 `{` 会扫到无关内容导致解析失败：meta 兜底仍成功（标题 / 社团 / 封面都对），
-/// 界面上看起来能用，但 `work_type` / `ageRating` 永远是空。两个真实样本才能暴露它。
 @Suite("真实页面：两个样本")
 struct DlsiteTwoSampleTests {
 

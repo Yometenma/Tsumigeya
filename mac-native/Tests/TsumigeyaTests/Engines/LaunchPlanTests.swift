@@ -86,14 +86,7 @@ struct BinaryPathsTests {
 @Suite("Game.ini 解析")
 struct GameIniTests {
 
-    /// CRLF 必须正确切行。
-    ///
-    /// `text.split(separator: "\n")` 对 CRLF 文件只切出 1 行：Swift 的 String 按 Character（字素簇）比较，
-    /// 而 `\r\n` 是一个 Character，匹配不到 `"\n"`。
-    /// 后果不报错却极隐蔽：`[Game]` 那行变成整串带 `\r\n` 的文本，section 永远不等于 `"game"`，
-    /// RTP / Library / Scripts 一个都读不到，rgssVersion 推不出来，mkxp.json 里只写 gameFolder；
-    /// 而游戏照样能启动（mkxp-z 会自己猜版本），问题被完全掩盖。
-    /// 真实的 `Game.ini` 正是 CRLF（`5b47 616d 655d 0d0a`）。
+    /// Swift String 按字素簇把 `\r\n` 视为单字符，必须用 `.newlines` 切行而非 `split(separator: "\n")`。
     @Test("CRLF 文件能正确切行")
     func crlfSplitsProperly() throws {
         let tmp = FileManager.default.temporaryDirectory

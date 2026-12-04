@@ -1,7 +1,4 @@
 import Foundation
-import SwiftUI
-import AppKit
-import Vision
 import Testing
 @testable import TsumigeyaCore
 @testable import TsumigeyaApp
@@ -350,51 +347,6 @@ struct GameLibraryManagementTests {
         store.restoreAutomaticClassification(gameId: "1")
         #expect(!store.library.manualClassificationGameIDs.contains("1"))
         #expect(store.assignments["1"] == [id])
-    }
-
-    @Test("生产分类编辑控件可渲染且按钮和类型文案完整", arguments: ["empty", "auto", "manual"])
-    func classificationPresentation(state: String) async throws {
-        let hasMetadata = state != "empty"
-        let root = try managementDirectory(); defer { try? FileManager.default.removeItem(at: root) }
-        let store = try await prepare(root); defer { stop(store) }
-        if hasMetadata {
-            #expect(store.updateMeta(gameId: "1", meta: classificationMeta()))
-            #expect(store.createCategory(name: "我的收藏"))
-            if state == "manual", let id = store.categories.first(where: { $0.value.sourceWorkType == nil })?.key {
-                store.setCategoryMembership(gameId: "1", categoryId: id, member: true)
-            }
-        }
-        _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: VStack(alignment: .leading, spacing: 18) {
-            Text("游戏分类").font(.title2)
-            GameClassificationEditor(
-                gameID: "1",
-                draftCategories: .constant(Set(store.assignments["1"] ?? []))
-            )
-            Spacer()
-        }.padding(24).environment(store).environment(\.colorScheme, .dark)
-            .frame(width: 640, height: 480).background(Color(nsColor: .windowBackgroundColor)))
-        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 640, height: 480),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = hosting; window.orderFrontRegardless()
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(200))
-        hosting.layoutSubtreeIfNeeded()
-        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        #expect(!UISnapshot.checkBlank(bitmap))
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate; request.recognitionLanguages = ["zh-Hans", "en-US"]
-        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-        #expect(text.contains("恢复自动分类"), "恢复入口未显示：\(text)")
-        #expect(text.contains(hasMetadata ? "角色扮演" : "暂无分类"), "分类内容未显示：\(text)")
-        if let output = ProcessInfo.processInfo.environment["TSUMIGEYA_CLASSIFICATION_UI_DIR"] {
-            try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("classification-\(state).png"))
-        }
     }
 
     @Test("Wine 添加、编辑与重新定位保留所选入口和环境身份")

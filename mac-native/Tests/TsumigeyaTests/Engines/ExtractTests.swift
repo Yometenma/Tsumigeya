@@ -434,12 +434,7 @@ struct ExtractRoundTripTests {
         return archive
     }
 
-    /// 负对照：先证明「LANG 为空 → 中文名变八进制」在本机确实存在。
-    ///
-    /// 没有这一条，下面的往返测试可能是「这台机器恰好有 LANG」而假绿，
-    /// 而这个问题的要害正是「在别的机器或别的启动方式下才出现」。
-    /// macOS 26.6.2 / bsdtar 3.5.3 的表现：无 LANG / LC_ALL 时输出 `./\344\270\255\346\226\207 ...`，
-    /// `LANG=en_US.UTF-8` 时输出 `./中文 文件名.txt`。
+    /// 负对照：验证无 LANG / LC_ALL 时 bsdtar 会将中文名输出为八进制转义。
     @Test("负对照：LANG 为空时中文名确实会变成八进制转义")
     func bsdtarOctalEscapeReproduced() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")
@@ -659,14 +654,7 @@ struct UnsafeArchiveTests {
         #expect(!FileManager.default.fileExists(atPath: tmp.path("out")))
     }
 
-    /// 记录真实行为：名字里含字面换行的条目，bsdtar 的 `-tf` 会输出成 `\n` 两个字符（反斜杠加 n），不是真换行。
-    ///
-    /// 头里的名字是真的 0x0A，而 `-tf` 输出是 `a \n b . t x t`。这与「LANG 为空时的八进制转义」是同一条机制：
-    /// bsdtar 对所有不可打印字符（非 ASCII 名、换行、控制字符）统一输出反斜杠转义。
-    /// 好处是「拒绝反斜杠」判据顺带挡住了「靠换行把恶意路径藏进文件名」；代价是名字里真有换行的合法条目也被拒
-    /// （接受这个代价：游戏包里带换行文件名极端罕见，而放宽判据等于给路径穿越开门）。
-    /// `listingEntries` 是按字节切行的（能吃 CRLF），所以文件名里那种 `\n` 会落地成真正的换行；
-    /// 若名字里还有反斜杠，就会判 unsafe。
+    /// bsdtar 会把文件名里的字面换行输出成反斜杠转义 `\n`，命中反斜杠拒绝规则。
     @Test("名字里的字面换行会被 tar 转义成反斜杠+n，于是整条被拒（真实行为）")
     func newlineNameIsEscapedThenRejected() throws {
         try #require(Extract.hasSystemTar(), "解压集成测试需要系统 tar，不能跳过后算通过")

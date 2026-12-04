@@ -245,13 +245,7 @@ struct EngineDetectionTests {
         #expect(result?.folder != "tyrano")
     }
 
-    /// `.app` 路径能让 `files` 规则生效，但 `extensions` 规则不命中。
-    ///
-    /// RenPy 的规则是 `extensions: ["py","exe","sh"]` 加 `files: ["renpy"]` 且 `all_required: true`。
-    /// 当 exe 是 `/games/Renpy.app` 时扩展名是 `app`，不在 `[py, exe, sh]` 里，`extMatch = false`；
-    /// `all_required` 要求 `needExt && needFiles`，整体不成立。
-    /// 也就是说 `.app` 包必须走强命中这条路，而扩展名挡在前面；现有规则只解决探测点用哪个目录。
-    /// 这条测试记录事实，守住「行为没变」；将来给 `.app` 单独放行扩展名时会先在这里红。
+    /// `.app` 不在 Ren'Py 的扩展名白名单内，`all_required` 规则下不会强命中。
     @Test("Ren'Py 的 .app：扩展名规则不命中（记录真实行为）")
     func renpyAppExtensionMismatch() {
         let fake = FakeFS(["/games/Renpy.app/renpy"])

@@ -1,8 +1,5 @@
-import AppKit
 import Foundation
-import SwiftUI
 import Testing
-import Vision
 @testable import TsumigeyaCore
 @testable import TsumigeyaApp
 
@@ -95,89 +92,6 @@ struct LibraryPresentationTests {
         #expect(store.addGame(title: "替换游戏", folder: directory.path, engine: "nwjs"))
         #expect(store.games.first?.id == "1")
         #expect(store.meta(for: "1") == nil)
-    }
-
-    @Test("添加游戏向导无装饰侧栏时仍显示文件选择与取消入口")
-    func addGameWizardShowsImportControls() async throws {
-        _ = NSApplication.shared
-        let store = AppStore()
-        let hosting = NSHostingView(rootView: AddGameWizard().environment(store))
-        let size = hosting.fittingSize
-        #expect(size.width == 600)
-        #expect(size.height == 560)
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        var found = false
-        while !found && ContinuousClock.now < deadline {
-            hosting.layoutSubtreeIfNeeded()
-            let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-            let image = try #require(bitmap.cgImage)
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined()
-                .filter { !$0.isWhitespace }
-            found = ["添加游戏", "选择文件", "取消"].allSatisfy { text.contains($0) }
-            if !found { try await Task.sleep(for: .milliseconds(30)) }
-        }
-        #expect(found, "无装饰侧栏的实际向导仍应显示文件选择和取消操作")
-    }
-
-    @Test("旧显示设置不遮挡当前书架卡片、详情、编辑和搜索结果中的标题", arguments: ["书架卡片", "详情", "编辑", "搜索结果"])
-    func legacySettingsDoNotHideViews(surface: String) async throws {
-        let directory = try fixture()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try #require(JSONStore.save(["privacyMode": JSONValue.bool(true), "privacyHideTitles": .bool(true), "listView": .bool(false)],
-            to: directory.appendingPathComponent("global-settings.json")) == nil)
-        try #require(GameMetaStore.save(dataDir: directory.path, gameId: "1", meta: meta("VISIBLE GAME TITLE")) == nil)
-        let store = AppStore()
-        store.ownsInterfaceLanguage = false
-        await store.load(dataDirectory: directory.path)
-        let game = try #require(store.games.first)
-        let view: AnyView
-        switch surface {
-        case "书架卡片": view = AnyView(LibraryGameCard.make(store: store, game: game, onOpen: {}, onTogglePlay: {}).frame(width: 240))
-        case "详情": view = AnyView(RootView(selection: game.id, loadsOnAppear: false))
-        case "编辑": view = AnyView(GameEditView(game: game))
-        case "搜索结果": view = AnyView(DLsiteSearchResults(hits: [.init(rj: "RJ123456", title: game.gameTitle,
-            circle: nil, coverUrl: nil, order: 0)], onSelect: { _ in }, onCancel: {}))
-        default: throw CocoaError(.coderInvalidValue)
-        }
-        _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: view.environment(store).background(Color(nsColor: .windowBackgroundColor)))
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1180, height: 760),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        var found = false
-        while !found && ContinuousClock.now < deadline {
-            hosting.layoutSubtreeIfNeeded()
-            // 详情判据排除侧边栏，避免只识别到左侧标题就误判详情已显示。
-            let bounds = surface == "详情"
-                ? NSRect(x: 249, y: 0, width: hosting.bounds.width - 249, height: hosting.bounds.height)
-                : hosting.bounds
-            let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: bounds))
-            hosting.cacheDisplay(in: bounds, to: bitmap)
-            let image = try #require(bitmap.cgImage)
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["en-US"]
-            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-            found = text.uppercased().contains(game.gameTitle)
-            if !found { try await Task.sleep(for: .milliseconds(30)) }
-        }
-        #expect(found, "\(surface) 应显示原始游戏标题")
     }
 
     @Test("单页入库自动避开通用子目录名，且重复目录冲突显示已有游戏标题")

@@ -1,9 +1,4 @@
-// ONS（NScripter）的启动方案：目录参数、脚本编码、字体、全屏。
-//
-// 这些断言钉的是「换 ONSyuri 之后仍然能跑」的判据：
-//   · 目录必须走 `-r`（ONScripter 没有位置参数，裸目录会被忽略）
-//   · 编码必须显式给 `--enc`（ONSyuri 自己的默认是 gbk，日文原版会乱码）
-//   · 游戏没自带字体时要用系统 CJK 字体补 `-f`（否则一个字都画不出来）
+// ONSyuri 启动参数：-r 指定目录、显式 --enc、缺自带字体时回落系统 CJK 字体。
 import Foundation
 import Testing
 

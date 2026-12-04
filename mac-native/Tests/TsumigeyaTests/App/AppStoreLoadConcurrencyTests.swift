@@ -70,13 +70,7 @@ struct AppStoreLoadConcurrencyTests {
         #expect(store.isLoading == false)
     }
 
-    /// 读盘不占主 actor：判据是顺序，不是拍数或耗时。
-    ///
-    /// 这里不注入读盘实现：注入的闭包自己决定在哪个执行器上跑，测出来就不是生产路径（注入版本把读盘放回主 actor 也照样通过）。
-    /// 做法：`load()` 进行中从后台线程往主 actor 排一个 ping，记录它落地时 `load` 是否已经结束。
-    /// 读盘在主线程同步跑时主 actor 整段被占，ping 只能等 `load` 返回后落地；读盘在后台时 ping 会在 `load` 结束前落地。
-    /// 不用拍数或最长停顿：计时判据与并行套件抢主 actor 时会误报。顺序判据不受调度抖动影响，
-    /// 单次尝试仍可能测不到，所以最多重试 3 次，有一次测到即成立。
+    /// 通过后台向主 actor 排 ping 验证冷启动读盘未阻塞主线程（顺序判据，避免计时抖动）。
     @Test("读盘期间主 actor 仍在服务：冷启动不压住首帧")
     func readKeepsMainActorResponsive() async throws {
         let dir = try directory("responsive"); defer { try? FileManager.default.removeItem(at: dir) }

@@ -6,9 +6,7 @@
 swift test --no-parallel
 ```
 
-`TsumigeyaTests` 按职责分为 8 个子目录：`App`、`CoreData`、`Engines`、`Library`、`Metadata`、`Saves`、`Settings`、`Assist`；`Fixtures/` 存放真实页面样本，通过 `Bundle.module` 读取。
-
-> 默认套件含离屏 `NSWindow` 渲染测试，运行期间可能短暂出现窗口，属正常现象。
+`TsumigeyaTests` 按职责分为 8 个子目录：`App`、`CoreData`、`Engines`、`Library`、`Metadata`、`Saves`、`Settings`、`Assist`；`Fixtures/` 存放真实页面样本，通过 `Bundle.module` 读取。默认套件专注逻辑、状态机、数据安全与本地化校验，不启动离屏窗口或 OCR。
 
 ## 条件测试（依赖外部环境）
 

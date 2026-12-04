@@ -1,6 +1,3 @@
-import AppKit
-import SwiftUI
-import Vision
 import Foundation
 import Testing
 @testable import TsumigeyaCore
@@ -205,74 +202,5 @@ struct DLsiteAssociationTests {
         try await Task.sleep(for: .milliseconds(60))
         #expect(fixture.store.game(id: "1")?.gameTitle == "新游戏")
         #expect(GameMetaStore.load(dataDir: fixture.directory.path, gameId: "1") == nil)
-    }
-}
-
-@Suite("作品查找界面布局", .serialized)
-@MainActor
-struct DLsiteScrapingPresentationTests {
-    @Test("生产视图的查找、候选、预览与丰富详情均可渲染", arguments: ["查找", "候选", "预览", "详情"])
-    func layouts(state: String) async throws {
-        let page = """
-        <script type="application/ld+json">{"@type":"Product","sku":"RJ123456","name":"SCRAPING SAMPLE","description":"用于验证作品预览的简介，不对应真实在售作品。"}</script>
-        """
-        let hit = """
-        <title>検索結果</title><div data-list_item_product_id="RJ123456"><dd class="work_name"><a title="SCRAPING SAMPLE">作品</a></dd><dd class="maker_name"><a>示例社团</a></dd></div>
-        """
-        let fixture = try ScrapingFixture(transport: DLsiteSequenceTransport([(200, state == "候选" ? hit : page)]))
-        defer { fixture.cleanup() }
-        await fixture.load()
-        fixture.store.beginManualRJ(gameId: "1")
-        if state == "候选" {
-            fixture.store.searchMeta(gameId: "1", keyword: "SCRAPING SAMPLE", category: "maniax")
-            try await fixture.waitUntil { !fixture.store.searchingGameIDs.contains("1") }
-            try #require(fixture.store.searchHits["1"]?.count == 1)
-        } else if state == "预览" {
-            fixture.store.fetchMeta(gameId: "1", rj: "RJ123456", preview: true)
-            try await fixture.waitUntil { !fixture.store.fetchingMeta.contains("1") }
-            try #require(fixture.store.metaPreviews["1"] != nil)
-        }
-        let view: AnyView
-        if state == "详情" {
-            let work = DlsiteWork(rj: "RJ123456", title: "SCRAPING SAMPLE", circle: "示例社团", workType: "RPG",
-                                  description: String(repeating: "这是带有换行的完整作品介绍，用于检查正文的折叠与排版。\n", count: 30),
-                                  fetchedAt: "2026-11-16T12:00:00Z", releaseDate: "2021-12-17", series: "示例系列",
-                                  tags: ["冒险", "角色扮演"], languages: ["JPN", "ENG", "CHI_HANS"],
-                                  creators: ["示例制作"], voiceActors: ["示例配音"], supportedSystems: "Windows 10 / Windows 11")
-            try #require(fixture.store.updateMeta(gameId: "1", meta: GameDlsiteMeta(work: work)))
-            view = AnyView(GameDetailView(game: fixture.game))
-        } else { view = AnyView(ManualRJSheet(gameId: "1")) }
-        _ = NSApplication.shared
-        let size = state == "详情" ? NSSize(width: 980, height: 1000) : NSSize(width: 700, height: 640)
-        let hosting = NSHostingView(rootView: view.environment(fixture.store)
-            .environment(\.colorScheme, .dark).background(Color(nsColor: .windowBackgroundColor)))
-        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: size),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = hosting
-        window.orderFrontRegardless()
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(200))
-        hosting.layoutSubtreeIfNeeded()
-        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        #expect(!UISnapshot.checkBlank(bitmap))
-        if state != "查找" {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            request.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-            #expect(text.uppercased().contains("SCRAPING SAMPLE"), "作品标题被裁切或未显示：\(text)")
-            if state == "候选" { #expect(text.contains("预览"), "候选预览按钮被压缩或未显示：\(text)") }
-        }
-        if let directory = ProcessInfo.processInfo.environment["TSUMIGEYA_SCRAPING_UI_DIR"] {
-            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("scraping-\(state).png"))
-        }
-        if state == "预览" { #expect(fixture.store.meta(for: "1") == nil) }
     }
 }

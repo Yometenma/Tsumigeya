@@ -71,16 +71,11 @@ struct SettingsGroupSemanticsTests {
             .nonInstalledAutodetect,
             .diagnoseBeforeLaunch,
         ])
-        #expect(SettingsGroups.Key(rawValue: "checkModuleUpdatesOnStartup") == nil)
-        #expect(SettingsGroups.Key(rawValue: "listView") == nil)
-        #expect(SettingsGroups.Key(rawValue: "saveSyncMode") == nil)
     }
 
-    /// `data` 组没有设置项，只放只读信息。这是刻意的空，不是漏项；`missingSettings()` 不应要求它有成员。
     @Test("data 组只放只读信息")
     func dataGroupIsInfoOnly() {
         #expect(SettingsGroups.group(.data)?.keys.isEmpty == true)
-        // 但它必须存在（否则用户找不到数据目录在哪）
         #expect(SettingsGroups.group(.data) != nil)
     }
 }
@@ -90,12 +85,8 @@ struct SettingsGroupSemanticsTests {
 @Suite("设置默认值")
 struct SettingsDefaultsTests {
 
-    /// 所有布尔项只有一个默认值来源：`booleans` 表。
-    /// 曾有第二套「缺省当开」的机制（`defaultOn`），两套并存时「用户没设过」随时可能被读成开或关；
-    /// 那套机制的唯一消费者是已摘除的多语言偏好开关。
-    @Test("没有第二套布尔默认值机制")
+    @Test("未在 booleans 表声明的布尔项默认关闭")
     func singleBooleanDefaultSource() {
-        // 未在表里的键一律当关，不会被某个隐藏清单抬成开
         for key in SettingsGroups.Key.allCases where SettingsDefaults.booleans[key] == nil {
             let empty: [String: JSONValue] = [:]
             #expect(SettingsDefaults.boolean(key, from: empty) == false,

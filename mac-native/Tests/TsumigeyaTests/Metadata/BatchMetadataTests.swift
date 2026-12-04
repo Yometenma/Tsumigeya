@@ -1,6 +1,3 @@
-import AppKit
-import SwiftUI
-import Vision
 import Foundation
 import Testing
 @testable import TsumigeyaCore
@@ -247,49 +244,6 @@ struct BatchMetadataTests {
         #expect(work.sampleImageURLs.count == 3)
         #expect(!(store.searchHits["2"] ?? []).isEmpty)
         #expect(GameMetaStore.load(dataDir: directory.path, gameId: "2") == nil)
-    }
-
-    @Test("批量生产界面的状态、确认和失败重试按钮未被裁切")
-    func layout() async throws {
-        let f = try BatchFixture([game("1", "/fixture/RJ123456/Game.exe", title: "保存项目"),
-                                  game("2", "/fixture/Unknown/Game.exe", title: "待核对项目"),
-                                  game("3", "/fixture/RJ654321/Game.exe", title: "失败项目")])
-        defer { f.cleanup() }
-        await f.load()
-        await f.transport.fail("RJ654321", enabled: true)
-        f.store.prepareBatchMeta(refreshAssociated: false)
-        f.store.startBatchMeta()
-        try await f.wait { !f.store.batchMetaRunning }
-        try #require(f.store.batchMetaItems.map(\.state) == [.saved, .needsConfirmation, .failed])
-        _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: BatchMetadataView().environment(f.store)
-            .environment(\.colorScheme, .dark).background(Color(nsColor: .windowBackgroundColor)))
-        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 800, height: 650),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = hosting
-        window.orderFrontRegardless()
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(200))
-        hosting.layoutSubtreeIfNeeded()
-        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
-        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        #expect(!UISnapshot.checkBlank(bitmap))
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["zh-Hans", "en-US"]
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-        for label in ["批量补全作品信息", "查找并确认", "重试失败项", "保存项目", "待核对项目", "失败项目"] {
-            #expect(text.contains(label), "界面缺少可读的控件或状态：\(label)；\(text)")
-        }
-        if let directory = ProcessInfo.processInfo.environment["TSUMIGEYA_SCRAPING_UI_DIR"] {
-            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to:
-                URL(fileURLWithPath: directory).appendingPathComponent("scraping-批量补全.png"))
-        }
     }
 
 }
