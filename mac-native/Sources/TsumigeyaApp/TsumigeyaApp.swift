@@ -36,12 +36,13 @@ struct TsumigeyaApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(L("游戏库")) {
+        WindowGroup("Tsumigeya") {
             RootView()
                 .environment(store)
                 .environment(\.locale, store.interfaceLocale)
                 .id(store.interfaceLanguage.settingValue)
                 .frame(minWidth: 880, minHeight: 620)
+                .background(WindowTitleHider())
                 .containerBackground(Color.tsumigeyaCanvas, for: .window)
         }
         .defaultSize(width: 1220, height: 800)
@@ -105,6 +106,24 @@ struct TsumigeyaApp: App {
         }
         .defaultSize(width: 580, height: 660)
         .windowResizability(.contentMinSize)
+    }
+}
+
+// MARK: - 隐藏主窗口系统标题文字（保留标准标题栏与拖拽区域）
+
+private struct WindowTitleHider: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            view.window?.titleVisibility = .hidden
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            nsView.window?.titleVisibility = .hidden
+        }
     }
 }
 
