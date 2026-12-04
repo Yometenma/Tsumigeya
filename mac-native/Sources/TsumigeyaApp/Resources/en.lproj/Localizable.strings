@@ -51,7 +51,6 @@
 "仅发送当前变量的新值。此操作可能改变游戏进度，移除辅助不能撤销已写入存档的修改。" = "Only new values of the current variables are sent. This may change game progress, and removing Assist does not undo changes written to saves.";
 "仅补全未关联游戏" = "Only Fill Unlinked Games";
 "仅识别" = "Detection Only";
-"仅识别，无法直接启动" = "Detection only; not directly launchable";
 "从 DLsite 作品页地址里找 product_id/RJ…）。" = "find product_id/RJ… from the DLsite work page URL).";
 "从游戏库移除…" = "Remove from Game Library…";
 "从游戏库移除？" = "Remove from Game Library?";
@@ -70,7 +69,6 @@
 "作品类型" = "Work Type";
 "作品类型代码" = "Work Type Code";
 "作品页" = "Work Page";
-"作弊：%@" = "Cheats: %@";
 "使用 %@ 的游戏将暂时无法启动。游戏文件和存档不会删除，之后可重新安装。" = "Games that use %@ cannot be launched for now. Game files and saves are not deleted, and you can reinstall later.";
 "保存" = "Save";
 "保存作品信息失败：%@" = "Failed to save game info: %@";
@@ -95,7 +93,6 @@
 "停止失败：进程 %@ 没退出" = "Failed to stop: process %@ did not exit";
 "停止游戏" = "Stop Game";
 "允许把搜索词发给所选搜索服务、把必要正文发给模型接口（可能收费）" = "Allow sending search terms to the selected search service and the needed text to the model API (may be billed)";
-"入库后需安装运行时" = "Runtime install required after adding";
 "全选可用项" = "Select Available";
 "全部" = "All";
 "全部 %@" = "All %@";
@@ -115,7 +112,6 @@
 "写回译文？" = "Write translations back?";
 "准备 %@" = "Preparing %@";
 "准备中" = "Preparing";
-"准备游戏所需的引擎组件即可，无需全部安装。Windows 程序可选择 Wine；重装与移除位于更多菜单中。" = "Only the engine components a game needs are required; installing all of them is unnecessary. Windows programs can use Wine; reinstall and remove are in the More menu.";
 "减少" = "Decrease";
 "分类" = "Category";
 "分类「%@」会被删除。\n\n" = "Category \"%@\" will be deleted.\n\n";
@@ -144,13 +140,11 @@
 "单次正文长度上限" = "Max Body Length per Request";
 "卸载" = "Uninstall";
 "原值：%@" = "Original value: %@";
-"原引擎：%@" = "Original engine: %@";
 "原数据目录不可用，当前使用：%@" = "The original data folder is unavailable; using: %@";
 "原文／副标题" = "Original Title / Subtitle";
 "原有作品信息未更改，可重试刷新或重新查找作品。" = "Existing game info is unchanged; retry the refresh or find the work again.";
 "原版支持系统" = "Original Supported System";
 "原版系统" = "Original System";
-"原路径：%@" = "Original path: %@";
 "发售日期" = "Release Date";
 "发现 %@ 项需要处理的问题" = "Found %@ issues to resolve";
 "发送文本并开始翻译" = "Send Text and Start Translation";
@@ -166,7 +160,6 @@
 "只记录目录位置，不会移动存档文件" = "Only the folder location is recorded; save files are never moved";
 "只连接你信任的服务：\n" = "Only connect to services you trust:\n";
 "可在「设置 → 语言」调整首选与次选语言，或关闭这个提示。" = "Adjust the preferred and fallback languages in Settings → Language, or turn this note off.";
-"可用引擎组件" = "Available Engine Components";
 "可立刻在此安装，或先保存游戏之后再装。" = "Install it right here, or save the game first and install later.";
 "可通过「查找作品」关联作品信息。" = "Link game info via \"Find Work\".";
 "同一作品的其它语言版本：%@" = "Other language versions of this work: %@";
@@ -177,7 +170,6 @@
 "启动参数未在真实游戏上验证" = "Launch arguments not verified on a real game";
 "启动配置" = "Launch Config";
 "启动非偏好语言版时提示" = "Warn on non-preferred language variant";
-"启动：%@" = "Launch: %@";
 "四万五千字" = "45,000 characters";
 "图片本地缓存写入失败。" = "Failed to write the local image cache.";
 "图片缓存" = "Image Cache";
@@ -222,7 +214,6 @@
 "封面网格" = "Cover Grid";
 "将更换已关联的作品，旧作品的手改信息不会混入新作品；游戏名称、分类和存档不变。" = "This replaces the linked work; manual edits from the old work do not carry into the new one. The game name, categories, and saves stay the same.";
 "将清除这个游戏的手动分类调整，按已保存的作品类型重新归类。已删除的分类不会恢复。此操作立刻保存。" = "This clears the manual category adjustments for this game and reclassifies it by the saved work type. Deleted categories are not restored. This saves immediately.";
-"尚无候选游戏" = "No candidate games";
 "尚未翻译" = "Not translated yet";
 "展开全部简介" = "Show Full Description";
 "工具" = "Tools";
@@ -278,7 +269,6 @@
 "当前只读：写回需要重建整棵数据块树并逐层重算长度，尚未实现。" = "Read-only for now: writing back requires rebuilding the whole chunk tree and recomputing every length.";
 "当前引擎尚未接入翻译与作弊；可启动不代表可修改游戏状态。" = "This engine does not support translation or cheats yet; being launchable does not mean game state can be modified.";
 "当前状态筛选下没有条目。" = "No items match this status filter.";
-"当前范围没有需要处理的游戏。可切换处理方式，或关闭后调整游戏库筛选。" = "No games to process in the current range. Switch the mode, or close this and adjust the Game Library filter.";
 "待确认" = "Pending Confirmation";
 "待确认 %@" = "Needs Review %@";
 "待翻译游戏文本将发送到你填写的接口，可能产生费用。已完成的译文不会重复请求；可随时暂停。游戏文本仅作为数据处理，不执行其中的指令。" = "Game text to translate is sent to the endpoint you configured and may incur costs. Completed lines are not requested again, and you can pause at any time. Game text is treated as data only; instructions inside it are not executed.";
@@ -305,7 +295,6 @@
 "找到 %@ 个候选，请核对作品和版本" = "Found %@ candidates. Check the work and version.";
 "找到 %@ 个候选，请预览确认；尚未写入作品信息。" = "Found %@ candidates. Preview and confirm; game info has not been written yet.";
 "把已解压好的游戏文件夹拖进来，或从下方添加第一款作品。" = "Drop an extracted game folder here, or add your first game below.";
-"按作品类型自动归类并保留手动调整；不改游戏名称和存档。" = "Auto-categorize by work type and keep manual adjustments; game names and saves are not changed.";
 "按名称搜索的方式" = "Search by name method";
 "按此标签筛选游戏库" = "Filter library by this tag";
 "按社团筛选游戏库" = "Filter library by this circle";
@@ -366,7 +355,6 @@
 "更换关联前会先预览并确认；取消或获取失败不会改动原有信息。" = "Changing the linked work previews and confirms first; cancelling or a failed fetch leaves the existing info untouched.";
 "更改后自动保存，无需另外确认。" = "Changes are saved automatically; no separate confirmation needed.";
 "最多 %@ 个字，不能与已有分类重名。" = "Up to %@ characters; the name must not duplicate an existing category.";
-"最多向下扫描三层、2000 个目录、200 个候选；命中后不再深入。无法识别的游戏请使用单个添加。" = "Scans at most three levels down, 2000 folders, and 200 candidates, and stops descending once a match is found. Use single add for games that cannot be detected.";
 "有 %@ 处目录无法读取" = "%@ folders could not be read";
 "有未保存的改动" = "Unsaved Changes";
 "未分类" = "Uncategorized";
@@ -428,7 +416,6 @@
 "正在获取作品详情…" = "Fetching work details…";
 "正在解压 %@" = "Extracting %@";
 "正在运行" = "Running";
-"正在逐项处理，请求自动间隔至少 800 毫秒…" = "Processing items one by one; requests are spaced at least 800 ms apart…";
 "此 Wine 运行时需要 Rosetta 2。继续即表示同意 Apple 的 Rosetta 2 软件许可，启动器将调用系统安装程序。取消不会安装。" = "This Wine runtime requires Rosetta 2. Continuing means you agree to Apple's Rosetta 2 software license, and the launcher will invoke the system installer. Cancel installs nothing.";
 "此目录已入库（%@）" = "Already in library (%@)";
 "没搜到「%@」。试试更短的词，或者手动输入 RJ。" = "No results for \"%@\". Try a shorter term, or enter the RJ manually.";
@@ -540,11 +527,9 @@
 "自定义搜索附加参数（JSON）" = "Custom Search Extra Parameters (JSON)";
 "英文" = "English";
 "英语" = "English";
-"范围为游戏库当前筛选结果。唯一编号会自动获取并保存；名称搜索只准备候选，必须逐项预览确认。已保存的结果不会因暂停或关闭而撤销。" = "Scope is the current Game Library filter. Unique IDs are fetched and saved automatically; name searches only prepare candidates and must be previewed and confirmed one by one. Saved results are not undone by pausing or closing.";
 "获取已中断，请重试。" = "Fetching was interrupted; try again.";
 "补全并刷新已有信息" = "Fill in and refresh existing info";
 "补全／更换资料…" = "Fill In or Change Info…";
-"装好后在「编辑游戏 → 引擎参数 → 版本」里选这个版本。已装的版本不会被覆盖或删除。" = "After installing, pick it under Edit Game → Engine options → Version. Installed versions are never overwritten or removed.";
 "西班牙语" = "Spanish";
 "要换路径，请在游戏详情的更多菜单中选择「重新定位游戏目录」。" = "To change the path, choose \"Relocate Game Folder\" from the more menu in game details.";
 "解除全部锁定" = "Release All Locks";
@@ -555,7 +540,6 @@
 "设置保存失败：%@" = "Failed to save settings: %@";
 "访达" = "Finder";
 "识别为 %@" = "Detected as %@";
-"识别引擎：%@" = "Detected engine: %@";
 "译文字典已导出。" = "Translation dictionary exported.";
 "试试其他关键词，或清除筛选。" = "Try a different keyword, or clear the filters.";
 "该游戏有未完成的查找或预览，请先处理。" = "This game has an unfinished search or preview; finish it first.";
@@ -598,7 +582,6 @@
 "输入作品名、RJ 编号或 DLsite 作品链接，自动查找成人向与全年龄作品；搜索不会修改游戏名称。" = "Enter a work title, RJ code, or DLsite work link to find adult and all-ages works automatically; searching does not change the game name.";
 "输入目标数值" = "Enter a target value";
 "输入目标文字" = "Enter target text";
-"运行时已安装" = "Runtime installed";
 "运行时的安装路径已实测；启动参数沿用通用约定，还没有真实游戏样本。" = "The runtime install path is tested; launch arguments follow the general convention and have no real-game samples yet.";
 "运行时（NW.js）已在 5 个真实游戏上验证过；TyranoScript 的启动方式还没样本。" = "The runtime (NW.js) has been verified on 5 real games; the TyranoScript launch method has no samples yet.";
 "运行环境" = "Runtime Environment";
@@ -619,7 +602,6 @@
 "选择 Windows 启动文件…" = "Choose Windows Launcher File…";
 "选择字典并写回" = "Choose a dictionary and write back";
 "选择存放导出存档包的目录" = "Choose a folder for the exported save archive";
-"选择存放游戏的目录，扫描后勾选确认，不会自动添加或联网关联作品。" = "Choose the folder that holds your games, then select them after scanning; games are not added automatically or linked online.";
 "选择存档目录（不会移动现有文件）" = "Choose Save Folder (existing files are not moved)";
 "选择文件或目录…" = "Choose File or Folder…";
 "选择新目录…" = "Select New Folder…";
@@ -629,7 +611,6 @@
 "选择游戏集合目录" = "Select Games Collection Folder";
 "选择目录" = "Choose Folder";
 "选择目录并扫描…" = "Choose Folder and Scan…";
-"选择移动后的同一游戏目录。只更新路径，保留作品信息、分类、游玩记录和启动参数；不会移动游戏文件或存档。" = "Select the same game folder after the move. Only the path is updated; game info, categories, play history, and launch arguments are kept. Game files and saves are not moved.";
 "选择移动后的游戏目录" = "Select Game Folder After Move";
 "选择要导入的存档包（现有存档会先备份）" = "Choose a save package to import (existing saves are backed up first)";
 "配音" = "Voice";
@@ -921,3 +902,34 @@
 "修改配置" = "Edit Setup";
 "配置模型" = "Set Up Model";
 "按作品名查找非 DLsite 作品资料时的联网搜索方式" = "How to search the web when looking up non-DLsite titles by name";
+"库中在用" = "In Library";
+"未安装" = "Not Installed";
+"只需安装你游戏库里用到的运行组件，无需全部安装。" = "Only install the runtimes your games need—no need to install them all.";
+"当前筛选下没有引擎组件" = "No engines match this filter";
+"查看全部引擎" = "Show All Engines";
+"修改器：%@" = "Trainer: %@";
+"多版本…" = "Versions…";
+"安装其它 NW.js 版本以兼容老游戏" = "Install additional NW.js versions for older games";
+"装好后可在游戏详情「启动配置」里随时切换；不会覆盖或删除已装版本。" = "Switch versions anytime in Game Details → Launch Settings. Installed versions are never overwritten.";
+"选择存放多个游戏的文件夹，扫描后勾选要加入的作品。" = "Choose a folder containing games, then review and select which ones to import.";
+"重新选择目录…" = "Choose Another Folder…";
+"仅加入游戏库清单，不会移动文件或自动联网。" = "Only adds entries to your library; files are never moved and nothing is fetched online.";
+"选择一个存放多个游戏的文件夹" = "Choose a Folder Containing Your Games";
+"启动器会自动向下扫描最多三层目录，识别各引擎作品后由你勾选确认入库。" = "Tsumigeya scans up to 3 levels deep, detects game engines, and lets you confirm before importing.";
+"最多扫描 2000 个目录、200 个候选；个别未识别到的作品可使用单个添加。" = "Scans up to 2,000 folders and 200 candidates. Use single-game import for unrecognized titles.";
+"正在扫描游戏目录…" = "Scanning game folders…";
+"识别游戏引擎结构不会修改任何文件，可随时取消。" = "Detecting game structures is read-only and can be canceled anytime.";
+"可选 %lld / 共 %lld 项" = "%lld selectable / %lld found";
+"当前筛选下没有可显示的游戏，可取消「隐藏已入库项」查看全部。" = "No games to show under this filter. Uncheck “Hide Already Imported” to view all.";
+"启动程序" = "Executable";
+"引擎已就绪" = "Runtime Ready";
+"入库后可一键安装" = "Install runtime after import";
+"只更新文件夹位置，保留作品资料、分类、游玩时长与启动设置。" = "Updates the folder path only—metadata, categories, playtime, and launch settings stay intact.";
+"新的游戏目录" = "New Game Folder";
+"请选择移动后的同一游戏文件夹（不会移动任何文件或存档）。" = "Select the moved folder for this same game (no files or saves will be moved).";
+"引擎匹配：%@" = "Engine matched: %@";
+"含唯一编号的作品会自动抓取并保存；按名称搜索到的候选需由你预览确认。" = "Titles with a unique RJ ID are fetched and saved automatically; name-search matches await your review.";
+"补全范围" = "Scope";
+"正在逐项抓取作品资料（自动间隔至少 0.8 秒以避免限流）…" = "Fetching work metadata one by one (spaced at least 0.8s apart to avoid rate limits)…";
+"当前筛选范围的游戏都已有作品资料。可切换「补全并刷新已有信息」，或调整游戏库筛选后再来。" = "All games in the current filter already have metadata. Switch to refresh existing info, or adjust your library filter.";
+"按作品类型自动归类并保留手动调整；不改游戏名与存档。" = "Auto-categorizes by genre while keeping manual edits; game titles and saves are untouched.";
