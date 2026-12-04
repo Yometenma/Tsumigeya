@@ -102,14 +102,9 @@ extension AppStore {
         _ = changeClassification(.restoreAutomatic(gameID: gameId))
     }
 
-    // MARK: - 删除确认（P5 补齐）
+    // MARK: - 删除确认
 
-    /// 待确认删除的游戏（`nil` = 没有待确认的）。
-    ///
-    /// 删除必须二次确认，除非设置里关掉了 `deletionConfirmation`：删游戏清四处旁挂数据，误点代价是游玩历史与分类归属全丢。
-    /// 请求删除（先弹确认）。
     func confirmDelete(game: GameRecord) {
-        // 设置里关掉了确认 → 直接删（那是用户明确要的）
         if !settingBool(.deletionConfirmation) {
             deleteGame(id: game.id)
             return
@@ -117,7 +112,6 @@ extension AppStore {
         pendingDelete = game
     }
 
-    /// 确认删除。
     func confirmPendingDelete() {
         guard let game = pendingDelete else { return }
         pendingDelete = nil

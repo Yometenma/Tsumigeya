@@ -132,7 +132,6 @@ public enum Extract {
             try assertSafeEntry(entry)
         }
 
-        // ---- 2. 校验全过，才建目录 ----
         do {
             try FileManager.default.createDirectory(
                 atPath: destination, withIntermediateDirectories: true)
@@ -141,7 +140,6 @@ public enum Extract {
                 message: String(format: L10n.string("创建目标目录失败：%@"), "\(error.localizedDescription)"))
         }
 
-        // ---- 3. 解压 ----
         var args = ["-xf", archive]
         args.append("--no-same-owner")
         args += ["-C", destination]

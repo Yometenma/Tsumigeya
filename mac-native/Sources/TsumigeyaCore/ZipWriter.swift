@@ -1,19 +1,4 @@
-// 最小可用的 zip 写入器（只写不压，存储模式）。
-//
-// 自己写 zip 是为了控制通用标志位 0x800（文件名是 UTF-8）。系统 `ditto -c -k` 与 `zip -r`
-// 写入的字节本身是 UTF-8，却不置该标志位，解压端按 CP437 解析会得到乱码；
-// 本项目的游戏与存档文件名多为日文/中文，编码一乱导入时文件名就对不上清单。
-//
-// 存档已被游戏自己压缩过（`.rpgsave` 是 LZString 压缩后的 base64，`.rvdata2` 有内部压缩），
-// 再套一层 deflate 收益很小，而压缩实现出错会导致包打不开，因此统一用 stored。
-//
-// 格式要点：本地文件头 PK\x03\x04 + 中央目录 PK\x01\x02 + 结尾记录 PK\x05\x06；
-// 时间戳用 DOS 格式（2 字节时间 + 2 字节日期）；压缩方法 0 = stored；
-// CRC32 必须正确（部分解压工具会校验）。
-//
-// 验证范围：Python `zipfile`（utf8=True）与 `ditto -x`（访达双击走的就是它）都能正确还原
-// 中日文文件名；Info-ZIP 的 `unzip` 按终端 locale 解析文件名，`LANG=C` 下显示问号，
-// 是该工具自身的已知缺陷，不为迁就它改格式。
+// 最小 stored 模式 zip 写入器：显式置位 0x0800（UTF-8 文件名标志），避免系统 zip/ditto 导致中日文文件名乱码。
 import Foundation
 
 public enum ZipWriter {
@@ -51,7 +36,6 @@ public enum ZipWriter {
         }
         var central: [CentralRecord] = []
 
-        // ---- 逐条目写本地头 + 数据 ----
         for entry in entries {
             let offset = UInt32(out.count)
             let pathBytes = [UInt8](entry.path.utf8)
@@ -80,7 +64,6 @@ public enum ZipWriter {
                 offset: offset, dosTime: dosTime, dosDate: dosDate))
         }
 
-        // ---- 中央目录 ----
         let centralStart = UInt32(out.count)
         for rec in central {
             out.append(contentsOf: [0x50, 0x4B, 0x01, 0x02])  // PK\1\2
@@ -103,7 +86,6 @@ public enum ZipWriter {
             out.append(contentsOf: rec.pathBytes)
         }
 
-        // ---- 结尾记录 ----
         let centralSize = UInt32(out.count) - centralStart
         out.append(contentsOf: [0x50, 0x4B, 0x05, 0x06])      // PK\5\6
         out.append(contentsOf: le16(0))                       // 本 disk 号
@@ -114,7 +96,6 @@ public enum ZipWriter {
         out.append(contentsOf: le32(centralStart))
         out.append(contentsOf: le16(0))                       // 注释长度
 
-        // ---- 落盘 ----
         do {
             try out.write(to: URL(fileURLWithPath: destination))
             return nil

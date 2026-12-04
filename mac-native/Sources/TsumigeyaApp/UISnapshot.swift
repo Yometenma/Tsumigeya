@@ -1,7 +1,4 @@
-// UI 快照工具：把界面渲染成 PNG，供无人值守的构建机验收布局。
-// 必须真开一个 NSWindow 再取像素：`ImageRenderer` 渲染不了 `NavigationSplitView` / `ScrollView` / `List`
-// 这类需要窗口上下文的容器，只做离屏 SwiftUI 布局，失败时返回占位图而不是 nil，所以「拿不到图」判不出来。
-// 它只能证明视图树建起来了、布局有内容、没有严重错位；观感仍取决于人，不替代人工验收。
+// 离屏 NSWindow 快照工具：NavigationSplitView/List 依赖窗口上下文，不能用 ImageRenderer。
 import SwiftUI
 import AppKit
 import TsumigeyaCore
@@ -48,8 +45,7 @@ enum UISnapshot {
             name: "02-library-no-selection",
             dir: directory, appearance: appearance)
 
-        // 引擎页必须单独渲染（此前它是空白侧边栏）。渲染前必须刷新引擎状态表：`engineEntries` 是懒加载的，
-        // store 刚建时为空 → List 空 → 页面纯色。
+        // engineEntries 懒加载，渲染前需显式刷新。
         store.refreshEngineEntries()
         print("引擎条目数: \(store.engineEntries.count)")
         for e in store.engineEntries {

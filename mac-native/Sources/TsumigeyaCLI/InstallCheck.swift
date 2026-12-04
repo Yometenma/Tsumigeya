@@ -71,7 +71,6 @@ func runInstall(engine: String?, dryRun: Bool) -> Int {
         return 0
     }
 
-    // ---- 真装 ----
     return installRealEngine(
         definition: definition, dependencies: deps, root: root, dataDir: dir.path)
 }
@@ -142,7 +141,6 @@ func installRealEngine(
         return 1
     }
 
-    // ---- 验证：二进制路径对不对 ----
     print("")
     print("=== 验证 ===")
     let arch = currentArch()

@@ -384,17 +384,6 @@ final class FileSink: Sendable {
     }
 }
 
-/// 依赖下载器。
-///
-/// 用法（生产）：
-/// ```swift
-/// let downloader = Downloader()                     // URLSessionTransport
-/// try await downloader.download(link, to: archivePath) { p in ... }
-/// ```
-/// 测试注入假 transport：
-/// ```swift
-/// let downloader = Downloader(transport: ScriptedTransport { _ in ... })
-/// ```
 public struct Downloader: Sendable {
 
     private let transport: any DownloadTransport

@@ -1,14 +1,4 @@
-// Ruby Marshal（`.rvdata2` / `.rxdata`）：RPG Maker XP / VX / VX Ace 的存档格式。
-//
-// 用「扫描定位 + 原位替换」而不是「解析成树再写回」：Marshal 用对象表表达共享引用，
-// 同一个 Actor 在存档里只出现一次，后面都是 `@n` 引用；重新序列化要么把共享对象展开成多份
-// （读档后同一个角色变成两个），要么得实现一套身份追踪。
-//
-// 所以这里只做两件事：`scan` 记下每个标量值在文件里的字节区间与路径，
-// `patch` 只替换命中的区间，其余字节（含所有 `@n` 引用）一位不动。
-// 代价是只能改标量（数字、布尔、字符串），不能插删对象。
-//
-// 未在真实作品上验收：只保证按规范生成的字节扫描正确、替换后其余字节不变。
+// Ruby Marshal（.rvdata2 / .rxdata）标量原位扫描与替换：不重新序列化，避免展开 @n 共享对象引用。
 import Foundation
 
 public indirect enum MarshalValue: Equatable, Sendable {

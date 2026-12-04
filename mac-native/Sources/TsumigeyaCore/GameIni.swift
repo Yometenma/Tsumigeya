@@ -1,13 +1,4 @@
-// mkxp-z 的配置构造与写入。三条实测结论：
-// ① mkxp-z 只读 app 包内的 `mkxp.json`，不看 cwd、不看游戏目录 —— 配置必须写到
-// `Z-Universal.app/Contents/Game/mkxp.json`，且不传 cwd。
-// ② 配置里的路径必须全是 ASCII，否则它的 JSON 读取器编码嗅探失败
-// （`Failed to parse mkxp.json: Unknown encoding`）；游戏目录用 `/tmp/tsumigeya-<basename>-<sha1前12>`
-// 的符号链接绕开。别写 \uXXXX 转义，那样会直接 crash。
-// ③ `Game.ini` 的 `Title=` 是 GBK 时整份 ini 都读不出来，mkxp-z 回落 RGSS1 后报「没有脚本文件」；
-// 启动前把 `Title=` 改成纯 ASCII，先备份 `.tsumigeya-bak`，幂等。
-// XP 的 RTP 目录名是 `Standard` 不是 `RPGXP`：`RTP.zip` 里只有 `Standard` / `RPGVX` / `RPGVXAce`，
-// 错映射会让 XP 永久判「RTP 缺失」且补装修不掉。
+// Game.ini 解析与 mkxp-z 路径/Title 规范化：mkxp-z 仅读包内 ASCII 路径 mkxp.json，非 ASCII 目录用 /tmp 软链绕开；XP RTP 目录名为 Standard。
 import Foundation
 
 // MARK: - Game.ini 解析

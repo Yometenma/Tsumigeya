@@ -1,23 +1,8 @@
-// NW.js 的版本目录解析。
-//
-// `gameArgs.version` 与磁盘上的真实目录名可能不一致：用户没选版本时 manifest 的默认值是空串，
-// 上游的兜底值是不带 `v` 的 `0.106.1`，而 `deps` 下的真实目录名是带 `v` 的 `v0.106.1`。
-// 直接拼路径会得到不存在的路径，启动时点了没反应（不报错、不提示）。
-//
-// 所以版本名必须归一成带 `v` 的形态；这段是纯逻辑，单独放在 `reconcileVersionArgs`。
+// NW.js 版本目录解析：按已选原值 → 补 `v` 前缀 → Semver 最新已装版本回落。
 import Foundation
 
 public enum NwjsVersion {
 
-    /// 解析出该用的版本目录名（带 `v` 的真实目录名）。
-    ///
-    /// 判据（按优先级）：
-    /// ① 用户选的那个（若真实存在于磁盘）
-    /// ② 用户选的是不带 `v` 的形式 → 补 `v` 再试
-    /// ③ 都没命中 → 取版本号最大的（用 `Semver.compareVersions`，不是字符串排序）
-    ///
-    /// - Parameter current: 用户当前选的值（可能为空、可能不带 `v`）
-    /// - Returns: 真实目录名；`deps/version` 下没有任何版本时返回 nil
     public static func resolve(
         dataDir: String,
         current: String?,

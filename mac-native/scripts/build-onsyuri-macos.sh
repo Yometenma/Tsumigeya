@@ -1,19 +1,6 @@
 #!/bin/bash
-# 构建 ONS（NScripter）运行时依赖包：onsyuri + 它依赖的全部 dylib。
-#
-# ===== 为什么需要这个脚本 =====
-#
-# ONSyuri 上游只发布**动态链接到 /opt/homebrew** 的 macOS 二进制（lua 5.5 / sdl2 /
-# sdl2_ttf / sdl2_image / sdl2_mixer）。用户机器上没有 Homebrew 就 dyld 直接拒载，
-# 所以由我方重新打包成自包含目录，发布成**依赖 release**，
-# 用户在「引擎」页点安装时才下载到 `modules/nscripter/deps/onsyuri/`。
-# App 本身不内置任何部分。
-#
-# 用法（Apple Silicon Mac）：
-#   ./scripts/build-onsyuri-macos.sh
-#
-# 产物：$WORK/onsyuri-macos-arm64.tar.gz
-# 上传到 GitHub Release 后，把 sha256 填进 EngineDependencies 的 nscripter 项。
+# 打包自包含的 ONSyuri（arm64）及其 Homebrew dylib，供引擎页按需下载。
+# 用法：./scripts/build-onsyuri-macos.sh -> $WORK/onsyuri-macos-arm64.tar.gz
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:$PATH
 

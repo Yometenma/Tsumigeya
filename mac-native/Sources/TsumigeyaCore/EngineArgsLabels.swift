@@ -1,13 +1,4 @@
-// 引擎参数名的中文翻译。
-// manifest 的 `label` 是上游字段，值是英文（`Start in Fullscreen`）。
-// 我们生成的 manifest 刻意不写 labelKey——那是我们自己的字段，上游只认 `label`，
-// 写了会污染兼容 schema；也不往 manifest 里写中文，manifest 保留英文 `label` 作为数据，
-// 显示时再翻。
-// 退化顺序：
-// ① `args.<引擎>.<key>`，我们的翻译表（本文件）；
-// ② manifest 的 `label`，英文原值兜底；
-// ③ 键名本身，最后兜底（绝不能显示空白）。
-// 顺序不能反：先看英文 label 会让少数我们翻过的参数也显示英文。
+// 引擎参数显示名与说明：优先本地表 → manifest 英文 label → key 本身（manifest 保持英文原值）。
 import Foundation
 
 public enum EngineArgsLabels {

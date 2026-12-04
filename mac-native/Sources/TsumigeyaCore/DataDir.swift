@@ -1,12 +1,4 @@
-// 数据目录解析。
-//
-// 优先级顺序不能变：环境变量 > macOS 默认 > 回退（环境变量优先用于开发隔离）。
-// 默认路径是 `~/Library/Application Support/Tsumigeya`，不从 Bundle 名推导：
-// 改 productName 会让数据目录跟着漂，所以这里显式决定。
-// 不迁移旧的 `Xenolauncher` 目录：迁移要在代码里永久留下旧目录字符串，
-// 且只能搬索引、搬不动存档本体。
-// 目录不可用时降级到 `~/Library/Caches/Tsumigeya`：先建再验，
-// 并必须把「降级了」告知调用方，而不是静默改路径。
+// 数据目录解析：TSUMIGEYA_DATA_DIR > ~/Library/Application Support/Tsumigeya > Caches 回退（降级须附 warning）。
 import Foundation
 
 /// 数据目录解析结果。
@@ -47,7 +39,6 @@ public enum DataDir {
         fileManager: FileManager = .default
     ) -> DataDirResolution {
 
-        // ---- 1. 环境变量优先（开发隔离）----
         if let raw = environment["TSUMIGEYA_DATA_DIR"],
            !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let expanded = (raw as NSString).expandingTildeInPath
@@ -67,7 +58,6 @@ public enum DataDir {
             )
         }
 
-        // ---- 2. mac 默认：~/Library/Application Support/Tsumigeya ----
         let preferred = defaultURL(home: homeDirectory)
         if ensureDirectory(preferred, fileManager: fileManager) {
             return DataDirResolution(path: preferred.path, source: .userDefault, warning: nil)

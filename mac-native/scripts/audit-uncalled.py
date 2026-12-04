@@ -7,7 +7,6 @@ import re
 import sys
 from collections import defaultdict
 
-# ---- 找 mac-native 根目录 ----
 here = os.path.dirname(os.path.abspath(__file__))
 root = here
 while root and not os.path.isdir(os.path.join(root, "Sources/TsumigeyaCore")):
@@ -17,7 +16,6 @@ while root and not os.path.isdir(os.path.join(root, "Sources/TsumigeyaCore")):
         sys.exit(1)
     root = parent
 
-# ---- 收集所有 swift 文件 ----
 files = []
 for sub in ("Sources", "Tests"):
     base = os.path.join(root, sub)
@@ -30,7 +28,6 @@ for sub in ("Sources", "Tests"):
 
 print(f"扫描 {len(files)} 个 swift 文件")
 
-# ---- 读全部内容（用于调用次数统计）----
 all_text = {}
 for f in files:
     try:
@@ -38,8 +35,6 @@ for f in files:
     except Exception:
         all_text[f] = ""
 
-# ---- 找 public 定义 ----
-# 匹配 `public [static] func name(`，以及 public enum/struct 里的方法
 def_re = re.compile(
     r"^\s*(?:public\s+)?(?:static\s+)?(?:private\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)",
     re.MULTILINE)
@@ -79,7 +74,6 @@ for name in set(n for _, n in definitions):
     counts[name] = total
     sites[name] = where
 
-# ---- 输出：按调用次数排序，最少的最可疑 ----
 by_name = defaultdict(list)
 for f, n in definitions:
     by_name[n].append(f)

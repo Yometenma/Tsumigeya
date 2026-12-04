@@ -1,11 +1,4 @@
-// 存档的导出与导入。
-//
-// 导入顺序铁律：先校验 sha256 → 再备份 → 才写。写与备份的交界处出事（磁盘满、断电、
-// 进程被杀）时，先备份的最坏结果只是「没导进来」，先写则会留下半新半旧的存档 ——
-// 既不能玩，也无法回退。存档是不可再生的用户数据，本模块没有解析或修复它的能力。
-//
-// 备份幂等：已有 `.tsumigeya-bak` 不覆盖，否则第二次导入会把备份本身覆盖成导入后的
-// 内容，备份失去回退意义。
+// 存档导入导出：导入严格按「校验 SHA-256 → 全量备份（不覆盖已有 .tsumigeya-bak）→ 写入」执行。
 import Foundation
 
 public enum SaveArchiveError: Error, Sendable, Equatable {
@@ -47,17 +40,6 @@ public struct ExportResult: Sendable {
 
 public enum SaveArchiveIO {
 
-    /// 导出存档到 zip。
-    ///
-    /// - Parameters:
-    ///   - gamePath: 游戏的 gamePath
-    ///   - engine: 引擎 folder
-    ///   - gameTitle: 游戏标题（写进 manifest，也是文件名的一部分）
-    ///   - outputDir: 输出目录
-    ///   - isRunning: 游戏是否在运行；运行中禁止导出
-    ///   - fileManager: 注入用
-    ///
-    /// - Returns: 成功返回结果；失败返回错误
     public static func export(
         gamePath: String, engine: String, gameTitle: String,
         outputDir: String, isRunning: Bool, overrideDirectory: String? = nil,

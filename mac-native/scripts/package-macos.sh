@@ -7,11 +7,9 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="Tsumigeya"
 BUNDLE_ID="com.tsumigeya.launcher"
-# ⚠️ 版本号必须显式给：这个默认值曾经写死 3.1.0，而发版跑到了 3.1.8 ——
-#    忘了传就会静默产出一个标着旧版本的 DMG，装上去连应用内显示的版本号都是旧的。
+# 必须显式指定版本号，避免静默产出旧版本 DMG。
 if [ -z "${TSUMIGEYA_VERSION:-}" ]; then
-  echo "❌ 未设置 TSUMIGEYA_VERSION。发版必须显式给版本号，" >&2
-  echo "   例如：TSUMIGEYA_VERSION=3.1.9 bash scripts/package-macos.sh" >&2
+  echo "未设置 TSUMIGEYA_VERSION，例如：TSUMIGEYA_VERSION=3.3.1 bash scripts/package-macos.sh" >&2
   exit 1
 fi
 VERSION="$TSUMIGEYA_VERSION"
@@ -22,9 +20,7 @@ DMG_PATH="$OUT_DIR/$APP_NAME-$VERSION.dmg"
 
 echo "== 1/5 清理旧产物 =="
 rm -rf "$APP_DIR" "$DMG_PATH"
-# ⚠️ `dist/` 在用户目录里，里面的 .app 会被 Spotlight 索引，
-#    于是启动台／聚焦搜索里出现**第二个 Tsumigeya**（和 /Applications 里安装的那份并列）。
-#    放一个 .metadata_never_index 让 Spotlight 跳过整个 dist 目录。
+# 阻止 Spotlight 索引 dist/ 中的临时 .app，避免聚焦搜索出现重复条目。
 mkdir -p "$OUT_DIR"
 touch "$OUT_DIR/.metadata_never_index"
 

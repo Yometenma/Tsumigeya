@@ -117,7 +117,6 @@ final class AppStore {
 
     // 下列状态由 `AppStore+Launch` / `+Settings` / `+LibraryActions` 写入：同模块可见，`private(set)` 无法跨文件赋值。
 
-    /// 分类数据（P4：从 library-meta.json 读）。
     var categories: CategoryDefs { library.categories }
     var assignments: CategoryAssignments { library.assignments }
 

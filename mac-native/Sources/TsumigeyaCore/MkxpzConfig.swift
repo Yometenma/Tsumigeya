@@ -1,18 +1,7 @@
-// mkxp.json 的构造与写入。
-//
-// 三个处置的顺序不能错：
-// ① 先修 `Game.ini` 的 Title —— 不改则 mkxp-z 读不出 ini，回落 RGSS 1
-// ② 再建 ASCII 符号链接 —— 路径含非 ASCII 字节会崩
-// ③ 最后写配置到 app 包内 `Contents/Game`（不是游戏目录，不是 cwd）
-//
-// 顺序反了：先写配置会让 gameFolder 停在中文路径（`Unknown encoding`），
-// 或 ini 读失败使配置失效。
+// mkxp.json 构造与写入：须按「修 Game.ini Title → 建 ASCII 软链 → 写入 Contents/Game/mkxp.json」顺序执行。
 import Foundation
 
-/// mkxp.json 的形态。
-///
-/// 用 `[String: JSONValue]` 而非强类型 struct：`gameArgs` 的形状由 manifest 决定，
-/// 且策略是原样透传，只自算 gameFolder / RTP / rgssVersion 三项。
+/// 使用动态字典透传 manifest 中的未知参数，仅覆盖计算字段。
 public typealias MkxpConfig = [String: JSONValue]
 
 public enum MkxpzConfig {

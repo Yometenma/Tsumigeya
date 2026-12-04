@@ -197,17 +197,14 @@ def main():
     canvas.save(master, "PNG", optimize=True)
     log(f"母版 → .dev-scratch/icons/icon_1024.png")
 
-    # ---- icns ----
     icns_path = os.path.join(ASSETS, "icon.icns")
     write_icns(canvas, icns_path)
     log(f"[OK] icon.icns  {os.path.getsize(icns_path):,} 字节  11 档")
 
-    # ---- 兜底 png ----
     png_path = os.path.join(BUILD, "icon.png")
     canvas.resize((512, 512), Image.LANCZOS).save(png_path, "PNG", optimize=True)
     log(f"[OK] icon.png   512×512  {os.path.getsize(png_path):,} 字节")
 
-    # ---- iconset（Apple iconutil 的 10 档，便于核对）----
     ICONSET = os.path.join(BUILD, "iconset")
     os.makedirs(ICONSET, exist_ok=True)
     for name, px in [
@@ -221,14 +218,12 @@ def main():
             os.path.join(ICONSET, name), "PNG")
     log(f"[OK] iconset/  10 档")
 
-    # ---- 调色板清单（便于改图时对齐用色）----
     with open(os.path.join(BUILD, "palette.txt"), "w", encoding="utf-8") as f:
         f.write(f"原始分辨率 {NX}×{NY}，{len(pal)} 色\n\n")
         for i, c in enumerate(pal.astype(int), 1):
             f.write(f"{i:2d}. #{c[0]:02x}{c[1]:02x}{c[2]:02x}\n")
     log(f"[OK] palette.txt")
 
-    # ---- 校验 ----
     aa = np.asarray(canvas)[:, :, 3]
     ys_, xs_ = np.where(aa > 128)
     log("\n=== 校验 ===")

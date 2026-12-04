@@ -1,51 +1,23 @@
-// NW.js 应用目录的 package.json 兼容层。不碰游戏文件。
-// 同一个游戏在 Windows 上正常，是运行时差异而非文件损坏：游戏自带 NW.js 0.72.0，
-// 老运行时容忍 `name` 为空；启动器用的是 v0.106.1（Chromium 143），
-// 它按 Chrome 扩展的语义校验 app 清单，`name` 必须是非空字符串，同一份 `package.json` 就被拒。
-// 被拒时 v0.106.1 会弹「无法加载以下来源的扩展程序：… Required value 'name'
-// is missing or invalid.」，之后进程还活着（在等用户点确定），
-// 所以启动器看起来启动成功、实际游戏窗口从未出现；这类失败只能由启动器兜住。
-// 同一台机器上其它 nwjs 游戏的 `name` 都正常，说明是清单字段的校验差异，不是 nwjs 支持不了。
-// 做法是在数据目录里按需生成一个兼容 app 目录：`<dataDir>/nwjs-apps/<sha1(游戏目录) 前 12>/`，
-// 其中 `package.json` 只把 name 补成 `<slug>-<hash8>`、其余字段原样保留，
-// 游戏目录的顶层条目逐个建绝对符号链接（`www/`、`data/` 等）。传给 nw.js 的是兼容目录，
-// 真实文件经符号链接读取。
-// 存档位置不变：
-// MV 的 `StorageManager.localFileDirectoryPath()` 取
-// `path.dirname(process.mainModule.filename) + 'save/'`，
-// 那条路径经 `www` 链接仍落在游戏真实的 `www/save/` 下。
-// `name` 同时决定 nw.js 的 profile 目录（localStorage 等），
-// 这里用 `<目录名 slug>-<路径哈希前8>`：不同游戏不会共用 profile，
-// 同一游戏在同一路径下每次得到同一个 name。
+// NW.js 兼容清单目录：新版 NW.js 按 Chrome 扩展语义要求 package.json 非空 name 且严格 JSON。
+// 在 <dataDir>/nwjs-apps/<hash12>/ 生成重写后的 package.json 并符号链接顶层条目，不改游戏文件也不变存档路径。
 import Foundation
 
 public enum NwjsAppShim {
 
-    /// 兼容目录的根：`<dataDir>/nwjs-apps`。
     public static func root(dataDir: String) -> String {
         (dataDir as NSString).appendingPathComponent("nwjs-apps")
     }
 
-    /// 某个游戏的兼容 app 目录。
     public static func appDir(dataDir: String, folder: String) -> String {
         (root(dataDir: dataDir) as NSString)
             .appendingPathComponent(String(sha1Hex(folder).prefix(12)))
     }
 
-    /// 游戏清单的路径。
     public static func packagePath(folder: String) -> String {
         (folder as NSString).appendingPathComponent("package.json")
     }
 
-    /// 一份 `package.json` 在「能不能被 nw.js 当 app 清单加载」这个维度上的状态。几类处置不同，
-    /// 不能混成一个布尔：
-    /// `missing` 是没有清单，不是标准 nw.js app（或清单在子目录里），不介入；
-    /// `unreadable` 是有清单但解析不了（截断、编码损坏、根本不是 JSON），修不了，只能解释；
-    /// `nameInvalid` 是能解析但 `name` 不合格，用兼容目录补上；`loose` 是能解析、`name` 也合格，
-    /// 但原文不是严格 JSON（尾逗号之类），nw.js 会拒收，同样重写成标准 JSON。
-    /// 判据是 Foundation 的 JSON 解析，比 Chromium 的 `JSON.parse` 宽容（容忍尾逗号），
-    /// 所以「能解析」不代表 nw.js 一定吃得下，
-    /// `loose` 这一档就是用来补这个差集的（见 `StrictJSON`）。
+    /// `package.json` 校验状态：`loose` 表示 Foundation 可解析但含尾逗号等非严格语法，仍需经兼容目录重写。
     public enum ManifestStatus: Sendable, Equatable {
         case missing
         case unreadable

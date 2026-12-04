@@ -1,12 +1,4 @@
-// 引擎参数的内置选项表。
-// manifest 里 `gameArgs` 的形状是 `{ type, label, default }`，没有 options，
-// 所以 `type: "dropdown"` 的参数会回落成文本框；
-// 但有些参数的语义是固定枚举（如 `rgssVersion` 只能是 1/2/3 或自动），
-// 让用户手打数字既容易错、也不知道 1/2/3 是什么意思。
-// 因此 manifest 不带 options 时先查这张内置表，查不到才回落成 text。
-// 表里只放有确定语义的参数，
-// 不放「理论上可以任填」的（`windowTitle` 是任意字符串、`defScreenW` 是任意整数）：
-// 给自由值套下拉会限制用户，比文本框更糟。
+// 引擎参数的固定枚举选项表（仅收录语义确定的枚举，manifest 未提供 options 时作为下拉数据源）。
 import Foundation
 
 public enum EngineArgsOptions {

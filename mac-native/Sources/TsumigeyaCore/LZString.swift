@@ -1,13 +1,4 @@
-// LZString：RPG Maker MV／MZ 存档用的压缩格式。
-//
-// MV／MZ 自带的 `js/libs/lz-string.js` 是 1.3 版，与 npm 上 1.4.x 的实现不兼容：
-// 1.3 先压成 16 位字流（`position` 从 32768 起），1.4 直接 6 位字流（从 32 起），
-// 两者 `compressToBase64` 的输出互不相认。
-// 按 1.4 写出的解压器对 MZ 存档会解出空串或乱码，所以这里按游戏里那份源码逐行移植
-// （含 base64 的 3 字节／2 字符打包）。
-//
-// 只用 `compressToBase64` / `decompressFromBase64`：MV／MZ 的存档
-// （`save/file1.rmmzsave`、MV 的 localStorage 值）都走这个入口。
+// LZString 1.3 移植（对齐 MV/MZ 内置的 lz-string.js 16 位字流，与 npm 1.4.x 6 位字流不兼容）。
 import Foundation
 
 public enum LZString {

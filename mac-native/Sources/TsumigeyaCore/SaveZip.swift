@@ -1,27 +1,9 @@
-// zip 的读写（存档包的载体）。
-//
-// 用系统 `ditto`：`-c -k --sequesterRsrc --keepParent` 打包，`-x -k` 解包。不自己实现
-// zip 也不引第三方依赖 —— 自己写中央目录、deflate、CRC32 出错时表现为「包打不开」，
-// 会被误判成存档损坏。
-//
-// `ditto` 默认把扩展属性（xattr）也打进去，用 `--norsrc --noextattr` 关掉，否则包里
-// 会多出 `._*` 元数据文件。它是 macOS 专有的，本模块也只跑 macOS。
-//
-// 不用 `/usr/bin/zip`：它处理中文文件名依赖 locale，`LANG=C` 时按 CP437 写入，解出来
-// 是乱码；`ditto` 不做编码转换，原样存 UTF-8。
+// 通过 macOS ditto 读写存档 zip（--norsrc --noextattr 避免写入 ._* 扩展属性文件）。
 import Foundation
 
 public enum SaveZip {
 
-    /// 打一个 zip。
-    ///
-    /// - Parameters:
-    ///   - sourceDir: 要打包的目录
-    ///   - destination: 输出的 .zip 路径
-    ///
-    /// - Returns: 成功返回 nil；失败返回错误说明
-    ///
-    /// 用 `ditto` 而不是 `zip`：后者处理中文文件名依赖 locale。
+    /// 打包目录为 zip（成功返回 nil）。
     public static func create(
         sourceDir: String, destination: String,
         fileManager: FileManager = .default

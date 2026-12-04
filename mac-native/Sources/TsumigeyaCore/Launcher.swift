@@ -1,11 +1,4 @@
-// 真正把游戏拉起来的唯一一处。
-//
-// 进程必须能脱离启动器存活：关掉 Tsumigeya 游戏仍在运行。
-// Swift 的 `Process` 本身满足这一点，无需额外的 detach；
-// 但 stdio 必须接 `FileHandle.nullDevice`，否则启动器退出后写入死管道会收到 SIGPIPE
-// 并让游戏崩溃。
-//
-// `Process.run()` 对「文件不存在」是同步抛错，错误就在 try 里，不需额外挂错误监听。
+// 游戏进程启动：stdio 须接 FileHandle.nullDevice，避免退出启动器后游戏收到 SIGPIPE 崩溃。
 import Foundation
 #if canImport(AppKit)
 import AppKit

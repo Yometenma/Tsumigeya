@@ -152,7 +152,7 @@ public enum BinaryPaths {
         return nil
     }
 
-    // MARK: - 其余四个引擎（P3 实测补齐）
+    // MARK: - 其余引擎
 
     /// KiriKiri 的可执行文件（`deps/krkr*/krkrsdl2`）。包 `krkrsdl2-macos.zip` 解开是单个裸二进制。
     /// 依赖名会多一层子目录，所以两种落点都兜住：先扫子目录，再看 deps 根。

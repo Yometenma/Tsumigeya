@@ -1,12 +1,4 @@
-// 「选文件 → 反推游戏目录」的判据（纯函数，唯一来源）。
-//
-// 引擎识别看的是目录里有哪些文件，而用户只能选文件，所以要能反推。需要上退的情况有
-// 两种：选中的文件本身不是判据（`readme.txt`、`www/package.json`），以及 Ren'Py 的
-// 入口在子目录（`游戏名/game/script.rpy`，`renpy/` 在上一级）。
-//
-// 退层必须有上限：一路退到 `/Users` 甚至 `/` 会撞上无关目录里的残骸文件，认出一个
-// 「看起来对」的引擎。上限 2 层 —— Ren'Py 的 `game/xx.rpy` 差 1 层，mac 的
-// `Xxx.app/Contents/MacOS/xxx` 差 2 层，再深就不是游戏目录结构了。
+// 从选中文件向上反推游戏目录（上限 2 层，覆盖 Ren'Py game/ 与 .app/Contents/MacOS/）。
 import Foundation
 
 public enum ImportTarget {

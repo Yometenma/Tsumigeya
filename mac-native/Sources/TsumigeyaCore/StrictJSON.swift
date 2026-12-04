@@ -1,19 +1,5 @@
-// RFC 8259 严格 JSON 校验（只判合法性，不构造值）。
-//
-// macOS 26 的 Foundation `JSONSerialization` 容忍尾逗号（`{"name":"x",}` 能解析成功），
-// 而 nw.js 读 app 清单走 Chromium 的 `JSON.parse`，严格拒绝。
-// 判据不同会留下难查的空档：启动器解析成功、判定清单没问题，nw.js 却拒绝加载，
-// 用户看到的是点了没反应。
-//
-// 所以清单状态不能只按「能不能解析」判，还要判原文是否是严格 JSON。
-// 不严格的清单可以在兼容目录里重写成标准 JSON 交给 nw.js（不改游戏文件）。
-//
-// 不用 JSONSerialization 转一遍再比对：它能产出合法 JSON，但发现不了原文的问题；
-// 这里要的是「原文是否合法」。BOM 不算问题——Chromium 的 JSON 读取器会跳过 UTF-8 BOM，
-// 这里与之对齐，避免为正常游戏白白生成兼容目录。
-//
-// `switch` 的 case pattern 里不能写 `UInt8(ascii:)`（那是初始化器调用，不是常量），
-// 所以 pattern 一律用十六进制字面量，旁边标注对应字符。
+// RFC 8259 严格 JSON 校验（跳过 UTF-8 BOM 以对齐 Chromium）。
+// Foundation 的 JSONSerialization 容忍尾逗号，而 NW.js 严格拒收，故需校验原文。
 import Foundation
 
 public enum StrictJSON {

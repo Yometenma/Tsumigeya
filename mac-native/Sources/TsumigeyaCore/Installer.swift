@@ -161,15 +161,7 @@ public struct InstallEnvironment: @unchecked Sendable {
 
 public enum EngineInstaller {
 
-    /// 装一个引擎的全部依赖。
-    /// - Parameters:
-    ///   - root: 引擎目录（`<dataDir>/modules/<引擎>`）
-    ///   - dependencies: 依赖表，顺序即安装顺序（先主二进制）
-    ///   - env: 注入的下载/解压能力
-    ///   - onProgress: 进度回调，抛错不打断安装（进度只是 UI 反馈）
-    /// - Returns: 装好的依赖名列表
-    /// wine 先过宿主检查（arch 与 Rosetta 许可）；依赖装进暂存目录，二进制可执行且 `--version`
-    /// 通过后才替换正式目录，任何一步失败都保留原有运行时。装好与否只看二进制能否执行，半截目录不算。
+    /// 安装引擎依赖：Wine 先校验宿主与 Rosetta 并在暂存目录验证 `--version` 后再替换正式目录，失败保留原运行时。
     public static func install(
         root: String,
         dependencies: [(name: String, spec: DependencySpec)],
@@ -213,20 +205,14 @@ public enum EngineInstaller {
             let archiveName = Self.archiveName(from: build.link)
             let archivePath = (depDir as NSString).appendingPathComponent(archiveName)
 
-            // ---- 下载 ----
             safeProgress(onProgress, .step(key: "progress.download", label: name, phase: "download"))
             do {
-                // 进度回调要转成 download 闭包要的形状（字节级），
-                // 再由我们包一层变成 `InstallProgress.download`。
                 let byteProgress: @Sendable (Int64, Int64?) -> Void = { received, total in
                     safeProgress(onProgress, .download(name: name, received: received, total: total))
                 }
                 _ = try await env.download(build.link, archivePath, byteProgress)
             } catch {
-                if spec.optional {
-                    // 可选依赖失败不能让整个安装失败。
-                    continue
-                }
+                if spec.optional { continue }
                 throw InstallError.download(
                     dependency: name, url: build.link,
                     reason: (error as? InstallError)?.message ?? error.localizedDescription)
@@ -246,7 +232,6 @@ public enum EngineInstaller {
                 }
             }
 
-            // ---- 解压 ----
             if build.unzip, env.fileManager.fileExists(atPath: archivePath) {
                 safeProgress(onProgress, .step(key: "progress.extracting", label: name, phase: "extracting"))
                 do {

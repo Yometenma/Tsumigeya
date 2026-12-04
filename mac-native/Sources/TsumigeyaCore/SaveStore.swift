@@ -1,13 +1,4 @@
-// 存档的 IO 层：探测、列出、导出、导入。
-//
-// 导出打整个存档目录，不是只打槽：`www/save/` 里由插件写下的
-// `lastsave.autobak` / `sync_data.rpgsave` 也是存档数据，漏掉会让换机后的存档不完整。
-//
-// 运行中禁止导出/导入：存档可能正在写，导出得到的是头对尾缺的半截文件。
-//
-// 导入顺序：校验 sha256 → 备份 → 才写；先写而中途失败会留下既不能玩也不能回退的
-// 半新半旧状态。备份幂等，已有 `.tsumigeya-bak` 不覆盖，否则第二次导入会把真存档
-// 盖成导入后的版本。
+// 存档目录 IO：导出覆盖整个目录，运行中禁止读写；导入按校验 → 幂等备份（不覆盖已有 .tsumigeya-bak）→ 写入执行。
 import Foundation
 
 public enum SaveIOError: Error, Sendable, Equatable {

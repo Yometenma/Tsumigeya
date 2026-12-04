@@ -47,29 +47,22 @@ public enum EngineDependencies {
                     unzip: false, optional: true)),
             ]
 
-        // ---- Ren'Py ----
         case "renpy":
             return [
                 ("renpy", .universal("https://www.renpy.org/dl/8.5.2/renpy-8.5.2-sdk.zip")),
             ]
 
-        // TyranoScript 没有依赖：复用 NW.js 的运行时。
+        // TyranoScript 复用 NW.js 运行时。
         case "tyrano":
             return []
 
-        // ---- KiriKiri（krkrsdl2）----
         case "kirikiri":
             return [
                 ("krkrsdl2", .universal(
                     "https://github.com/krkrsdl2/krkrsdl2/releases/download/latest/krkrsdl2-macos.zip")),
             ]
 
-        // NScripter（ONSyuri）。tmkk 包里的 `onscripter` 是 ppc + i386，现代 macOS 直接 bad CPU type；
-        // 同包的 `onscripter-sdl2` 虽含 arm64，但要外挂 SDL2，且只有 SJIS 表（中文必乱码、nt2/nt3 读不出）。
-        // ONSyuri 给 arm64 原生 + `--enc:gbk|sjis|utf8` + nt2/nt3。必须自托管：上游 mac 包动态链接
-        // `/opt/homebrew/opt/...`，这里下的是重新打包的产物（二进制 + `lib/*.dylib`，依赖改写成
-        // `@loader_path/lib`，ad-hoc 签名）。`lib/libSDL3.dylib` 是必需的：brew 的 libSDL2 实际是
-        // sdl2-compat，运行时会 dlopen 它，dylibbundler 看不见这种加载，漏了启动即失败。
+        // 自托管 arm64 ONSyuri（含 @loader_path/lib dylib 与 sdl2-compat 运行时 dlopen 的 libSDL3）。
         case "nscripter":
             return [
                 ("onsyuri", DependencySpec(builds: ["universal": DependencyBuild(

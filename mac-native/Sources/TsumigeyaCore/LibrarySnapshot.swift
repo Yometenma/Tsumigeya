@@ -1,17 +1,6 @@
-// 游戏库冷启动读盘：一次把 `games.json`、`library-meta.json` 与全部旁挂元数据
-// 读成一份不可变快照，供界面层在后台执行后回主线程一次性赋值。
-//
-// 不抽出来的话，解码、排序与分类 reconcile 的扫盘写盘全部落在冷启动首帧上，界面在
-// 读完之前一帧都画不出来。
-//
-// 这里只做读盘与结构重建，不持有界面状态，所以可以整体放到后台线程。写回仍走
-// `GameLibraryState` / `LibraryClassification` 的既有入口：那些必须各自重新严格读盘，
-// 不能拿这份快照回写。
+// 冷启动后台读盘快照（只读聚合，不用于直接回写磁盘）。
 import Foundation
 
-/// 一次冷启动读盘的结果。
-///
-/// 全部字段都是不可变值：后台读完交给主线程赋值，中间不会被别的写入改动。
 public struct LibrarySnapshot: Sendable {
     /// 库里的游戏（按 id 数值排序，即库页显示顺序）。
     public var games: [GameRecord]

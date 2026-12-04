@@ -1,20 +1,7 @@
-// 库页的筛选判据（纯函数，唯一来源）。
-//
-// 抽成纯函数是为了能被单测覆盖：筛选写错时界面只是少显示几个游戏，不报错也不崩，
-// 靠肉眼发现不了。
 import Foundation
 
 public enum LibraryFilter {
 
-    /// 应用筛选。
-    ///
-    /// - Parameters:
-    ///   - games: 全部游戏（已按 id 排序）
-    ///   - searchText: 搜索关键词（匹配标题 / 路径，大小写不敏感）
-    ///   - onlyUnbound: 只看未绑定引擎的游戏
-    ///   - hasBinding: 判断一个游戏是否「已绑定」（由调用方给判据，见下）
-    ///
-    /// - Returns: 过滤后的列表（保持传入顺序）
     public static func apply(
         games: [GameRecord],
         searchText: String,

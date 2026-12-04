@@ -1,15 +1,4 @@
-// 任意 JSON 值。
-//
-// 三处必须能装形状不定的 JSON：
-// ① gameArgs —— 形状由各引擎 manifest 决定（bool / string / number / 多版本名）
-// ② 未知字段 —— 磁盘上有、本版本不认识的键（丢不得）
-// ③ library-meta / play-stats 的旁挂数据
-//
-// Swift 的 `Codable` 要求静态类型，装不下这三种，所以自己写一个枚举。
-//
-// 数字必须区分 Int 与 Double：JSON 里 `3` 与 `3.0` 同义，Swift 侧并不相等；
-// `gameArgs` 有整型字段，全部当 Double 会在写回时变成 `3.0`。
-// 所以 decode 时先试 Int，失败才试 Double。
+// 动态 JSON 值（用于 gameArgs、未知字段保留与旁挂数据）；解码先试 Int 再试 Double，避免整型被写回为浮点。
 import Foundation
 
 public enum JSONValue: Sendable, Equatable {

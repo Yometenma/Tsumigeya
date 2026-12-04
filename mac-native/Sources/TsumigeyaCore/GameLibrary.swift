@@ -1,17 +1,8 @@
-// 游戏库的增删改（games.json 的写）。
-//
-// 删游戏要清四处旁挂数据：`games.json` / `library-meta`（元数据）/
-// `play-stats`（游玩记录）/ `assignments`（分类归属）。
-// `saveGame` 用 `max(现有数字 id) + 1` 生成 id，很容易落回刚删的号，
-// 漏掉后两项会让新游戏继承上一个游戏的游玩历史与分类归属。
-//
-// 回归测试：Tests/TsumigeyaTests/Library/GameLibraryManagementTests.swift（删除后的清理与部分失败）
+// games.json 增删改：新增使用 max(数字 id) + 1（删除末项后可能复用 id，调用方须同步清理旁挂数据）。
 import Foundation
 
 public enum GameLibrary {
 
-    /// 文件名校验（标题 / 路径的合法性）。
-    /// 必须实现 `Error`：`Result` 的失败类型要求它（与 `LaunchFailure` 相同）。
     public enum ValidationError: Error, Sendable, Equatable {
         case emptyTitle
         case emptyPath
@@ -28,18 +19,7 @@ public enum GameLibrary {
         }
     }
 
-    /// 保存（新增或更新）一条游戏。
-    ///
-    /// - Parameters:
-    ///   - map: 现有的游戏 map
-    ///   - draft: 要保存的记录（`id == nil` = 新增）
-    ///   - allRecords: 用于查重（可包含自己）
-    ///
-    /// - Returns: 新的 map + 实际使用的 id
-    ///
-    /// id 生成规则是 `max(现有数字 id) + 1`，与上游 schema 一致，改掉会破坏兼容。
-    /// 副作用：删掉最后一个游戏后再添加会复用同一个 id，
-    /// 所以删游戏时必须清干净四处旁挂数据，靠清理兜住而不是改规则。
+    /// 新增或更新游戏记录（`requestedId == nil` 时按 `max(数字 id) + 1` 分配，保持 schema 兼容）。
     public static func save(
         into map: GameMap,
         draft: GameRecord,
@@ -101,12 +81,7 @@ public enum GameLibrary {
         return .success(updated)
     }
 
-    /// 删游戏。
-    ///
-    /// 本函数只负责 games map；四处旁挂数据在不同文件里，由调用方（AppStore）清理，
-    /// 这个纯函数不碰 IO。
-    ///
-    /// - Returns: 新的 map（id 不存在时原样返回，幂等）
+    /// 仅从内存 map 移除记录（幂等）；磁盘旁挂数据由调用方清理。
     public static func remove(from map: GameMap, id: String) -> GameMap {
         var updated = map
         updated.games.removeValue(forKey: id)
@@ -114,48 +89,26 @@ public enum GameLibrary {
     }
 }
 
-// MARK: - 添加游戏（识别 → 保存）
+// MARK: - 添加游戏
 
 public enum GameImport {
 
-    /// 一次导入尝试的结果。
     public struct Outcome: Sendable {
-        /// 用户选的原始路径。
         public let selectedPath: String
-        /// 反推得到的游戏目录（可能等于 selectedPath）。
         public let resolvedFolder: String
-        /// 往上退了几层（0 = 没退）。
         public let ascendLevel: Int
-        /// 识别出的引擎（nil = 认不出）。
         public let engine: EngineDefinition?
-        /// 用于启动的入口文件路径。
-        ///
-        /// 不等于用户选中的那个文件：可能选的是 `readme.txt`，真正的入口是
-        /// `www/index.html` 或游戏根里的某个 exe。
-        /// 专用运行时由 LaunchPlanner 按引擎规则拼；Wine 保留明确或唯一的 EXE，
-        /// 有多个候选且未明确选择时留空，由添加界面要求确认。
+        /// 专用运行时由 LaunchPlanner 拼接；Wine 保留明确/唯一 EXE，多候选时留空待确认。
         public let entryPath: String
     }
 
-    /// 从用户选的文件反推游戏目录并识别引擎。
-    ///
-    /// - Parameters:
-    ///   - selectedPath: 用户选的文件绝对路径
-    ///   - fileExists: 注入用
-    ///
-    /// - Returns: 识别结果。`engine == nil` 表示认不出（UI 该让用户手选）。
     public static func inspect(
         selectedPath: String,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Outcome {
         let base = ImportTarget.stripTrailingSep(selectedPath)
 
-        // `resolvedFolder` 必须是目录，不是 `attempt.path`。
-        //
-        // 识别器看的是 `DetectPath.gameDirForFiles(probe)`：
-        // level 0 传的是文件，父目录即用户要的目录；level ≥1 传的是
-        // `<目录>/Game.exe`，父目录正好是该目录。
-        // 直接取 `attempt.path` 在 level 0 会得到 `…/Game.exe`。
+        // 用 DetectPath.gameDirForFiles 取真正目录，避免 level 0 时把选中文件当成目录。
         var folder = base
         var level = 0
         var engine: EngineDefinition?
@@ -163,12 +116,11 @@ public enum GameImport {
         for attempt in ImportTarget.attempts(selectedPath: base) {
             let probe: String
             if attempt.level == 0 {
-                probe = attempt.path          // 文件本身（或 .app 包）
+                probe = attempt.path
             } else {
                 probe = (attempt.path as NSString).appendingPathComponent("Game.exe")
             }
             if let found = EngineRegistry.detect(exe: probe, fileExists: fileExists) {
-                // ✅ 用 gameDirForFiles 确定真正的目录（这是识别器实际看的地方）
                 if found.folder == "wine" {
                     if engine == nil {
                         folder = DetectPath.gameDirForFiles(probe)

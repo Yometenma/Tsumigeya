@@ -54,16 +54,7 @@ public enum ONSRuntime {
         return detectEncoding(folder: folder, readFile: readFile)
     }
 
-    /// 探测游戏目录里的脚本编码。
-    ///
-    /// 判据顺序：
-    /// ① 明文脚本（`0.txt` / `00.txt`）能按 UTF-8 严格解码且含非 ASCII → utf8
-    /// ② 出现 GBK 独有的首字节区（0xB0–0xDF）→ gbk
-    /// SJIS 的首字节只有 0x81–0x9F / 0xE0–0xEF，0xB0–0xDF 在 SJIS 中非法。
-    /// ③ 其余（含纯 ASCII）→ sjis
-    ///
-    /// 加密脚本同样参与判断：`nscript.dat` 是 mode 1（每字节 XOR 0x84），解密后与明文同构。
-    /// 只看明文会让纯 `nscript.dat` 的 GBK 汉化作品回落 sjis，正文满屏乱码。
+    /// 按明文脚本或 XOR 0x84 解密后的 `nscript.dat` 探测编码：UTF-8 → GBK 首字节区（0xB0–0xDF）→ Shift_JIS。
     public static func detectEncoding(
         folder: String, readFile: (String) -> Data?
     ) -> Encoding {

@@ -1,13 +1,4 @@
-// manifest 读取 + gameArgs 缺省值合并。
-// 只写用户存过的值会漏掉 schema 默认值，`preloadScript` 就在其中：缺了它 Ruby 侧加载不到
-// kawariki 预载脚本提供的 Windows API 兼容层（kernel32），游戏直接起不来。
-// 合并语义四条：
-// ① 只补缺、不覆盖：判据是键在不在，不能用 `??` 判空（已存值可能是 false / '' / 0）。
-// ② 未知键原样保留：那是用户磁盘上的数据，启动只读认识的键。
-// ③ `multi-version` 不补默认值：默认空串会拼出不存在的版本目录，真实目录交给版本修正探测。
-// ④ `changed` 只表示真的补了东西，调用方据此决定是否落盘。
-// 占位符（如 `<dataDir>`）随默认值一起合并进 gameArgs，再由 `expandPlaceholders` 在运行期替换：
-// manifest 属于引擎定义，数据目录属于本机安装。
+// manifest 读取与 gameArgs 缺省值合并：按键是否存在补缺（不覆盖已有值、保留未知键），multi-version 不补空默认值。
 import Foundation
 
 // MARK: - manifest 模型
