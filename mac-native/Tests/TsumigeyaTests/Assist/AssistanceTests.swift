@@ -110,6 +110,47 @@ struct AssistanceTests {
         #expect(throws: (any Error).self) { try TranslationTokens.validate(source: source, target: "你好") }
         #expect(throws: (any Error).self) { try TranslationTokens.restore(protected + "⟦TSMG_0⟧", tokens: tokens) }
     }
+    @Test("允许合法语序调整后的控制符校验，且宽松导入跳过 MTool 空译文与元信息")
+    func reorderedTokensAndLenientImport() throws {
+        try TranslationTokens.validate(source: "%1は%2に勝った", target: "%2败给了%1")
+        try TranslationTokens.validate(source: #"\C[1]勇者\C[0]の\C[2]剣\C[0]"#, target: #"\C[2]剑\C[0]属于\C[1]勇者\C[0]"#)
+        #expect(throws: (any Error).self) { try TranslationTokens.validate(source: "%1は%2に勝った", target: "%1赢了") }
+        let mtoolJSON = Data(#"{"__MTool_meta":"1","冒険":"冒险","未訳":"","坏行\\V[1]":"缺控制符"}"#.utf8)
+        let report = try TranslationFiles.importedLenient(mtoolJSON)
+        #expect(report.entries.count == 1)
+        #expect(report.entries.first?.source == "冒険")
+        #expect(report.skippedEmpty == 1)
+        #expect(report.skippedInvalid == 1)
+    }
+    @Test("RPG Maker 合并连续 401 对话、补齐 Troops 并过滤内部变量开关")
+    func mergedDialogueAndTroopsExtraction() throws {
+        let f = try AssistFixture(); defer { f.clean() }
+        let map = #"{"displayName":"森","events":[null,{"id":1,"pages":[{"list":[{"code":101,"parameters":["",0,0,2,"アリス"]},{"code":401,"parameters":["今日は"]},{"code":401,"parameters":["いい天気だね"]}]}]}]}"#
+        let troops = #"[null,{"id":1,"name":"スライム群","pages":[{"list":[{"code":401,"parameters":["スライムが現れた！"]}]}]}]"#
+        try Data(map.utf8).write(to: f.project.content.appendingPathComponent("data/Map001.json"))
+        try Data(troops.utf8).write(to: f.project.content.appendingPathComponent("data/Troops.json"))
+        let entries = try RPGTextExtractor.extract(f.project)
+        let sources = Set(entries.map(\.source))
+        #expect(sources.contains("今日は\nいい天気だね"))
+        #expect(sources.contains("スライムが現れた！"))
+        #expect(sources.contains("スライム群"))
+        #expect(!sources.contains("好感度"))
+        #expect(!sources.contains("扉"))
+        let dialogue = entries.first { $0.source == "今日は\nいい天気だね" }
+        #expect(dialogue?.contexts.first?.contains("アリス") == true)
+    }
+    @Test("术语表持久化与按批次匹配，剥离思考模型标签")
+    func glossaryAndThinkStrip() throws {
+        let f = try AssistFixture(); defer { f.clean() }
+        var catalog = TranslationCatalog(identity: f.project.identity, entries: [.init(source: "アリスは剣を抜いた")])
+        catalog.mergeGlossary([.init(source: "アリス", target: "爱丽丝", note: "主角"), .init(source: "魔王", target: "魔王")])
+        try TranslationFiles.save(catalog, project: f.project, dataDir: f.root.path)
+        let loaded = try TranslationFiles.load(project: f.project, dataDir: f.root.path)
+        #expect(loaded.glossary.count == 2)
+        let matched = loaded.matchingGlossary(for: ["アリスは剣を抜いた"])
+        #expect(matched.map(\.source) == ["アリス"])
+        #expect(TranslationService.stripThinking("<think>reasoning</think>\n[\"你好\"]") == "[\"你好\"]")
+    }
     @Test("导入校验全部通过才合并，修订保留，损坏原件不覆盖")
     func catalog() throws {
         let f = try AssistFixture(); defer { f.clean() }

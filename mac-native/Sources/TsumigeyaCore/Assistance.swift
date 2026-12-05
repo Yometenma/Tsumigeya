@@ -35,11 +35,26 @@ public struct AssistanceOptions: Sendable, Equatable {
     public var cheats = false
     /// 译文字号系数。1 表示不改动游戏字号，0.92 是对中文行高的补偿；只影响已启用的翻译。
     public var fontScale: Double = 0.92
-    public init(translation: Bool = false, cheats: Bool = false, fontScale: Double = 0.92) {
+    /// 可选自定义译文字体名；空字符串表示使用引擎默认中文字体回退链。
+    public var fontFamily: String = ""
+    /// RPG Maker 对话框自动按窗口宽度换行，防止中文译文溢出。
+    public var wordWrap: Bool = true
+    /// 默认显示模式：translated（仅译文）、bilingual（译文+原文双语）、original（仅原文）。
+    public var displayMode: String = "translated"
+    public init(translation: Bool = false, cheats: Bool = false, fontScale: Double = 0.92,
+                fontFamily: String = "", wordWrap: Bool = true, displayMode: String = "translated") {
         self.translation = translation; self.cheats = cheats; self.fontScale = fontScale
+        self.fontFamily = fontFamily; self.wordWrap = wordWrap; self.displayMode = displayMode
     }
     public var json: [String: JSONValue] {
-        ["translation": .bool(translation), "cheats": .bool(cheats), "fontScale": .double(fontScale)]
+        [
+            "translation": .bool(translation),
+            "cheats": .bool(cheats),
+            "fontScale": .double(fontScale),
+            "fontFamily": .string(fontFamily),
+            "wordWrap": .bool(wordWrap),
+            "displayMode": .string(displayMode),
+        ]
     }
 }
 
@@ -95,7 +110,10 @@ public enum AssistanceInstaller {
         _ = try manifest(project)
         let data = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: dir.appendingPathComponent("config.json")))
         return .init(translation: data["translation"]?.boolValue ?? false, cheats: data["cheats"]?.boolValue ?? false,
-                     fontScale: data["fontScale"]?.doubleValue ?? 0.92)
+                     fontScale: data["fontScale"]?.doubleValue ?? 0.92,
+                     fontFamily: data["fontFamily"]?.stringValue ?? "",
+                     wordWrap: data["wordWrap"]?.boolValue ?? true,
+                     displayMode: data["displayMode"]?.stringValue ?? "translated")
     }
 
     private static func manifest(_ project: RPGMakerProject) throws -> [String: JSONValue] {

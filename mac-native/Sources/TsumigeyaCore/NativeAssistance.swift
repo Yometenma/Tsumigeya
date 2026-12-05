@@ -52,7 +52,10 @@ public enum NativeAssistance {
         _ = try manifest(p)
         let json = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: checked("config.json", in: dir)))
         return .init(translation: json["translation"]?.boolValue ?? false, cheats: json["cheats"]?.boolValue ?? false,
-                     fontScale: json["fontScale"]?.doubleValue ?? 0.92)
+                     fontScale: json["fontScale"]?.doubleValue ?? 0.92,
+                     fontFamily: json["fontFamily"]?.stringValue ?? "",
+                     wordWrap: json["wordWrap"]?.boolValue ?? true,
+                     displayMode: json["displayMode"]?.stringValue ?? "translated")
     }
     static func configure(_ p: AssistanceProject, options: AssistanceOptions, translations: [String: String]?, running: Bool) throws {
         guard try AssistanceProject.detect(folder: p.root.path) == p else { throw AssistanceError.invalid(L10n.string("游戏身份已改变。")) }

@@ -358,3 +358,49 @@ test('Tyrano 跳转发给 KAG 的 jump 标签，并报告当前位置', () => {
     api.jump('scenario/c.ks');
     assert.equal(c.TYRANO.jumped.params.target, undefined);
 });
+
+
+test('wrapText breaks long lines cleanly without splitting escape codes or leading punctuation', () => {
+    const g = game();
+    g.c.TsumigeyaAssist.read = () => ({});
+    g.load('translation.js');
+    const wrap = g.c.TsumigeyaAssist.wrapText;
+    const measure = s => s.length * 10;
+    const out = wrap('\\C[1]这是一段很长的中文对话，应该自动换行。', 80, measure);
+    const lines = out.split('\n');
+    assert(lines.length >= 2);
+    assert(lines[0].startsWith('\\C[1]'));
+    for (const line of lines) {
+        assert(!/^[，。！？、；：]/.test(line));
+    }
+});
+
+test('displayMode switches between translated, bilingual and original, and merged 401 blocks translate whole paragraphs', () => {
+    const g = game();
+    g.c.TsumigeyaAssist.read = () => ({ '一行目\n二行目': '第一行译文\n第二行译文', 'こんにちは': '你好' });
+    g.load('translation.js');
+    const api = g.c.TsumigeyaAssist;
+    assert.equal(api.getDisplayMode(), 'translated');
+    api.setDisplayMode('bilingual');
+    const msg = new g.c.Game_Message();
+    msg.add('こんにちは');
+    assert.equal(msg.text, '你好\nこんにちは');
+    api.setDisplayMode('original');
+    msg.add('こんにちは');
+    assert.equal(msg.text, 'こんにちは');
+    api.setDisplayMode('translated');
+    g.c.$dataMap = { displayName: '', events: [{ pages: [{ list: [{ code: 401, parameters: ['一行目'] }, { code: 401, parameters: ['二行目'] }] }] }] };
+    g.c.DataManager.onLoad(g.c.$dataMap);
+    assert.equal(g.c.$dataMap.events[0].pages[0].list[0].parameters[0], '第一行译文');
+    assert.equal(g.c.$dataMap.events[0].pages[0].list[1].parameters[0], '第二行译文');
+});
+
+test('Tyrano translates ptext and button tags in addition to text and glink', () => {
+    const c = { console, setInterval() {}, clearInterval() {}, TsumigeyaAssist: { read: () => ({ '開始': '开始', 'メニュー': '菜单' }), base: 'https://fixture/.tsumigeya-assist/' } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(`tyrano={plugin:{kag:{tag:{text:{start(pm){return pm.val;}},glink:{start(pm){return pm.text;}},ptext:{start(pm){return pm.text;}},button:{start(pm){return pm.text;}}}}}}`, c);
+    vm.runInContext(fs.readFileSync(path.join(scripts, 'tyrano-translation.js'), 'utf8'), c);
+    assert.equal(c.tyrano.plugin.kag.tag.ptext.start({ text: 'メニュー' }), '菜单');
+    assert.equal(c.tyrano.plugin.kag.tag.button.start({ text: '開始' }), '开始');
+});

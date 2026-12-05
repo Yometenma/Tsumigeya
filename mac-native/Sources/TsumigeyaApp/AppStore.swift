@@ -11,12 +11,17 @@ final class AppStore {
     var assistanceSessions: [String: AssistanceSession] = [:]
     /// 只能改文件的引擎（NScripter、RPG Maker 2000/2003）用它，与注入会话分开。
     var offlineSessions: [String: OfflineSession] = [:]
+    @ObservationIgnored var usesDefaultBatchTranslator = true
     var translateAssistanceText: @Sendable (TranslationService, String) async throws -> String = { service, source in
         try await service.translate(source)
+    } {
+        didSet { usesDefaultBatchTranslator = false }
     }
     /// 批量通道；nil 表示退回逐条。整批不可用时驱动层仍会逐条重试，不会少翻。
     var translateAssistanceBatch: (@Sendable (TranslationService, [String]) async throws -> [String])? = { service, sources in
         try await service.translateBatch(sources)
+    } {
+        didSet { usesDefaultBatchTranslator = false }
     }
     let library = GameLibraryState()
     let metadata: LibraryMetadataStore

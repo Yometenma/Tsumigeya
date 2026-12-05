@@ -45,11 +45,17 @@ module TsumigeyaRuntime
       translate(value, !(value.is_a?(String) && text(value).length == 1))
     end
     def with_font(bitmap, value)
+      preferred = @config['fontFamily'].is_a?(String) && !@config['fontFamily'].strip.empty? ? @config['fontFamily'].strip : nil
+      chosen = if preferred && defined?(Font) && Font.exist?(preferred)
+        preferred
+      elsif defined?(Font) && Font.exist?('Arial Unicode MS')
+        'Arial Unicode MS'
+      end
       if @config['translation'] && value.is_a?(String) && text(value).match?(/[\p{Han}\p{Hiragana}\p{Katakana}\u3000-\u303f\uff00-\uffef]/) &&
-         defined?(Font) && Font.exist?('Arial Unicode MS') && bitmap.respond_to?(:font)
+         chosen && bitmap.respond_to?(:font)
         font = bitmap.font; prior = font.name
         begin
-          font.name = 'Arial Unicode MS'
+          font.name = chosen
           yield
         ensure
           font.name = prior
@@ -193,6 +199,7 @@ module TsumigeyaRuntime
         end
       end
       ($data_common_events || []).each { |event| event_text(event.list,output) if event }
+      ($data_troops || []).each { |troop| (troop.pages || []).each { |page| event_text(page.list,output) } if troop }
       ext = {'XP'=>'rxdata','VX'=>'rvdata','VX Ace'=>'rvdata2'}[@config['edition']]
       begin
         infos = load_data("Data/MapInfos.#{ext}")
@@ -207,8 +214,15 @@ module TsumigeyaRuntime
       write('extracted.json',output)
     end
     def reload_dictionary
+      file = path('translations.json')
+      stat = File.stat(file)
+      return if @dict_mtime == stat.mtime && @dict_size == stat.size
       next_dictionary = read('translations.json')
-      @dictionary = next_dictionary if next_dictionary.is_a?(Hash) && next_dictionary.all? { |k,v| k.is_a?(String) && v.is_a?(String) }
+      if next_dictionary.is_a?(Hash) && next_dictionary.all? { |k,v| k.is_a?(String) && v.is_a?(String) }
+        @dictionary = next_dictionary
+        @dict_mtime = stat.mtime
+        @dict_size = stat.size
+      end
     rescue StandardError
       # 译文损坏不阻断游戏或独立的状态编辑；保留已有字典，稍后重试。
     end

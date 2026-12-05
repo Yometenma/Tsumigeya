@@ -48,7 +48,26 @@ struct RenPyAssistanceModule: AssistanceEngineModule {
         return nil
     }
     func extract(_ project: AssistanceProject) throws -> [TranslationEntry] {
-        try AdditionalTextExtractor.scripts(project, root: project.content, extension: "rpy", parse: Self.parse)
+        var catalog = TranslationCatalog(identity: project.identity)
+        if let staticEntries = try? AdditionalTextExtractor.scripts(project, root: project.content, extension: "rpy", parse: Self.parse) {
+            catalog.merge(staticEntries)
+        }
+        let runtimeFile = AssistanceInstaller.location(project).appendingPathComponent("extracted.json")
+        if FileManager.default.fileExists(atPath: runtimeFile.path),
+           runtimeFile.path == runtimeFile.resolvingSymlinksInPath().path,
+           let data = try? Data(contentsOf: runtimeFile),
+           data.count <= 32 * 1024 * 1024,
+           let strings = try? JSONDecoder().decode([String].self, from: data),
+           strings.count <= 80000 {
+            catalog.merge(strings.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096 }.map {
+                .init(source: $0, contexts: ["Ren’Py 运行时剧本"])
+            })
+        }
+        if catalog.entries.isEmpty {
+            if let captured = try? AssistanceInstaller.capturedText(project), !captured.isEmpty { return captured }
+            throw AssistanceError.invalid(L10n.string("未找到可直接读取的剧本台词。若游戏已打包为 .rpyc/.rpa，请先启用翻译并启动游戏一次后再点击提取。"))
+        }
+        return catalog.entries
     }
     static func parse(_ source: String) -> [String] {
         let re = try! NSRegularExpression(pattern: #"^\s*(?:(?:[A-Za-z_][A-Za-z_0-9.]*\s+)*)([\"'])"#)

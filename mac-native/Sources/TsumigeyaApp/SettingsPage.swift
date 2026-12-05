@@ -316,8 +316,27 @@ private struct GlobalTranslationServiceSection: View {
 
                 if isExpanded {
                     VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Text(L("快捷预设"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Menu(L("选择常用服务商…")) {
+                                ForEach(TranslationProviderPreset.all) { preset in
+                                    Button(preset.name) {
+                                        settings.endpoint = preset.endpoint
+                                        settings.model = preset.defaultModel
+                                        settings.concurrency = preset.recommendedConcurrency
+                                        settings.batchSize = preset.recommendedBatchSize
+                                        testStatus = nil
+                                        key = (try? TranslationCredential.read(account: preset.endpoint)) ?? ""
+                                    }
+                                }
+                            }
+                            .controlSize(.small)
+                        }
+
                         SettingsFieldBlock(label: L("翻译接口完整地址")) {
-                            TextField("https://api.openai.com/v1/chat/completions", text: $settings.endpoint)
+                            TextField("https://api.deepseek.com/v1/chat/completions", text: $settings.endpoint)
                                 .formFieldStyle()
                                 .onChange(of: settings.endpoint) { _, newEndpoint in
                                     testStatus = nil
@@ -327,7 +346,7 @@ private struct GlobalTranslationServiceSection: View {
 
                         HStack(spacing: 12) {
                             SettingsFieldBlock(label: L("模型名称")) {
-                                TextField("gpt-4o-mini", text: $settings.model)
+                                TextField("deepseek-chat", text: $settings.model)
                                     .formFieldStyle()
                             }
                             SettingsFieldBlock(label: L("目标语言")) {
@@ -335,6 +354,29 @@ private struct GlobalTranslationServiceSection: View {
                                     .formFieldStyle()
                             }
                             .frame(maxWidth: 180)
+                        }
+
+                        HStack(spacing: 16) {
+                            Stepper(
+                                String(format: L("并发数：%lld"), Int64(settings.clampedConcurrency)),
+                                value: $settings.concurrency,
+                                in: 1...16
+                            )
+                            .font(.caption)
+                            Stepper(
+                                String(format: L("每批条数：%lld"), Int64(settings.clampedBatchSize)),
+                                value: $settings.batchSize,
+                                in: 1...40
+                            )
+                            .font(.caption)
+                        }
+
+                        SettingsFieldBlock(
+                            label: L("自定义风格提示词（可选）"),
+                            hint: L("留空则使用内置日系 RPG / Galgame 本地化规范。")
+                        ) {
+                            TextField("", text: $settings.customPrompt)
+                                .formFieldStyle()
                         }
 
                         SettingsFieldBlock(

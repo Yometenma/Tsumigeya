@@ -512,3 +512,10 @@
 "地图点击移动" = "Click-to-Move on Map";
 "为原本仅支持键盘的 RPG Maker XP/VX/VX Ace 游戏启用鼠标点选菜单、推进对话与右键取消。" = "Enable mouse clicks for menus, dialogue, and right-click cancel in keyboard-only RPG Maker XP/VX/VX Ace games.";
 "开启鼠标操作时，在地图界面左键点击可自动寻路移动；如与魔改移动脚本冲突可单独关闭。" = "Left-click on the map to pathfind and move when mouse control is on; turn off if it conflicts with custom movement scripts.";
+
+"敌群事件%@" = "Troop Event %@";
+"接口未返回标准模型列表。" = "The endpoint did not return a standard model list.";
+"请先填写有效的翻译接口地址。" = "Please enter a valid translation endpoint URL first.";
+"未能解析术语表结果。" = "Could not parse glossary response.";
+"未找到可直接读取的剧本台词。若游戏已打包为 .rpyc/.rpa，请先启用翻译并启动游戏一次后再点击提取。" = "No readable script dialogue found. If the game is packed into .rpyc/.rpa, enable translation and launch the game once, then click Extract.";
+"译文文件中没有可导入的有效条目。" = "No valid translation entries found in the file.";

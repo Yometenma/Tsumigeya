@@ -24,10 +24,14 @@ final class AssistanceSession {
     var pendingCommand: String?
     var isTestingService = false
     var serviceTestStatus: (ok: Bool, text: String)?
+    var isFetchingModels = false
+    var availableModels: [String] = []
+    var isGeneratingGlossary = false
     private var sentAt: Date?
     private var appliedOptions: AssistanceOptions?
     private var appliedCatalogDigest: String?
     private var serviceTestTask: Task<Void, Never>?
+    private var fetchModelsTask: Task<Void, Never>?
 
     private var task: Task<Void, Never>?
     private var valid = true
@@ -51,11 +55,19 @@ final class AssistanceSession {
             && serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage
     }
 
-    /// 仅比较与翻译相关的状态（字号与译文表），用于翻译窗口判断是否需要「更新游戏内译文」。
+    /// 仅比较与翻译相关的状态（排版选项与译文表），用于翻译窗口判断是否需要「更新游戏内译文」。
     var hasUnappliedTranslationChanges: Bool {
         guard isTranslationActive else { return false }
         return options.fontScale != appliedOptions?.fontScale
+            || options.fontFamily != appliedOptions?.fontFamily
+            || options.wordWrap != appliedOptions?.wordWrap
+            || options.displayMode != appliedOptions?.displayMode
             || Self.catalogDigest(catalog) != appliedCatalogDigest
+    }
+
+    var hasUnappliedDictionaryOnly: Bool {
+        guard isTranslationActive else { return false }
+        return Self.catalogDigest(catalog) != appliedCatalogDigest
     }
 
     /// 一键开启或关闭游戏内翻译；关闭时若修改器仍开启则保留修改器，否则彻底还原原始入口。
@@ -80,6 +92,16 @@ final class AssistanceSession {
         }
     }
 
+    /// 游戏运行中热更新译文字典，无需重启游戏（游戏内脚本每 1.5 秒检测文件变更自动重载）。
+    func hotUpdateTranslations() {
+        operation {
+            guard isCurrent, let project, isTranslationActive, let catalog else { return }
+            try AssistanceInstaller.updateTranslations(project, translations: catalog.dictionary)
+            appliedCatalogDigest = Self.catalogDigest(catalog)
+            message = L("已热更新译文到运行中的游戏，无需重启。")
+        }
+    }
+
     static func catalogDigest(_ catalog: TranslationCatalog?) -> String {
         let dict = catalog?.dictionary ?? [:]
         guard !dict.isEmpty else { return "" }
@@ -98,7 +120,13 @@ final class AssistanceSession {
     var isCurrent: Bool {
         valid && store?.dataDir == dataDirectory && store?.game(id: game.id)?.gamePath == game.gamePath && store?.game(id: game.id)?.gameEngine == game.gameEngine && store?.assistanceSessions[game.id] === self
     }
-    func invalidate() { liveState = nil; pendingCommand = nil; valid = false; task?.cancel(); task = nil; serviceTestTask?.cancel(); serviceTestTask = nil; isTestingService = false; busy = false }
+    func invalidate() {
+        liveState = nil; pendingCommand = nil; valid = false
+        task?.cancel(); task = nil
+        serviceTestTask?.cancel(); serviceTestTask = nil
+        fetchModelsTask?.cancel(); fetchModelsTask = nil
+        isTestingService = false; isFetchingModels = false; isGeneratingGlossary = false; busy = false
+    }
     private func operation(_ body: () throws -> Void) { error = nil; do { try body() } catch { self.error = error.localizedDescription } }
     func reload() {
         guard !busy else { return }
@@ -157,8 +185,16 @@ final class AssistanceSession {
     func endpointChanged() {
         key = ""
         serviceTestStatus = nil
+        availableModels = []
         do { key = try TranslationCredential.read(account: service.endpoint) }
         catch { self.error = error.localizedDescription }
+    }
+    func applyPreset(_ preset: TranslationProviderPreset) {
+        service.endpoint = preset.endpoint
+        service.model = preset.defaultModel
+        service.concurrency = preset.recommendedConcurrency
+        service.batchSize = preset.recommendedBatchSize
+        endpointChanged()
     }
     func saveService() {
         operation {
@@ -183,6 +219,27 @@ final class AssistanceSession {
                 self.serviceTestStatus = (false, error.localizedDescription)
             }
             self?.isTestingService = false
+        }
+    }
+    func fetchModels() {
+        fetchModelsTask?.cancel()
+        isFetchingModels = true
+        let currentSettings = service
+        let currentKey = key
+        fetchModelsTask = Task { [weak self] in
+            do {
+                let models = try await TranslationService(settings: currentSettings, key: currentKey).fetchModels()
+                guard let self, self.isCurrent, !Task.isCancelled else { return }
+                self.availableModels = models
+                if self.service.model.isEmpty, let first = models.first {
+                    self.service.model = first
+                }
+                self.serviceTestStatus = (true, String(format: L("已获取 %lld 个可用模型"), Int64(models.count)))
+            } catch {
+                guard let self, self.isCurrent, !Task.isCancelled else { return }
+                self.serviceTestStatus = (false, error.localizedDescription)
+            }
+            self?.isFetchingModels = false
         }
     }
     func extract() {
@@ -213,23 +270,97 @@ final class AssistanceSession {
         guard !busy else { return }
         operation {
             guard let project else { return }
-            let entries = try TranslationFiles.imported(Data(contentsOf: url))
-            var next = catalog ?? .init(identity: project.identity); next.merge(entries)
-            try persist(next); message = String(format: L("已导入 %@ 条译文。关闭游戏后点击「应用到游戏」生效。"), "\(entries.count)")
+            let report = try TranslationFiles.importedLenient(Data(contentsOf: url))
+            var next = catalog ?? .init(identity: project.identity); next.merge(report.entries)
+            try persist(next)
+            if report.skippedEmpty > 0 || report.skippedInvalid > 0 {
+                message = String(format: L("已导入 %lld 条译文（跳过空条目 %lld 条、控制符异常 %lld 条）。"), Int64(report.entries.count), Int64(report.skippedEmpty), Int64(report.skippedInvalid))
+            } else {
+                message = String(format: L("已导入 %@ 条译文。关闭游戏后点击「应用到游戏」生效。"), "\(report.entries.count)")
+            }
         }
     }
-    func exportFile(_ url: URL) {
-        operation { guard let catalog else { return }; try JSONStore.defaultEncoder.encode(catalog.dictionary).write(to: url, options: .atomic); message = L("译文字典已导出。") }
+    func exportFile(_ url: URL, includeUntranslated: Bool = false) {
+        operation {
+            guard let catalog else { return }
+            let dict: [String: String]
+            if includeUntranslated {
+                dict = Dictionary(catalog.entries.map { ($0.source, $0.target) }, uniquingKeysWith: { _, last in last })
+            } else {
+                dict = catalog.dictionary
+            }
+            try JSONStore.defaultEncoder.encode(dict).write(to: url, options: .atomic)
+            message = L("译文字典已导出。")
+        }
     }
     func edit(source: String, target: String) {
         operation {
             guard !busy, var next = catalog, let i = next.entries.firstIndex(where: { $0.source == source }) else { return }
             if !target.isEmpty { try TranslationTokens.validate(source: source, target: target) }
             next.entries[i].target = target; next.entries[i].failure = nil
-            try persist(next); message = L("修订已保存。点击「应用到游戏」更新游戏中的译文。")
+            try persist(next)
+            if isTranslationActive && running, let project {
+                try? AssistanceInstaller.updateTranslations(project, translations: next.dictionary)
+                appliedCatalogDigest = Self.catalogDigest(next)
+                message = L("修订已保存并热更新到运行中的游戏。")
+            } else {
+                message = L("修订已保存。点击「应用到游戏」更新游戏中的译文。")
+            }
+        }
+    }
+    func addGlossaryTerm(source: String, target: String, note: String? = nil) {
+        operation {
+            guard !busy, var next = catalog else { return }
+            let src = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            let dst = target.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !src.isEmpty, !dst.isEmpty else { throw AssistanceError.invalid(L("术语原文和译文不能为空。")) }
+            next.mergeGlossary([.init(source: src, target: dst, note: note?.trimmingCharacters(in: .whitespacesAndNewlines))])
+            try persist(next)
+            message = L("术语已保存。")
+        }
+    }
+    func removeGlossaryTerm(source: String) {
+        operation {
+            guard !busy, var next = catalog else { return }
+            next.glossary.removeAll { $0.source == source }
+            try persist(next)
+        }
+    }
+    func generateGlossary() {
+        guard !busy, !isGeneratingGlossary, let catalog, !catalog.entries.isEmpty else { return }
+        guard isServiceConfigured else { error = L("请先保存翻译接口；更改服务地址后需重新核对密钥。"); return }
+        isGeneratingGlossary = true
+        busy = true
+        error = nil
+        message = L("正在用 AI 扫描角色、地名与物品名称生成统一术语表……")
+        let svc = TranslationService(settings: service, key: key)
+        let entries = catalog.entries
+        task = Task { [weak self] in
+            do {
+                let terms = try await svc.extractGlossary(from: entries)
+                guard let self, self.isCurrent, !Task.isCancelled else {
+                    self?.isGeneratingGlossary = false; self?.busy = false; return
+                }
+                var next = self.catalog ?? TranslationCatalog(identity: catalog.identity)
+                next.mergeGlossary(terms)
+                try self.persist(next)
+                self.message = String(format: L("已提取并合并 %lld 条专有名词术语。"), Int64(terms.count))
+            } catch {
+                if let self, self.isCurrent, !Task.isCancelled { self.error = error.localizedDescription }
+            }
+            self?.isGeneratingGlossary = false
+            self?.busy = false
         }
     }
     func pause() { task?.cancel(); message = L("正在暂停；已保存的译文会保留。") }
+
+    private struct BatchOutcome: Sendable {
+        let sources: [String]
+        let targets: [String?]
+        let failures: [String?]
+        let stopForService: Bool
+    }
+
     func translate(onlyFailures: Bool = false, followGame: Bool = false) {
         guard !busy, let catalog, (!catalog.entries.isEmpty || followGame) else { return }
         guard service.url != nil, !service.model.isEmpty,
@@ -237,28 +368,31 @@ final class AssistanceSession {
               serviceRaw["model"]?.stringValue == service.model,
               serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage else { error = L("请先保存翻译接口；更改服务地址后需重新核对密钥。"); return }
         if followGame && (!installed || !options.translation) { error = L("请先启用文字翻译并应用到游戏。"); return }
-        let service = TranslationService(settings: service, key: key)
-        let translateText = store?.translateAssistanceText ?? { service, source in try await service.translate(source) }
-        let translateMany = store?.translateAssistanceBatch
-        // 12 条一批：再大协议越容易被模型改坏，回退代价也越高。
-        let batch = 12
-        var pending = catalog.entries.filter { $0.target.isEmpty && (!onlyFailures || $0.failure != nil) }.map(\.source)
+        let translationService = TranslationService(settings: service, key: key)
+        let customTranslateText = store?.translateAssistanceText
+        let customTranslateBatch = store?.translateAssistanceBatch
+        let useDefaultBatch = store?.usesDefaultBatchTranslator ?? true
+        let batchSize = service.clampedBatchSize
+        let concurrency = customTranslateBatch == nil ? 1 : service.clampedConcurrency
+
+        var pending = catalog.entries.filter { $0.target.isEmpty && (!onlyFailures || $0.failure != nil) }
         guard !pending.isEmpty || followGame else { message = L("没有需要翻译的条目。"); return }
         busy = true; error = nil
+
         task = Task { [weak self] in
-            var position = 0
             var attempted = Set<String>()
+            let startedAt = Date()
+            var finishedInRun = 0
             while !Task.isCancelled {
                 guard let self, self.isCurrent else { break }
-                if position >= pending.count {
+                if pending.isEmpty {
                     guard followGame, let project = self.project else { break }
                     do {
                         let captured = try AssistanceInstaller.capturedText(project)
                         var next = self.catalog ?? TranslationCatalog(identity: project.identity)
                         let count = next.entries.count; next.merge(captured)
                         if count != next.entries.count { try self.persist(next) }
-                        pending = next.entries.filter { $0.target.isEmpty && !attempted.contains($0.source) }.map(\.source)
-                        position = 0
+                        pending = next.entries.filter { $0.target.isEmpty && !attempted.contains($0.source) }
                         if pending.isEmpty {
                             self.message = L("正在等待游戏中的新文本；已缓存译文可离线使用。可点击暂停结束跟随补译。")
                             try await Task.sleep(for: .seconds(2)); continue
@@ -268,56 +402,133 @@ final class AssistanceSession {
                         break
                     }
                 }
-                let slice = Array(pending[position..<min(position + batch, pending.count)])
-                position += slice.count
-                for source in slice { attempted.insert(source) }
-                self.message = String(format: L("正在翻译 %@ / %@；每批完成后保存。"), "\(position)", "\(pending.count)")
-                var targets = [String?](repeating: nil, count: slice.count)
-                var failures = [String?](repeating: nil, count: slice.count)
+
+                let totalInPass = pending.count
+                let glossarySnapshot = self.catalog?.glossary ?? []
+                var batches: [[TranslationEntry]] = []
+                var idx = 0
+                while idx < pending.count {
+                    let end = min(idx + batchSize, pending.count)
+                    let slice = Array(pending[idx..<end])
+                    for e in slice { attempted.insert(e.source) }
+                    batches.append(slice)
+                    idx = end
+                }
+                pending = []
+
+                var nextBatchIndex = 0
+                var processedInPass = 0
                 var stopForService = false
-                if slice.count > 1, let translateMany {
-                    do {
-                        let translated = try await translateMany(service, slice)
-                        if translated.count == slice.count {
-                            for (i, text) in translated.enumerated() {
-                                do { try TranslationTokens.validate(source: slice[i], target: text); targets[i] = text }
-                                catch { failures[i] = error.localizedDescription }
-                            }
+
+                await withTaskGroup(of: BatchOutcome.self) { group in
+                    func enqueueOne() {
+                        guard nextBatchIndex < batches.count, !stopForService, !Task.isCancelled else { return }
+                        let slice = batches[nextBatchIndex]
+                        nextBatchIndex += 1
+                        let sources = slice.map(\.source)
+                        let items = slice.map { entry in
+                            TranslationBatchItem(source: entry.source, context: entry.contexts.prefix(2).joined(separator: " / "))
                         }
-                    } catch {
-                        // 批量只是提速通道：接口不接受数组、条数不符或占位符被改都退回逐条，
-                        // 由逐条通道的真实回执决定是否停止队列，避免误判成服务拒绝。
+                        let matchedGlossary: [GlossaryTerm] = glossarySnapshot.filter { term in
+                            !term.source.isEmpty && !term.target.isEmpty && sources.contains(where: { $0.contains(term.source) })
+                        }
+                        let limitedGlossary = Array(matchedGlossary.prefix(30))
+
+                        group.addTask {
+                            var targets = [String?](repeating: nil, count: slice.count)
+                            var failures = [String?](repeating: nil, count: slice.count)
+                            var fatalStop = false
+                            if slice.count > 1, let batchFn = customTranslateBatch {
+                                do {
+                                    let translated: [String]
+                                    if useDefaultBatch {
+                                        translated = try await translationService.translateBatch(items, glossary: limitedGlossary)
+                                    } else {
+                                        translated = try await batchFn(translationService, sources)
+                                    }
+                                    if translated.count == slice.count {
+                                        for (i, text) in translated.enumerated() {
+                                            do { try TranslationTokens.validate(source: sources[i], target: text); targets[i] = text }
+                                            catch { failures[i] = error.localizedDescription }
+                                        }
+                                    }
+                                } catch let http as TranslationHTTPFailure where !http.retryable {
+                                    fatalStop = true
+                                } catch {
+                                    // 批量失败退回逐条，避免误判。
+                                }
+                            }
+                            if !fatalStop {
+                                for i in slice.indices where targets[i] == nil {
+                                    if Task.isCancelled { break }
+                                    var result: String?, failure: String?
+                                    for attempt in 0..<3 {
+                                        do {
+                                            if let textFn = customTranslateText, !useDefaultBatch {
+                                                result = try await textFn(translationService, sources[i])
+                                            } else if let textFn = customTranslateText, customTranslateBatch == nil {
+                                                result = try await textFn(translationService, sources[i])
+                                            } else {
+                                                result = try await translationService.translate(sources[i], context: items[i].context, glossary: limitedGlossary)
+                                            }
+                                            failure = nil; break
+                                        } catch {
+                                            failure = error.localizedDescription
+                                            if let http = error as? TranslationHTTPFailure, !http.retryable { fatalStop = true; break }
+                                            if Task.isCancelled { break }
+                                            if attempt < 2 { try? await Task.sleep(for: .seconds(attempt + 1)) }
+                                        }
+                                    }
+                                    targets[i] = result; failures[i] = failure
+                                    if fatalStop { break }
+                                }
+                            }
+                            return BatchOutcome(sources: sources, targets: targets, failures: failures, stopForService: fatalStop)
+                        }
+                    }
+
+                    let initialWorkers = min(concurrency, batches.count)
+                    for _ in 0..<initialWorkers { enqueueOne() }
+
+                    while let outcome = await group.next() {
+                        guard self.isCurrent, !Task.isCancelled else { group.cancelAll(); break }
+                        guard var next = self.catalog else { group.cancelAll(); break }
+                        for (i, source) in outcome.sources.enumerated() {
+                            guard let entryIndex = next.entries.firstIndex(where: { $0.source == source }) else { continue }
+                            next.entries[entryIndex].target = outcome.targets[i] ?? ""
+                            next.entries[entryIndex].failure = outcome.failures[i]
+                        }
+                        processedInPass += outcome.sources.count
+                        finishedInRun += outcome.sources.count
+                        let elapsed = max(0.5, Date().timeIntervalSince(startedAt))
+                        let rate = Double(finishedInRun) / elapsed
+                        let remaining = max(0, totalInPass - processedInPass)
+                        let etaSeconds = rate > 0.05 ? Int(Double(remaining) / rate) : 0
+                        let etaStr = etaSeconds >= 60 ? String(format: L("约 %lld 分 %lld 秒"), Int64(etaSeconds / 60), Int64(etaSeconds % 60)) : String(format: L("约 %lld 秒"), Int64(etaSeconds))
+                        self.message = String(format: L("正在翻译 %lld / %lld（%.1f 条/秒，剩余 %@）"), Int64(processedInPass), Int64(totalInPass), rate, etaStr)
+
+                        do {
+                            try self.persist(next)
+                            if (followGame || (self.isTranslationActive && self.running)), let project = self.project {
+                                try AssistanceInstaller.updateTranslations(project, translations: next.dictionary)
+                                self.appliedCatalogDigest = Self.catalogDigest(next)
+                            }
+                        } catch {
+                            self.error = String(format: L("已停止翻译：%@"), "\(error.localizedDescription)")
+                            stopForService = true
+                            group.cancelAll()
+                            break
+                        }
+                        if outcome.stopForService {
+                            stopForService = true
+                            self.error = L("翻译服务拒绝请求，已停止队列。请检查地址、模型、余额或密钥后重试。")
+                            group.cancelAll()
+                            break
+                        }
+                        enqueueOne()
                     }
                 }
-                if !stopForService {
-                    for i in slice.indices where targets[i] == nil {
-                        var result: String?, failure: String?
-                        for attempt in 0..<3 {
-                            do { result = try await translateText(service, slice[i]); failure = nil; break }
-                            catch {
-                                failure = error.localizedDescription
-                                if let http = error as? TranslationHTTPFailure, !http.retryable { stopForService = true; break }
-                                if Task.isCancelled { break }
-                                if attempt < 2 { try? await Task.sleep(for: .seconds(attempt + 1)) }
-                            }
-                        }
-                        targets[i] = result; failures[i] = failure
-                        if stopForService { break }
-                    }
-                }
-                guard self.isCurrent, !Task.isCancelled else { break }
-                guard var next = self.catalog else { break }
-                for (i, source) in slice.enumerated() {
-                    guard let index = next.entries.firstIndex(where: { $0.source == source }) else { continue }
-                    next.entries[index].target = targets[i] ?? ""; next.entries[index].failure = failures[i]
-                }
-                do {
-                    try self.persist(next)
-                    if followGame, let project = self.project { try AssistanceInstaller.updateTranslations(project, translations: next.dictionary) }
-                } catch { self.error = String(format: L("已停止翻译：%@"), "\(error.localizedDescription)"); break }
-                if stopForService { self.error = L("翻译服务拒绝请求，已停止队列。请检查地址、模型、余额或密钥后重试。"); break }
-                // 批量已经把请求数摊薄，批间只留很短间隔；单条回退时保留原来的节流。
-                try? await Task.sleep(for: .milliseconds(slice.count > 1 ? 200 : 800))
+                if stopForService || self.error != nil { break }
             }
             guard let self, self.isCurrent else { return }
             self.busy = false
@@ -388,6 +599,10 @@ enum TranslationServiceStore {
                 settings.endpoint = raw["endpoint"]?.stringValue ?? ""
                 settings.model = raw["model"]?.stringValue ?? ""
                 settings.targetLanguage = raw["targetLanguage"]?.stringValue ?? L("简体中文")
+                if let c = raw["concurrency"]?.intValue { settings.concurrency = max(1, min(16, c)) }
+                if let b = raw["batchSize"]?.intValue { settings.batchSize = max(1, min(40, b)) }
+                if let t = raw["temperature"]?.doubleValue { settings.temperature = max(0, min(1.5, t)) }
+                if let p = raw["customPrompt"]?.stringValue { settings.customPrompt = p }
             }
         }
         let key = try TranslationCredential.read(account: settings.endpoint)
@@ -409,6 +624,10 @@ enum TranslationServiceStore {
         raw["endpoint"] = .string(settings.endpoint)
         raw["model"] = .string(settings.model)
         raw["targetLanguage"] = .string(settings.targetLanguage)
+        raw["concurrency"] = .int(settings.clampedConcurrency)
+        raw["batchSize"] = .int(settings.clampedBatchSize)
+        raw["temperature"] = .double(settings.clampedTemperature)
+        raw["customPrompt"] = .string(settings.customPrompt)
         try TranslationCredential.save(key, account: settings.endpoint)
         if let error = JSONStore.save(raw, to: url) {
             throw AssistanceError.invalid(String(format: L("密钥已保存在钥匙串，但接口设置未保存：%@"), "\(error)"))

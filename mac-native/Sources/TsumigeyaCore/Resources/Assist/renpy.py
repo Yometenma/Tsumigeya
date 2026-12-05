@@ -21,6 +21,7 @@ class Runtime(object):
         self.ack = None
         self.error = None
         self.last = 0
+        self.dict_stat = None
         self.after_edit = None
         self.reload()
 
@@ -46,12 +47,18 @@ class Runtime(object):
 
     def reload(self):
         try:
+            file_path = self.path('translations.json')
+            st = os.stat(file_path)
+            sig = (st.st_mtime, st.st_size)
+            if sig == self.dict_stat:
+                return
             dictionary = self.read('translations.json')
         except Exception:
             # 译文损坏时保留已有字典或原文，不阻断游戏与独立作弊功能。
             return
         if isinstance(dictionary, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in dictionary.items()):
             self.dictionary = dictionary
+            self.dict_stat = sig
             targets = set(dictionary.values())
             self.missing = [x for x in self.missing if x not in dictionary and x not in targets]
 
@@ -179,10 +186,41 @@ class Runtime(object):
             self.error = str(exception)
 
 
+def _extract_runtime_texts(renpy, runtime):
+    try:
+        script = getattr(getattr(renpy, 'game', None), 'script', None)
+        stmts = getattr(script, 'all_stmts', None)
+        if not stmts:
+            return
+        seen = set()
+        extracted = []
+        for node in stmts:
+            what = getattr(node, 'what', None)
+            if isinstance(what, str) and 0 < len(what) <= 4096 and what not in seen:
+                seen.add(what)
+                extracted.append(what)
+            items = getattr(node, 'items', None)
+            if isinstance(items, (list, tuple)):
+                for item in items:
+                    if isinstance(item, (list, tuple)) and item and isinstance(item[0], str):
+                        caption = item[0]
+                        if 0 < len(caption) <= 4096 and caption not in seen:
+                            seen.add(caption)
+                            extracted.append(caption)
+            if len(extracted) >= 80000:
+                break
+        if extracted:
+            runtime.write('extracted.json', extracted)
+    except Exception:
+        pass
+
+
 def install(renpy):
     directory = os.path.join(renpy.config.gamedir, '.tsumigeya-assist')
     with open(os.path.join(directory, 'config.json'), 'rb') as stream:
         runtime = Runtime(directory, json.loads(stream.read().decode('utf-8')))
+    if runtime.config.get('translation'):
+        _extract_runtime_texts(renpy, runtime)
     def after_edit():
         # 交互中外部写入的变量也要在本句存档后保留，不能被读档的语句回滚撤销。
         renpy.retain_after_load()

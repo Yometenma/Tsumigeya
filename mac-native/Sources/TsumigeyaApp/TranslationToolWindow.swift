@@ -1,5 +1,5 @@
 // 独立「游戏翻译」窗口：按 1. 准备文本 → 2. 翻译与校对 → 3. 应用到游戏 的自然顺序引导，
-// 与「游戏修改器」彻底分离；支持 MTool JSON 拖拽导入与一键启用/更新。
+// 与「游戏修改器」彻底分离；支持 MTool JSON 拖拽导入、术语表、多路并发与游戏内热切换。
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -55,7 +55,7 @@ struct TranslationToolWindow: View {
                 .background(Color.tsumigeyaCanvas)
             }
         }
-        .frame(minWidth: 540, minHeight: 580)
+        .frame(minWidth: 560, minHeight: 620)
         .tint(Color.tsumigeyaControlTint)
     }
 
@@ -184,11 +184,14 @@ private struct TranslationWorkflowContent: View {
     @State private var query = ""
     @State private var entryFilter: EntryFilter = .all
     @State private var showServiceConfig = false
+    @State private var showGlossary = false
     @State private var showEntries = false
     @State private var showAdvanced = false
     @State private var isDropTargeted = false
     @State private var selectedEntry: TranslationEntry?
     @State private var draftTarget = ""
+    @State private var newTermSource = ""
+    @State private var newTermTarget = ""
     @State private var confirmTranslate = false
     @State private var followGame = false
     @State private var onlyFailures = false
@@ -196,6 +199,7 @@ private struct TranslationWorkflowContent: View {
 
     private var running: Bool { store.runningGames[session.game.id] != nil }
     private var entries: [TranslationEntry] { session.catalog?.entries ?? [] }
+    private var glossary: [GlossaryTerm] { session.catalog?.glossary ?? [] }
     private var totalCount: Int { entries.count }
     private var completedCount: Int { session.catalog?.completed ?? 0 }
     private var failedCount: Int { entries.filter { $0.failure != nil }.count }
@@ -267,7 +271,7 @@ private struct TranslationWorkflowContent: View {
                     .padding(6)
                     .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.tsumigeyaBorder))
-                Text(L("控制符和占位符必须原样保留。清空译文后会重新纳入待翻译范围。"))
+                Text(L("控制符和占位符必须原样保留（语序可调整）。清空译文后会重新纳入待翻译范围。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -346,7 +350,7 @@ private struct TranslationWorkflowContent: View {
                 .disabled(session.busy)
             }
 
-            Text(L("支持直接拖入 MTool 等现成译文 .json 文件。"))
+            Text(L("支持直接拖入 MTool（ManualTransFile.json）等现成译文文件，自动跳过空译文。"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -369,7 +373,7 @@ private struct TranslationWorkflowContent: View {
         }
     }
 
-    // MARK: - 第 2 步：AI 自动翻译与校对
+    // MARK: - 第 2 步：AI 自动翻译、术语表与校对
 
     private var stepTwoTranslateCard: some View {
         let done = totalCount > 0 && completedCount > 0
@@ -383,7 +387,6 @@ private struct TranslationWorkflowContent: View {
                 ? L("完成第 1 步后，可用 AI 自动翻译，或直接查看并修订已导入的译文。")
                 : String(format: L("进度 %lld%%（已翻 %lld / %lld，失败 %lld）"), Int64(pct), Int64(completedCount), Int64(totalCount), Int64(failedCount))
         ) {
-            // 进度条
             if totalCount > 0 {
                 ProgressView(value: Double(completedCount), total: Double(max(totalCount, 1)))
                     .progressViewStyle(.linear)
@@ -395,7 +398,7 @@ private struct TranslationWorkflowContent: View {
                     .fill(session.isServiceConfigured ? Color.green : Color.tsumigeyaCaution)
                     .frame(width: 6.5, height: 6.5)
                 if session.isServiceConfigured {
-                    Text(String(format: L("AI 接口已就绪：%@ → %@"), session.service.model, session.service.targetLanguage))
+                    Text(String(format: L("AI 接口已就绪：%@ → %@（%lld 并发）"), session.service.model, session.service.targetLanguage, Int64(session.service.clampedConcurrency)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -482,7 +485,27 @@ private struct TranslationWorkflowContent: View {
                 }
             }
 
-            // 词条浏览与校对（按需展开，不把主界面拉成无尽长列表）
+            // 术语表（人名/地名/技能名统一）
+            if totalCount > 0 {
+                DisclosureGroup(
+                    isExpanded: $showGlossary,
+                    content: {
+                        glossaryEditor
+                            .padding(.top, 8)
+                    },
+                    label: {
+                        HStack(spacing: 6) {
+                            Text(L("专有名词术语表"))
+                                .font(.callout.weight(.medium))
+                            Text(String(format: L("共 %lld 条"), Int64(glossary.count)))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                )
+            }
+
+            // 词条浏览与校对
             if totalCount > 0 {
                 DisclosureGroup(
                     isExpanded: $showEntries,
@@ -506,21 +529,76 @@ private struct TranslationWorkflowContent: View {
 
     private var serviceConfigForm: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(L("快捷预设"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Menu(L("选择常用服务商…")) {
+                    ForEach(TranslationProviderPreset.all) { preset in
+                        Button(preset.name) {
+                            session.applyPreset(preset)
+                        }
+                    }
+                }
+                .controlSize(.small)
+                Spacer()
+                Button(session.isFetchingModels ? L("获取中…") : L("获取模型列表")) {
+                    session.fetchModels()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.isFetchingModels || session.service.url == nil)
+            }
+
             LabeledContent(L("接口完整地址")) {
-                TextField("", text: $session.service.endpoint)
+                TextField("https://api.deepseek.com/v1/chat/completions", text: $session.service.endpoint)
                     .formFieldStyle()
                     .onChange(of: session.service.endpoint) { _, _ in session.endpointChanged() }
             }
             LabeledContent(L("模型名称")) {
-                TextField("", text: $session.service.model)
-                    .formFieldStyle()
+                HStack(spacing: 6) {
+                    TextField("deepseek-chat", text: $session.service.model)
+                        .formFieldStyle()
+                    if !session.availableModels.isEmpty {
+                        Menu {
+                            ForEach(session.availableModels.prefix(40), id: \.self) { m in
+                                Button(m) { session.service.model = m }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.down.circle")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .frame(width: 24)
+                    }
+                }
             }
             LabeledContent(L("目标语言")) {
                 TextField("", text: $session.service.targetLanguage)
                     .formFieldStyle()
             }
             LabeledContent(L("接口密钥")) {
-                SecureField("", text: $session.key)
+                SecureField(L("本机服务可留空"), text: $session.key)
+                    .formFieldStyle()
+            }
+            HStack(spacing: 16) {
+                Stepper(
+                    String(format: L("并发数：%lld"), Int64(session.service.clampedConcurrency)),
+                    value: $session.service.concurrency,
+                    in: 1...16
+                )
+                .font(.caption)
+                Stepper(
+                    String(format: L("每批条数：%lld"), Int64(session.service.clampedBatchSize)),
+                    value: $session.service.batchSize,
+                    in: 1...40
+                )
+                .font(.caption)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("自定义风格提示词（可选，例如指定口吻、人称或专有名词习惯）"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(L("留空则使用内置日系 RPG / Galgame 本地化规范"), text: $session.service.customPrompt)
                     .formFieldStyle()
             }
             HStack(spacing: 10) {
@@ -543,7 +621,7 @@ private struct TranslationWorkflowContent: View {
                     .foregroundStyle(status.ok ? .green : .orange)
                     .textSelection(.enabled)
             }
-            Text(L("兼容 OpenAI 聊天补全接口，远程需 HTTPS、本机允许 HTTP。密钥仅存系统钥匙串，所有游戏共用（也可在「设置 → 通用」修改）。"))
+            Text(L("兼容 OpenAI 聊天补全接口，远程需 HTTPS、本机允许 HTTP。密钥仅存系统钥匙串，所有游戏共用。"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -551,6 +629,69 @@ private struct TranslationWorkflowContent: View {
         .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
         .disabled(session.busy)
+    }
+
+    private var glossaryEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Button {
+                    session.generateGlossary()
+                } label: {
+                    Label(session.isGeneratingGlossary ? L("正在提取术语…") : L("AI 自动提取术语表"), systemImage: "wand.and.stars")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.busy || !session.isServiceConfigured)
+
+                Text(L("翻译前先统一角色名、地名与技能名，避免前后译名不一致。"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 6) {
+                TextField(L("原文（如 勇者）"), text: $newTermSource)
+                    .formFieldStyle()
+                TextField(L("译文（如 勇者）"), text: $newTermTarget)
+                    .formFieldStyle()
+                Button(L("添加")) {
+                    session.addGlossaryTerm(source: newTermSource, target: newTermTarget)
+                    if session.error == nil {
+                        newTermSource = ""
+                        newTermTarget = ""
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(session.busy || newTermSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || newTermTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !glossary.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(glossary.prefix(60)) { term in
+                        HStack(spacing: 8) {
+                            Text(term.source).font(.caption.weight(.medium)).lineLimit(1)
+                            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                            Text(term.target).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if let note = term.note, !note.isEmpty {
+                                Text("(\(note))").font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                            Spacer()
+                            Button {
+                                session.removeGlossaryTerm(source: term.source)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(session.busy)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                }
+            }
+        }
     }
 
     private var entryBrowser: some View {
@@ -615,7 +756,7 @@ private struct TranslationWorkflowContent: View {
         }
     }
 
-    // MARK: - 第 3 步：一键应用到游戏
+    // MARK: - 第 3 步：应用到游戏与游戏内显示控制
 
     private var stepThreeApplyCard: some View {
         let active = session.isTranslationActive
@@ -628,12 +769,65 @@ private struct TranslationWorkflowContent: View {
             title: L("应用到游戏"),
             subtitle: active
                 ? (needsUpdate
-                   ? L("检测到新的译文或字号改动，点击更新后下次启动游戏即生效。")
-                   : L("已写入游戏入口，离线启动即可看到中文（原入口文件已自动备份）。"))
-                : L("一键写入游戏即可离线显示译文；关闭游戏后才能写入。")
+                   ? L("检测到新的译文或排版改动，更新后即可生效（游戏内按 ⇧F9 可随时切换译文/双语/原文）。")
+                   : L("已写入游戏入口，离线启动即可看到译文（游戏内按 ⇧F9 随时切换译文/双语/原文）。"))
+                : L("一键写入游戏即可离线显示译文；首次启用需先关闭游戏。")
         ) {
-            if running {
-                Label(L("游戏正在运行，请先退出游戏再写入或关闭翻译。"), systemImage: "exclamationmark.circle")
+            // 常用游戏内显示选项
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 14) {
+                    HStack(spacing: 6) {
+                        Text(L("显示模式")).font(.caption).foregroundStyle(.secondary)
+                        Picker(L("显示模式"), selection: $session.options.displayMode) {
+                            Text(L("仅译文")).tag("translated")
+                            Text(L("双语对照")).tag("bilingual")
+                            Text(L("仅原文")).tag("original")
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .frame(width: 110)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(L("字号")).font(.caption).foregroundStyle(.secondary)
+                        Picker(L("译文字号补偿"), selection: $session.options.fontScale) {
+                            Text("1.0").tag(1.0)
+                            Text("0.94").tag(0.94)
+                            Text("0.92").tag(0.92)
+                            Text("0.88").tag(0.88)
+                            Text("0.82").tag(0.82)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .frame(width: 82)
+                    }
+
+                    Toggle(L("自动换行"), isOn: $session.options.wordWrap)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                }
+
+                HStack(spacing: 8) {
+                    Text(L("译文字体")).font(.caption).foregroundStyle(.secondary)
+                    Picker(L("译文字体"), selection: $session.options.fontFamily) {
+                        Text(L("系统默认（PingFang SC）")).tag("")
+                        Text("PingFang SC").tag("PingFang SC")
+                        Text("Hiragino Sans GB").tag("Hiragino Sans GB")
+                        Text("Songti SC").tag("Songti SC")
+                        Text("Kaiti SC").tag("Kaiti SC")
+                        Text("Arial Unicode MS").tag("Arial Unicode MS")
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .frame(width: 210)
+                }
+            }
+            .padding(10)
+            .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+            if running && (!active || !session.hasUnappliedDictionaryOnly) {
+                Label(L("修改启用状态或排版选项需先退出游戏；仅更新译文可直接热更新。"), systemImage: "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -660,6 +854,19 @@ private struct TranslationWorkflowContent: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(running || session.busy)
+                } else if running && session.hasUnappliedDictionaryOnly {
+                    Button {
+                        session.hotUpdateTranslations()
+                    } label: {
+                        Label(L("热更新译文（无需重启）"), systemImage: "bolt.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.tsumigeyaPrimaryLabel)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.tsumigeyaPrimaryFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(session.busy)
                 } else if needsUpdate {
                     Button {
                         session.setTranslationEnabled(true)
@@ -696,41 +903,29 @@ private struct TranslationWorkflowContent: View {
         }
     }
 
-    // MARK: - 更多选项（字号 / 导出 / 还原）
+    // MARK: - 更多选项（导出 / 还原）
 
     private var advancedOptionsCard: some View {
         DisclosureGroup(
             isExpanded: $showAdvanced,
             content: {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(L("译文字号补偿"))
-                            .font(.callout)
-                        Spacer()
-                        Picker(L("译文字号补偿"), selection: $session.options.fontScale) {
-                            Text(L("标准（1.0）")).tag(1.0)
-                            Text(L("略小（0.94）")).tag(0.94)
-                            Text(L("推荐（0.92）")).tag(0.92)
-                            Text(L("更小（0.88）")).tag(0.88)
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .frame(width: 150)
-                    }
-                    Text(L("补偿中文字体行高，防止对话框文字溢出；调整后需点击上方「更新游戏内译文」。"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Divider()
-
                     HStack(spacing: 10) {
                         Button {
-                            exportFile()
+                            exportFile(includeUntranslated: false)
                         } label: {
                             Label(L("导出译文 JSON…"), systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(.bordered)
                         .disabled(completedCount == 0 || session.busy)
+
+                        Button {
+                            exportFile(includeUntranslated: true)
+                        } label: {
+                            Label(L("导出 MTool 待译模板…"), systemImage: "doc.badge.arrow.up")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(totalCount == 0 || session.busy)
 
                         Button(L("重新读取")) {
                             session.reload()
@@ -752,7 +947,7 @@ private struct TranslationWorkflowContent: View {
                 .padding(.top, 10)
             },
             label: {
-                Text(L("更多选项（字号微调、导出与还原）"))
+                Text(L("更多选项（导出与还原）"))
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -813,12 +1008,12 @@ private struct TranslationWorkflowContent: View {
         }
     }
 
-    private func exportFile() {
+    private func exportFile(includeUntranslated: Bool) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "translations.json"
+        panel.nameFieldStringValue = includeUntranslated ? "ManualTransFile.json" : "translations.json"
         if panel.runModal() == .OK, let url = panel.url {
-            session.exportFile(url)
+            session.exportFile(url, includeUntranslated: includeUntranslated)
         }
     }
 }
