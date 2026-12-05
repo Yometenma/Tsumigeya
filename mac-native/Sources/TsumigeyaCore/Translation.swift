@@ -189,15 +189,34 @@ public enum TranslationFiles {
             return .init(source: source, target: target, contexts: [L10n.string("导入")])
         }
     }
-    /// 宽松导入现成 MTool / ManualTransFile JSON：跳过空译文、MTool 元信息键与个别坏控制符条目，不因单条问题整份拒收。
-    public static func importedLenient(_ data: Data) throws -> TranslationImportReport {
+    /// 宽松导入现成译文文件：支持 MTool（ManualTransFile.json）、ParaTranz JSON 数组、CSV/TSV。
+    /// 自动跳过空译文、MTool 元信息键与个别坏控制符条目，不因单条问题整份拒收。
+    public static func importedLenient(_ data: Data, fileExtension: String = "json") throws -> TranslationImportReport {
         guard data.count <= 64 * 1024 * 1024 else { throw AssistanceError.invalid(L10n.string("译文文件超过 64 MB。")) }
-        let dict = try JSONDecoder().decode([String: String].self, from: data)
-        guard !dict.isEmpty else { throw AssistanceError.invalid(L10n.string("译文文件没有条目。")) }
+        let ext = fileExtension.lowercased()
+        let pairs: [(String, String)]
+        if ext == "csv" || ext == "tsv" {
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw AssistanceError.invalid(L10n.string("译文文件不是有效的 UTF-8 文本。"))
+            }
+            pairs = parseDelimited(text, delimiter: ext == "tsv" ? "\t" : ",")
+        } else if let dict = try? JSONDecoder().decode([String: String].self, from: data) {
+            pairs = dict.sorted(by: { $0.key < $1.key }).map { ($0.key, $0.value) }
+        } else if let array = try? JSONDecoder().decode([[String: JSONValue]].self, from: data) {
+            pairs = array.compactMap { row -> (String, String)? in
+                let src = row["original"]?.stringValue ?? row["source"]?.stringValue ?? row["key"]?.stringValue
+                let dst = row["translation"]?.stringValue ?? row["target"]?.stringValue ?? row["value"]?.stringValue ?? ""
+                guard let src, !src.isEmpty else { return nil }
+                return (src, dst)
+            }
+        } else {
+            throw AssistanceError.invalid(L10n.string("无法识别的译文格式，请使用 MTool JSON、ParaTranz JSON 或 CSV/TSV。"))
+        }
+        guard !pairs.isEmpty else { throw AssistanceError.invalid(L10n.string("译文文件没有条目。")) }
         var entries: [TranslationEntry] = []
         var skippedEmpty = 0
         var skippedInvalid = 0
-        for (source, target) in dict.sorted(by: { $0.key < $1.key }) {
+        for (source, target) in pairs {
             if source.isEmpty || source.hasPrefix("__MTool") || source.hasPrefix("_mtool") { continue }
             if target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 skippedEmpty += 1
@@ -214,6 +233,57 @@ public enum TranslationFiles {
             throw AssistanceError.invalid(L10n.string("译文文件中没有可导入的有效条目。"))
         }
         return .init(entries: entries, skippedEmpty: skippedEmpty, skippedInvalid: skippedInvalid)
+    }
+
+    private static func parseDelimited(_ text: String, delimiter: Character) -> [(String, String)] {
+        let cleaned = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        var rows: [[String]] = []
+        var currentRow: [String] = []
+        var field = ""
+        var inQuotes = false
+        let chars = Array(cleaned)
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            if inQuotes {
+                if c == "\"" {
+                    if i + 1 < chars.count && chars[i + 1] == "\"" { field.append("\""); i += 2; continue }
+                    inQuotes = false
+                } else {
+                    field.append(c)
+                }
+            } else if c == "\"" && field.isEmpty {
+                inQuotes = true
+            } else if c == delimiter {
+                currentRow.append(field); field = ""
+            } else if c == "\r" || c == "\n" {
+                if c == "\r" && i + 1 < chars.count && chars[i + 1] == "\n" { i += 1 }
+                currentRow.append(field); field = ""
+                if !currentRow.allSatisfy({ $0.isEmpty }) { rows.append(currentRow) }
+                currentRow = []
+            } else {
+                field.append(c)
+            }
+            i += 1
+        }
+        if !field.isEmpty || !currentRow.isEmpty {
+            currentRow.append(field)
+            if !currentRow.allSatisfy({ $0.isEmpty }) { rows.append(currentRow) }
+        }
+        guard !rows.isEmpty else { return [] }
+        var srcIdx = 0, dstIdx = 1, startRow = 0
+        let header = rows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let srcNames: Set<String> = ["source", "original", "key", "orig", "jp", "原文"]
+        let dstNames: Set<String> = ["target", "translation", "translated", "value", "zh", "cn", "译文"]
+        if let s = header.firstIndex(where: { srcNames.contains($0) }),
+           let d = header.firstIndex(where: { dstNames.contains($0) }), s != d {
+            srcIdx = s; dstIdx = d; startRow = 1
+        }
+        var pairs: [(String, String)] = []
+        for row in rows.dropFirst(startRow) where row.count > max(srcIdx, dstIdx) {
+            pairs.append((row[srcIdx], row[dstIdx]))
+        }
+        return pairs
     }
 }
 
@@ -252,6 +322,76 @@ public enum TranslationTokens {
         guard !result.contains("⟦TSMG_") else { throw AssistanceError.invalid(L10n.string("翻译服务返回未知占位符。")) }
         return result
     }
+    /// 面向传统机翻（Apple / DeepL / Google）的纯 ASCII 占位符保护，避免 Unicode 符号被机翻改写。
+    public static func protectForMT(_ text: String) -> (String, [String]) {
+        let re = try! NSRegularExpression(pattern: pattern)
+        let ns = text as NSString
+        let matches = re.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var result = text
+        for (i, match) in matches.enumerated().reversed() {
+            if let range = Range(match.range, in: result) { result.replaceSubrange(range, with: " XTSMG\(i)X ") }
+        }
+        return (result, matches.map { ns.substring(with: $0.range) })
+    }
+    public static func restoreForMT(_ text: String, tokens: [String]) throws -> String {
+        var result = text
+        for (i, token) in tokens.enumerated() {
+            let re = try! NSRegularExpression(pattern: #"\s*X\s*TSMG\s*\#(i)\s*X\s*"#, options: [.caseInsensitive])
+            let ns = result as NSString
+            let matches = re.matches(in: result, range: NSRange(location: 0, length: ns.length))
+            guard matches.count == 1, let range = Range(matches[0].range, in: result) else {
+                throw AssistanceError.invalid(L10n.string("翻译服务改变了受保护的占位符。"))
+            }
+            result.replaceSubrange(range, with: token)
+        }
+        return result
+    }
+}
+
+public enum TranslationBackend: String, Codable, CaseIterable, Sendable, Identifiable {
+    case ai
+    case apple
+    case deepl
+    case google
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .ai: return L10n.string("AI 大模型")
+        case .apple: return L10n.string("Apple 离线机翻（免费）")
+        case .deepl: return L10n.string("DeepL / DeepLX")
+        case .google: return L10n.string("Google 机翻（免费）")
+        }
+    }
+}
+
+public enum TranslationLanguageCodes {
+    public static func googleTarget(_ label: String) -> String {
+        let lower = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("繁") || lower == "zh-tw" || lower == "zh-hant" { return "zh-TW" }
+        if lower.contains("中") || lower == "zh" || lower == "zh-cn" || lower == "zh-hans" { return "zh-CN" }
+        if lower.contains("英") || lower.hasPrefix("en") { return "en" }
+        if lower.contains("日") || lower.hasPrefix("ja") { return "ja" }
+        if lower.contains("韩") || lower.contains("韓") || lower.hasPrefix("ko") { return "ko" }
+        return lower.isEmpty ? "zh-CN" : lower
+    }
+    public static func deeplTarget(_ label: String) -> String {
+        let lower = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("繁") || lower == "zh-tw" || lower == "zh-hant" { return "ZH-HANT" }
+        if lower.contains("中") || lower == "zh" || lower == "zh-cn" || lower == "zh-hans" { return "ZH-HANS" }
+        if lower.contains("英") || lower.hasPrefix("en") { return "EN" }
+        if lower.contains("日") || lower.hasPrefix("ja") { return "JA" }
+        if lower.contains("韩") || lower.contains("韓") || lower.hasPrefix("ko") { return "KO" }
+        return lower.isEmpty ? "ZH-HANS" : lower.uppercased()
+    }
+    public static func appleIdentifier(_ label: String) -> String {
+        let lower = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("繁") || lower == "zh-tw" || lower == "zh-hant" { return "zh-Hant" }
+        if lower.contains("中") || lower == "zh" || lower == "zh-cn" || lower == "zh-hans" { return "zh-Hans" }
+        if lower.contains("英") || lower.hasPrefix("en") { return "en" }
+        if lower.contains("日") || lower.hasPrefix("ja") { return "ja" }
+        if lower.contains("韩") || lower.contains("韓") || lower.hasPrefix("ko") { return "ko" }
+        return lower.isEmpty ? "zh-Hans" : lower
+    }
 }
 
 public enum RPGTextExtractor {
@@ -281,8 +421,10 @@ public struct TranslationProviderPreset: Sendable, Identifiable, Equatable {
 }
 
 public struct TranslationServiceSettings: Codable, Sendable, Equatable {
+    public var backend: TranslationBackend = .ai
     public var endpoint = ""
     public var model = ""
+    public var sourceLanguage = "ja"
     public var targetLanguage = L10n.string("简体中文")
     public var concurrency: Int = 4
     public var batchSize: Int = 16
@@ -292,6 +434,17 @@ public struct TranslationServiceSettings: Codable, Sendable, Equatable {
     public var clampedConcurrency: Int { max(1, min(16, concurrency)) }
     public var clampedBatchSize: Int { max(1, min(40, batchSize)) }
     public var clampedTemperature: Double { max(0, min(1.5, temperature)) }
+    public var isReadyForBackend: Bool {
+        switch backend {
+        case .apple, .google:
+            return !targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .deepl:
+            return url != nil && !targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .ai:
+            return url != nil && !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
     public var url: URL? {
         guard let u = URL(string: endpoint.trimmingCharacters(in: .whitespacesAndNewlines)),
               let host = u.host, u.user == nil, u.password == nil, u.query == nil, u.fragment == nil,
@@ -403,27 +556,134 @@ public struct TranslationService: Sendable {
 
     /// 最小探活请求：验证翻译接口地址、密钥和模型是否可用，返回响应耗时（毫秒）。
     public func testConnection() async throws -> Int {
-        guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。"))
-        }
         let started = Date()
-        let body: [String: JSONValue] = [
-            "model": .string(settings.model),
-            "messages": .array([
-                .object(["role": .string("system"), "content": .string("Reply with OK.")]),
-                .object(["role": .string("user"), "content": .string("ping")]),
-            ]),
-            "max_tokens": .int(16),
-            "stream": .bool(false),
+        switch settings.backend {
+        case .apple:
+            return 1
+        case .google:
+            _ = try await translateGoogle("こんにちは")
+            return max(1, Int(Date().timeIntervalSince(started) * 1000))
+        case .deepl:
+            _ = try await translateDeepL(["こんにちは"])
+            return max(1, Int(Date().timeIntervalSince(started) * 1000))
+        case .ai:
+            guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。"))
+            }
+            let body: [String: JSONValue] = [
+                "model": .string(settings.model),
+                "messages": .array([
+                    .object(["role": .string("system"), "content": .string("Reply with OK.")]),
+                    .object(["role": .string("user"), "content": .string("ping")]),
+                ]),
+                "max_tokens": .int(16),
+                "stream": .bool(false),
+            ]
+            let request = authorizedRequest(url: url, body: try JSONEncoder().encode(body), timeout: 25)
+            let (data, _) = try await send(request)
+            guard data.count < 1024 * 1024,
+                  let json = try JSONDecoder().decode(JSONValue.self, from: data).objectValue,
+                  json["choices"]?.arrayValue?.first?.objectValue?["message"]?.objectValue?["content"]?.stringValue != nil else {
+                throw AssistanceError.invalid(L10n.string("翻译接口没有返回有效文字。"))
+            }
+            return max(1, Int(Date().timeIntervalSince(started) * 1000))
+        }
+    }
+
+    private func translateGoogle(_ source: String) async throws -> String {
+        let (protected, tokens) = TranslationTokens.protectForMT(source)
+        let tl = TranslationLanguageCodes.googleTarget(settings.targetLanguage)
+        let sl = settings.sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")!
+        components.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: sl.isEmpty ? "auto" : sl),
+            URLQueryItem(name: "tl", value: tl),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: protected),
         ]
-        let request = authorizedRequest(url: url, body: try JSONEncoder().encode(body), timeout: 25)
+        guard let url = components.url else { throw AssistanceError.invalid(L10n.string("无法构造 Google 翻译请求。")) }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "GET"
         let (data, _) = try await send(request)
         guard data.count < 1024 * 1024,
-              let json = try JSONDecoder().decode(JSONValue.self, from: data).objectValue,
-              json["choices"]?.arrayValue?.first?.objectValue?["message"]?.objectValue?["content"]?.stringValue != nil else {
-            throw AssistanceError.invalid(L10n.string("翻译接口没有返回有效文字。"))
+              let root = try JSONDecoder().decode(JSONValue.self, from: data).arrayValue,
+              let segments = root.first?.arrayValue else {
+            throw AssistanceError.invalid(L10n.string("Google 翻译没有返回有效文字。"))
         }
-        return max(1, Int(Date().timeIntervalSince(started) * 1000))
+        let joined = segments.compactMap { $0.arrayValue?.first?.stringValue }.joined()
+        let restored = try TranslationTokens.restoreForMT(joined.trimmingCharacters(in: .whitespacesAndNewlines), tokens: tokens)
+        try TranslationTokens.validate(source: source, target: restored)
+        return restored
+    }
+
+    private func translateDeepL(_ sources: [String]) async throws -> [String] {
+        guard let url = settings.url else {
+            throw AssistanceError.invalid(L10n.string("请填写有效的 DeepL / DeepLX 接口地址。远程接口必须使用 HTTPS。"))
+        }
+        let targetLang = TranslationLanguageCodes.deeplTarget(settings.targetLanguage)
+        let isOfficial = url.path.lowercased().contains("/v2/translate")
+        if isOfficial {
+            var protectedList: [String] = []
+            var tokenList: [[String]] = []
+            for source in sources {
+                let (p, t) = TranslationTokens.protectForMT(source)
+                protectedList.append(p); tokenList.append(t)
+            }
+            let body: [String: JSONValue] = [
+                "text": .array(protectedList.map { .string($0) }),
+                "target_lang": .string(targetLang),
+            ]
+            var request = URLRequest(url: url, timeoutInterval: 60)
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if !key.isEmpty { request.setValue("DeepL-Auth-Key \(key)", forHTTPHeaderField: "Authorization") }
+            let (data, _) = try await send(request)
+            guard data.count < 2 * 1024 * 1024,
+                  let json = try JSONDecoder().decode(JSONValue.self, from: data).objectValue,
+                  let translations = json["translations"]?.arrayValue,
+                  translations.count == sources.count else {
+                throw AssistanceError.invalid(L10n.string("DeepL 没有返回同样条数的译文。"))
+            }
+            var results: [String] = []
+            for (i, item) in translations.enumerated() {
+                guard let raw = item.objectValue?["text"]?.stringValue else {
+                    throw AssistanceError.invalid(L10n.string("翻译接口没有返回有效文字。"))
+                }
+                let restored = try TranslationTokens.restoreForMT(raw.trimmingCharacters(in: .whitespacesAndNewlines), tokens: tokenList[i])
+                try TranslationTokens.validate(source: sources[i], target: restored)
+                results.append(restored)
+            }
+            return results
+        } else {
+            // DeepLX 兼容接口（逐条请求 JSON {text, source_lang, target_lang} -> {code, data}）
+            var results: [String] = []
+            for source in sources {
+                let (protected, tokens) = TranslationTokens.protectForMT(source)
+                let sl = settings.sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let body: [String: JSONValue] = [
+                    "text": .string(protected),
+                    "source_lang": .string(sl.isEmpty ? "AUTO" : sl),
+                    "target_lang": .string(targetLang.hasPrefix("ZH") ? "ZH" : targetLang),
+                ]
+                var request = URLRequest(url: url, timeoutInterval: 45)
+                request.httpMethod = "POST"
+                request.httpBody = try JSONEncoder().encode(body)
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                if !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+                let (data, _) = try await send(request)
+                guard data.count < 1024 * 1024,
+                      let json = try JSONDecoder().decode(JSONValue.self, from: data).objectValue,
+                      let raw = json["data"]?.stringValue else {
+                    throw AssistanceError.invalid(L10n.string("DeepLX 没有返回有效文字。"))
+                }
+                let restored = try TranslationTokens.restoreForMT(raw.trimmingCharacters(in: .whitespacesAndNewlines), tokens: tokens)
+                try TranslationTokens.validate(source: source, target: restored)
+                results.append(restored)
+            }
+            return results
+        }
     }
 
     /// 拉取服务商 `/models` 端点返回的模型 ID 列表。
@@ -442,6 +702,19 @@ public struct TranslationService: Sendable {
     }
 
     public func translate(_ source: String, context: String? = nil, glossary: [GlossaryTerm] = []) async throws -> String {
+        switch settings.backend {
+        case .apple:
+            throw AssistanceError.invalid(L10n.string("Apple 离线机翻由系统翻译会话直接驱动，请在翻译窗口启动。"))
+        case .google:
+            return try await translateGoogle(source)
+        case .deepl:
+            guard let first = try await translateDeepL([source]).first else {
+                throw AssistanceError.invalid(L10n.string("翻译接口没有返回有效文字。"))
+            }
+            return first
+        case .ai:
+            break
+        }
         guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。"))
         }
@@ -478,6 +751,18 @@ public struct TranslationService: Sendable {
         if items.count <= 1 {
             guard let only = items.first else { return [] }
             return [try await translate(only.source, context: only.context, glossary: glossary)]
+        }
+        switch settings.backend {
+        case .apple:
+            throw AssistanceError.invalid(L10n.string("Apple 离线机翻由系统翻译会话直接驱动，请在翻译窗口启动。"))
+        case .deepl:
+            return try await translateDeepL(items.map(\.source))
+        case .google:
+            var out: [String] = []
+            for item in items { out.append(try await translateGoogle(item.source)) }
+            return out
+        case .ai:
+            break
         }
         guard let url = settings.url, !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AssistanceError.invalid(L10n.string("请填写有效的翻译接口完整地址和模型名称。远程接口必须使用 HTTPS。"))

@@ -519,3 +519,16 @@
 "未能解析术语表结果。" = "Could not parse glossary response.";
 "未找到可直接读取的剧本台词。若游戏已打包为 .rpyc/.rpa，请先启用翻译并启动游戏一次后再点击提取。" = "No readable script dialogue found. If the game is packed into .rpyc/.rpa, enable translation and launch the game once, then click Extract.";
 "译文文件中没有可导入的有效条目。" = "No valid translation entries found in the file.";
+
+"AI 大模型" = "AI LLM";
+"Apple 离线机翻（免费）" = "Apple Offline (Free)";
+"Apple 离线机翻由系统翻译会话直接驱动，请在翻译窗口启动。" = "Apple Offline Translation is driven by the system translation session; start it from the Translation window.";
+"DeepL / DeepLX" = "DeepL / DeepLX";
+"DeepL 没有返回同样条数的译文。" = "DeepL did not return the same number of translations.";
+"DeepLX 没有返回有效文字。" = "DeepLX did not return valid translated text.";
+"Google 翻译没有返回有效文字。" = "Google Translate did not return valid text.";
+"Google 机翻（免费）" = "Google Translate (Free)";
+"请填写有效的 DeepL / DeepLX 接口地址。远程接口必须使用 HTTPS。" = "Please enter a valid DeepL / DeepLX endpoint URL (HTTPS required for remote endpoints).";
+"无法构造 Google 翻译请求。" = "Could not construct Google Translate request.";
+"无法识别的译文格式，请使用 MTool JSON、ParaTranz JSON 或 CSV/TSV。" = "Unrecognized translation file format. Use MTool JSON, ParaTranz JSON, or CSV/TSV.";
+"译文文件不是有效的 UTF-8 文本。" = "Translation file is not valid UTF-8 text.";

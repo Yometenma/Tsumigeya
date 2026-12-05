@@ -151,6 +151,49 @@ struct AssistanceTests {
         #expect(matched.map(\.source) == ["アリス"])
         #expect(TranslationService.stripThinking("<think>reasoning</think>\n[\"你好\"]") == "[\"你好\"]")
     }
+    @Test("ParaTranz JSON 与 CSV/TSV 宽松导入，以及 Google/DeepL/DeepLX 机翻后端")
+    func multiFormatImportAndMTBackends() async throws {
+        let pt = Data(#"[{"key":"1","original":"勇者","translation":"勇者"},{"key":"2","original":"空","translation":""}]"#.utf8)
+        let ptReport = try TranslationFiles.importedLenient(pt, fileExtension: "json")
+        #expect(ptReport.entries.count == 1)
+        #expect(ptReport.skippedEmpty == 1)
+
+        let csv = Data("source,target\n\"こんにちは\",\"你好\"\n\"世界\",\"\"\n".utf8)
+        let csvReport = try TranslationFiles.importedLenient(csv, fileExtension: "csv")
+        #expect(csvReport.entries.first?.source == "こんにちは")
+        #expect(csvReport.entries.first?.target == "你好")
+        #expect(csvReport.skippedEmpty == 1)
+
+        var googleSettings = TranslationServiceSettings()
+        googleSettings.backend = .google
+        googleSettings.targetLanguage = "简体中文"
+        let googleSvc = TranslationService(settings: googleSettings, key: "", transport: { request in
+            #expect(request.url?.host == "translate.googleapis.com")
+            let data = Data(#"[[["你好 XTSMG0X","こんにちは XTSMG0X",null,null,10]],null,"ja"]"#.utf8)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        #expect(try await googleSvc.translate("こんにちは\\V[1]") == "你好\\V[1]")
+
+        var deeplSettings = TranslationServiceSettings()
+        deeplSettings.backend = .deepl
+        deeplSettings.endpoint = "https://api-free.deepl.com/v2/translate"
+        let deeplSvc = TranslationService(settings: deeplSettings, key: "dl-key", transport: { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "DeepL-Auth-Key dl-key")
+            let data = Data(#"{"translations":[{"text":"冒险"},{"text":"你好 XTSMG0X"}]}"#.utf8)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let dlResults = try await deeplSvc.translateBatch(["冒険", "こんにちは%1"])
+        #expect(dlResults == ["冒险", "你好%1"])
+
+        var deeplxSettings = TranslationServiceSettings()
+        deeplxSettings.backend = .deepl
+        deeplxSettings.endpoint = "http://127.0.0.1:1188/translate"
+        let deeplxSvc = TranslationService(settings: deeplxSettings, key: "", transport: { request in
+            let data = Data(#"{"code":200,"data":"剑"}"#.utf8)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        #expect(try await deeplxSvc.translate("剣") == "剑")
+    }
     @Test("导入校验全部通过才合并，修订保留，损坏原件不覆盖")
     func catalog() throws {
         let f = try AssistFixture(); defer { f.clean() }

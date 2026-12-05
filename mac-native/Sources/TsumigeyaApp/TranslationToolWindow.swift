@@ -3,6 +3,14 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+#if canImport(Translation)
+import Translation
+
+// Swift 6 严格并发下 TranslationSession 非 Sendable；仅在单条串行循环中调用，无并发竞争。
+private struct AppleTranslationSessionBox: @unchecked Sendable {
+    let session: TranslationSession
+}
+#endif
 import TsumigeyaCore
 
 struct TranslationToolWindow: View {
@@ -196,6 +204,11 @@ private struct TranslationWorkflowContent: View {
     @State private var followGame = false
     @State private var onlyFailures = false
     @State private var confirmRestore = false
+    #if canImport(Translation)
+    @State private var appleConfig: TranslationSession.Configuration?
+    @State private var applePendingOnlyFailures = false
+    @State private var applePendingFollowGame = false
+    #endif
 
     private var running: Bool { store.runningGames[session.game.id] != nil }
     private var entries: [TranslationEntry] { session.catalog?.entries ?? [] }
@@ -294,12 +307,62 @@ private struct TranslationWorkflowContent: View {
             .background(Color.tsumigeyaCanvas)
         }
         .confirmationDialog(L("开始自动翻译？"), isPresented: $confirmTranslate) {
-            Button(L("发送文本并开始翻译")) {
-                session.translate(onlyFailures: onlyFailures, followGame: followGame)
+            Button(L("开始翻译")) {
+                startTranslation(onlyFailures: onlyFailures, followGame: followGame)
             }
         } message: {
-            Text(L("待翻译文本将发送至已配置的 AI 接口（可能产生费用），已完成条目不会重复请求。"))
+            Text(confirmTranslateMessage)
         }
+        #if canImport(Translation)
+        .translationTask(appleConfig) { trSession in
+            let box = AppleTranslationSessionBox(session: trSession)
+            let onlyFail = applePendingOnlyFailures
+            let follow = applePendingFollowGame
+            guard let initialPending = session.beginAppleOfflineSession(onlyFailures: onlyFail, followGame: follow) else { return }
+            let startedAt = Date()
+            var finishedInRun = 0
+            let chunkSize = 24
+            var idx = 0
+            var processed = 0
+            var failureMessage: String?
+            while idx < initialPending.count && !Task.isCancelled {
+                if !session.busy || !session.isCurrent { break }
+                let end = min(idx + chunkSize, initialPending.count)
+                let slice = Array(initialPending[idx..<end])
+                idx = end
+                let protected = slice.map { TranslationTokens.protectForMT($0.source) }
+                do {
+                    let inputs = protected.map(\.0)
+                    let outputs: [String] = try await Task.detached {
+                        var list: [String] = []
+                        list.reserveCapacity(inputs.count)
+                        for text in inputs {
+                            let response = try await box.session.translate(text)
+                            list.append(response.targetText)
+                        }
+                        return list
+                    }.value
+                    processed += slice.count
+                    finishedInRun += slice.count
+                    let ok = session.commitAppleOfflineBatch(
+                        slice: slice,
+                        protectedTokens: protected.map(\.1),
+                        rawOutputs: outputs,
+                        processed: processed,
+                        totalInPass: initialPending.count,
+                        startedAt: startedAt,
+                        finishedInRun: finishedInRun,
+                        followGame: follow
+                    )
+                    if !ok { break }
+                } catch {
+                    if !Task.isCancelled { failureMessage = error.localizedDescription }
+                    break
+                }
+            }
+            session.finishAppleOfflineSession(cancelled: Task.isCancelled, failure: failureMessage)
+        }
+        #endif
         .confirmationDialog(L("移除全部注入入口？"), isPresented: $confirmRestore) {
             Button(L("恢复原始入口"), role: .destructive) { session.restore() }
         } message: {
@@ -343,14 +406,14 @@ private struct TranslationWorkflowContent: View {
                 Button {
                     importFile()
                 } label: {
-                    Label(L("导入译文 JSON…"), systemImage: "square.and.arrow.down")
+                    Label(L("导入现成译文…"), systemImage: "square.and.arrow.down")
                         .font(.system(size: 12.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
                 .disabled(session.busy)
             }
 
-            Text(L("支持直接拖入 MTool（ManualTransFile.json）等现成译文文件，自动跳过空译文。"))
+            Text(L("支持拖入 MTool（ManualTransFile.json）、ParaTranz JSON 或 CSV/TSV 译文文件，自动跳过空译文。"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -363,10 +426,10 @@ private struct TranslationWorkflowContent: View {
         )
         .dropDestination(for: URL.self) { urls, _ in
             guard !session.busy,
-                  let jsonURL = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "json" }) else {
+                  let fileURL = urls.first(where: { $0.isFileURL && ["json", "csv", "tsv"].contains($0.pathExtension.lowercased()) }) else {
                 return false
             }
-            session.importFile(jsonURL)
+            session.importFile(fileURL)
             return true
         } isTargeted: { targeted in
             withAnimation(.easeInOut(duration: 0.14)) { isDropTargeted = targeted }
@@ -392,23 +455,28 @@ private struct TranslationWorkflowContent: View {
                     .progressViewStyle(.linear)
             }
 
-            // 翻译接口就绪状态行
+            // 翻译引擎切换 + 就绪状态行
             HStack(spacing: 8) {
                 Circle()
                     .fill(session.isServiceConfigured ? Color.green : Color.tsumigeyaCaution)
                     .frame(width: 6.5, height: 6.5)
-                if session.isServiceConfigured {
-                    Text(String(format: L("AI 接口已就绪：%@ → %@（%lld 并发）"), session.service.model, session.service.targetLanguage, Int64(session.service.clampedConcurrency)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text(L("尚未配置 AI 翻译接口（如只导入现成译文可跳过此步）"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Picker(L("翻译引擎"), selection: $session.service.backend) {
+                    ForEach(TranslationBackend.allCases) { backend in
+                        Text(backend.title).tag(backend)
+                    }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: 190)
+                .disabled(session.busy)
+
+                Text(engineStatusSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
                 Spacer()
-                Button(showServiceConfig ? L("收起配置") : (session.isServiceConfigured ? L("修改接口") : L("配置接口"))) {
+                Button(showServiceConfig ? L("收起配置") : L("配置")) {
                     withAnimation(.easeInOut(duration: 0.16)) { showServiceConfig.toggle() }
                 }
                 .buttonStyle(.bordered)
@@ -427,8 +495,13 @@ private struct TranslationWorkflowContent: View {
             HStack(spacing: 10) {
                 if session.busy {
                     ProgressView().controlSize(.small)
-                    Button(L("暂停翻译")) { session.pause() }
-                        .buttonStyle(.bordered)
+                    Button(L("暂停翻译")) {
+                        session.pause()
+                        #if canImport(Translation)
+                        if session.service.backend == .apple { appleConfig = nil }
+                        #endif
+                    }
+                    .buttonStyle(.bordered)
                 } else {
                     let canTranslate = totalCount > 0 && remainingCount > 0 && session.isServiceConfigured
                     Button {
@@ -438,11 +511,11 @@ private struct TranslationWorkflowContent: View {
                     } label: {
                         Label(
                             completedCount == 0
-                                ? L("开始 AI 翻译")
+                                ? (session.service.backend == .ai ? L("开始 AI 翻译") : L("开始机翻"))
                                 : (remainingCount > 0
                                    ? String(format: L("继续翻译剩余 %lld 条"), Int64(remainingCount))
                                    : L("已全部翻译")),
-                            systemImage: "sparkles"
+                            systemImage: session.service.backend == .ai ? "sparkles" : "translate"
                         )
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(canTranslate ? Color.tsumigeyaPrimaryLabel : Color.secondary)
@@ -529,91 +602,222 @@ private struct TranslationWorkflowContent: View {
 
     private var serviceConfigForm: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(L("快捷预设"))
+            switch session.service.backend {
+            case .apple:
+                Text(L("使用 macOS 系统内置离线翻译，完全免费、无需密钥和联网；首次使用某语言对时系统会自动提示下载语言包。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Menu(L("选择常用服务商…")) {
-                    ForEach(TranslationProviderPreset.all) { preset in
-                        Button(preset.name) {
-                            session.applyPreset(preset)
+                HStack(spacing: 12) {
+                    LabeledContent(L("源语言")) {
+                        Picker(L("源语言"), selection: $session.service.sourceLanguage) {
+                            Text(L("日语 (ja)")).tag("ja")
+                            Text(L("英语 (en)")).tag("en")
+                            Text(L("韩语 (ko)")).tag("ko")
                         }
+                        .labelsHidden()
+                        .frame(width: 130)
+                    }
+                    LabeledContent(L("目标语言")) {
+                        TextField("", text: $session.service.targetLanguage)
+                            .formFieldStyle()
                     }
                 }
-                .controlSize(.small)
-                Spacer()
-                Button(session.isFetchingModels ? L("获取中…") : L("获取模型列表")) {
-                    session.fetchModels()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(session.isFetchingModels || session.service.url == nil)
-            }
+                Button(L("保存设置")) { session.saveService() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
 
-            LabeledContent(L("接口完整地址")) {
-                TextField("https://api.deepseek.com/v1/chat/completions", text: $session.service.endpoint)
-                    .formFieldStyle()
-                    .onChange(of: session.service.endpoint) { _, _ in session.endpointChanged() }
-            }
-            LabeledContent(L("模型名称")) {
-                HStack(spacing: 6) {
-                    TextField("deepseek-chat", text: $session.service.model)
-                        .formFieldStyle()
-                    if !session.availableModels.isEmpty {
-                        Menu {
-                            ForEach(session.availableModels.prefix(40), id: \.self) { m in
-                                Button(m) { session.service.model = m }
-                            }
-                        } label: {
-                            Image(systemName: "chevron.down.circle")
+            case .google:
+                Text(L("免密钥免费在线机翻，适合快速通篇机翻预览；支持多路并发加速。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    LabeledContent(L("源语言")) {
+                        Picker(L("源语言"), selection: $session.service.sourceLanguage) {
+                            Text(L("自动检测")).tag("auto")
+                            Text(L("日语 (ja)")).tag("ja")
+                            Text(L("英语 (en)")).tag("en")
+                            Text(L("韩语 (ko)")).tag("ko")
                         }
-                        .menuStyle(.borderlessButton)
-                        .frame(width: 24)
+                        .labelsHidden()
+                        .frame(width: 130)
+                    }
+                    LabeledContent(L("目标语言")) {
+                        TextField("", text: $session.service.targetLanguage)
+                            .formFieldStyle()
                     }
                 }
-            }
-            LabeledContent(L("目标语言")) {
-                TextField("", text: $session.service.targetLanguage)
-                    .formFieldStyle()
-            }
-            LabeledContent(L("接口密钥")) {
-                SecureField(L("本机服务可留空"), text: $session.key)
-                    .formFieldStyle()
-            }
-            HStack(spacing: 16) {
                 Stepper(
                     String(format: L("并发数：%lld"), Int64(session.service.clampedConcurrency)),
                     value: $session.service.concurrency,
-                    in: 1...16
+                    in: 1...8
                 )
                 .font(.caption)
-                Stepper(
-                    String(format: L("每批条数：%lld"), Int64(session.service.clampedBatchSize)),
-                    value: $session.service.batchSize,
-                    in: 1...40
-                )
-                .font(.caption)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("自定义风格提示词（可选，例如指定口吻、人称或专有名词习惯）"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField(L("留空则使用内置日系 RPG / Galgame 本地化规范"), text: $session.service.customPrompt)
-                    .formFieldStyle()
-            }
-            HStack(spacing: 10) {
-                Button(L("保存接口与密钥")) { session.saveService() }
-                    .buttonStyle(.borderedProminent)
+                HStack(spacing: 10) {
+                    Button(L("保存设置")) { session.saveService() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    Button(session.isTestingService ? L("正在测试…") : L("测试连接")) {
+                        session.testService()
+                    }
+                    .buttonStyle(.bordered)
                     .controlSize(.small)
-                Button(session.isTestingService ? L("正在测试…") : L("测试连接")) {
-                    session.testService()
+                    .disabled(session.isTestingService)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(session.isTestingService || session.service.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if session.isTestingService {
-                    ProgressView().controlSize(.small)
+
+            case .deepl:
+                HStack(spacing: 8) {
+                    Text(L("快捷预设")).font(.caption).foregroundStyle(.secondary)
+                    Menu(L("选择 DeepL 节点…")) {
+                        Button("DeepL Free API") {
+                            session.service.endpoint = "https://api-free.deepl.com/v2/translate"
+                            session.service.concurrency = 4
+                            session.service.batchSize = 20
+                            session.endpointChanged()
+                        }
+                        Button("DeepL Pro API") {
+                            session.service.endpoint = "https://api.deepl.com/v2/translate"
+                            session.service.concurrency = 6
+                            session.service.batchSize = 25
+                            session.endpointChanged()
+                        }
+                        Button(L("DeepLX (本机免密)")) {
+                            session.service.endpoint = "http://127.0.0.1:1188/translate"
+                            session.service.concurrency = 4
+                            session.service.batchSize = 10
+                            session.endpointChanged()
+                        }
+                    }
+                    .controlSize(.small)
                 }
+                LabeledContent(L("接口完整地址")) {
+                    TextField("https://api-free.deepl.com/v2/translate", text: $session.service.endpoint)
+                        .formFieldStyle()
+                        .onChange(of: session.service.endpoint) { _, _ in session.endpointChanged() }
+                }
+                LabeledContent(L("目标语言")) {
+                    TextField("", text: $session.service.targetLanguage)
+                        .formFieldStyle()
+                }
+                LabeledContent(L("API 密钥")) {
+                    SecureField(L("本机 DeepLX 可留空"), text: $session.key)
+                        .formFieldStyle()
+                }
+                HStack(spacing: 16) {
+                    Stepper(
+                        String(format: L("并发数：%lld"), Int64(session.service.clampedConcurrency)),
+                        value: $session.service.concurrency,
+                        in: 1...16
+                    )
+                    .font(.caption)
+                    Stepper(
+                        String(format: L("每批条数：%lld"), Int64(session.service.clampedBatchSize)),
+                        value: $session.service.batchSize,
+                        in: 1...40
+                    )
+                    .font(.caption)
+                }
+                HStack(spacing: 10) {
+                    Button(L("保存接口与密钥")) { session.saveService() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    Button(session.isTestingService ? L("正在测试…") : L("测试连接")) {
+                        session.testService()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.isTestingService || session.service.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+            case .ai:
+                HStack(spacing: 8) {
+                    Text(L("快捷预设"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Menu(L("选择常用服务商…")) {
+                        ForEach(TranslationProviderPreset.all) { preset in
+                            Button(preset.name) {
+                                session.applyPreset(preset)
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                    Spacer()
+                    Button(session.isFetchingModels ? L("获取中…") : L("获取模型列表")) {
+                        session.fetchModels()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.isFetchingModels || session.service.url == nil)
+                }
+
+                LabeledContent(L("接口完整地址")) {
+                    TextField("https://api.deepseek.com/v1/chat/completions", text: $session.service.endpoint)
+                        .formFieldStyle()
+                        .onChange(of: session.service.endpoint) { _, _ in session.endpointChanged() }
+                }
+                LabeledContent(L("模型名称")) {
+                    HStack(spacing: 6) {
+                        TextField("deepseek-chat", text: $session.service.model)
+                            .formFieldStyle()
+                        if !session.availableModels.isEmpty {
+                            Menu {
+                                ForEach(session.availableModels.prefix(40), id: \.self) { m in
+                                    Button(m) { session.service.model = m }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.down.circle")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .frame(width: 24)
+                        }
+                    }
+                }
+                LabeledContent(L("目标语言")) {
+                    TextField("", text: $session.service.targetLanguage)
+                        .formFieldStyle()
+                }
+                LabeledContent(L("接口密钥")) {
+                    SecureField(L("本机服务可留空"), text: $session.key)
+                        .formFieldStyle()
+                }
+                HStack(spacing: 16) {
+                    Stepper(
+                        String(format: L("并发数：%lld"), Int64(session.service.clampedConcurrency)),
+                        value: $session.service.concurrency,
+                        in: 1...16
+                    )
+                    .font(.caption)
+                    Stepper(
+                        String(format: L("每批条数：%lld"), Int64(session.service.clampedBatchSize)),
+                        value: $session.service.batchSize,
+                        in: 1...40
+                    )
+                    .font(.caption)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("自定义风格提示词（可选，例如指定口吻、人称或专有名词习惯）"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField(L("留空则使用内置日系 RPG / Galgame 本地化规范"), text: $session.service.customPrompt)
+                        .formFieldStyle()
+                }
+                HStack(spacing: 10) {
+                    Button(L("保存接口与密钥")) { session.saveService() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    Button(session.isTestingService ? L("正在测试…") : L("测试连接")) {
+                        session.testService()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(session.isTestingService || session.service.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if session.isTestingService {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                Text(L("兼容 OpenAI 聊天补全接口，远程需 HTTPS、本机允许 HTTP。密钥仅存系统钥匙串，所有游戏共用。"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             if let status = session.serviceTestStatus {
                 Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle")
@@ -621,9 +825,6 @@ private struct TranslationWorkflowContent: View {
                     .foregroundStyle(status.ok ? .green : .orange)
                     .textSelection(.enabled)
             }
-            Text(L("兼容 OpenAI 聊天补全接口，远程需 HTTPS、本机允许 HTTP。密钥仅存系统钥匙串，所有游戏共用。"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
         }
         .padding(12)
         .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -999,9 +1200,61 @@ private struct TranslationWorkflowContent: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
     }
 
+    private var engineStatusSummary: String {
+        switch session.service.backend {
+        case .apple:
+            return String(format: L("离线免费 → %@"), session.service.targetLanguage)
+        case .google:
+            return String(format: L("免费在线 → %@"), session.service.targetLanguage)
+        case .deepl:
+            return session.isServiceConfigured
+                ? String(format: L("已就绪 → %@"), session.service.targetLanguage)
+                : L("请先配置 DeepL / DeepLX 地址")
+        case .ai:
+            return session.isServiceConfigured
+                ? String(format: L("%@ → %@（%lld 并发）"), session.service.model, session.service.targetLanguage, Int64(session.service.clampedConcurrency))
+                : L("尚未配置（也可切换免密机翻或直接导入译文）")
+        }
+    }
+
+    private var confirmTranslateMessage: String {
+        switch session.service.backend {
+        case .apple:
+            return L("将使用 macOS 系统离线翻译（免费，无需联网；首次使用某语言对可能提示下载语言包）。已完成条目不会重复翻译。")
+        case .google:
+            return L("待翻译文本将发送至免费 Google 翻译接口，已完成条目不会重复请求。")
+        case .deepl:
+            return L("待翻译文本将发送至已配置的 DeepL / DeepLX 接口，已完成条目不会重复请求。")
+        case .ai:
+            return L("待翻译文本将发送至已配置的 AI 接口（可能产生费用），已完成条目不会重复请求。")
+        }
+    }
+
+    private func startTranslation(onlyFailures: Bool, followGame: Bool) {
+        if session.service.backend == .apple {
+            #if canImport(Translation)
+            applePendingOnlyFailures = onlyFailures
+            applePendingFollowGame = followGame
+            let srcID = session.service.sourceLanguage == "auto" ? "ja" : session.service.sourceLanguage
+            let dstID = TranslationLanguageCodes.appleIdentifier(session.service.targetLanguage)
+            let src = Locale.Language(identifier: srcID)
+            let dst = Locale.Language(identifier: dstID)
+            if appleConfig == nil || appleConfig?.source != src || appleConfig?.target != dst {
+                appleConfig = TranslationSession.Configuration(source: src, target: dst)
+            } else {
+                appleConfig?.invalidate()
+            }
+            #else
+            session.error = L("当前系统不支持 Apple 离线翻译。")
+            #endif
+        } else {
+            session.translate(onlyFailures: onlyFailures, followGame: followGame)
+        }
+    }
+
     private func importFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = [.json, .commaSeparatedText, .tabSeparatedText]
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
             session.importFile(url)

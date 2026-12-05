@@ -277,14 +277,13 @@ private struct GlobalTranslationServiceSection: View {
     @State private var testTask: Task<Void, Never>?
 
     private var isConfigured: Bool {
-        !settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        settings.isReadyForBackend
     }
 
     var body: some View {
         SettingsCard(
             title: L("游戏翻译服务"),
-            subtitle: L("供所有游戏的内置 AI 翻译共用；如果只导入现成译文 JSON 可不配置。"),
+            subtitle: L("支持 AI 大模型、Apple 系统离线机翻、DeepL/DeepLX 与 Google 免费机翻；也可直接导入现成译文。"),
             icon: "character.bubble"
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -293,12 +292,12 @@ private struct GlobalTranslationServiceSection: View {
                         .fill(isConfigured ? Color.green : Color.tsumigeyaCaution)
                         .frame(width: 7, height: 7)
                     if isConfigured {
-                        Text(String(format: L("已就绪：%@ → %@"), settings.model, settings.targetLanguage))
+                        Text(String(format: L("已就绪：%@ → %@"), settings.backend == .ai ? settings.model : settings.backend.title, settings.targetLanguage))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     } else {
-                        Text(L("尚未配置 AI 翻译接口"))
+                        Text(L("尚未配置翻译接口（也可切换免密机翻）"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -316,23 +315,35 @@ private struct GlobalTranslationServiceSection: View {
 
                 if isExpanded {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Text(L("快捷预设"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Menu(L("选择常用服务商…")) {
-                                ForEach(TranslationProviderPreset.all) { preset in
-                                    Button(preset.name) {
-                                        settings.endpoint = preset.endpoint
-                                        settings.model = preset.defaultModel
-                                        settings.concurrency = preset.recommendedConcurrency
-                                        settings.batchSize = preset.recommendedBatchSize
-                                        testStatus = nil
-                                        key = (try? TranslationCredential.read(account: preset.endpoint)) ?? ""
-                                    }
+                        SettingsFieldBlock(label: L("默认翻译引擎")) {
+                            Picker(L("默认翻译引擎"), selection: $settings.backend) {
+                                ForEach(TranslationBackend.allCases) { backend in
+                                    Text(backend.title).tag(backend)
                                 }
                             }
-                            .controlSize(.small)
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        if settings.backend == .ai {
+                            HStack(spacing: 8) {
+                                Text(L("快捷预设"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Menu(L("选择常用服务商…")) {
+                                    ForEach(TranslationProviderPreset.all) { preset in
+                                        Button(preset.name) {
+                                            settings.endpoint = preset.endpoint
+                                            settings.model = preset.defaultModel
+                                            settings.concurrency = preset.recommendedConcurrency
+                                            settings.batchSize = preset.recommendedBatchSize
+                                            testStatus = nil
+                                            key = (try? TranslationCredential.read(account: preset.endpoint)) ?? ""
+                                        }
+                                    }
+                                }
+                                .controlSize(.small)
+                            }
                         }
 
                         SettingsFieldBlock(label: L("翻译接口完整地址")) {

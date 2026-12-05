@@ -46,13 +46,22 @@ final class AssistanceSession {
     var isTranslationActive: Bool { installed && options.translation }
     var isCheatsActive: Bool { installed && options.cheats }
 
-    /// 翻译服务是否已填写有效地址、模型并保存过。
+    /// 当前所选翻译后端是否已就绪（Apple 离线机翻与 Google 机翻零配置即可就绪）。
     var isServiceConfigured: Bool {
-        service.url != nil
-            && !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && serviceRaw["endpoint"]?.stringValue == service.endpoint
-            && serviceRaw["model"]?.stringValue == service.model
-            && serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage
+        switch service.backend {
+        case .apple, .google:
+            return !service.targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .deepl:
+            return service.url != nil
+                && serviceRaw["endpoint"]?.stringValue == service.endpoint
+                && serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage
+        case .ai:
+            return service.url != nil
+                && !service.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && serviceRaw["endpoint"]?.stringValue == service.endpoint
+                && serviceRaw["model"]?.stringValue == service.model
+                && serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage
+        }
     }
 
     /// 仅比较与翻译相关的状态（排版选项与译文表），用于翻译窗口判断是否需要「更新游戏内译文」。
@@ -270,7 +279,7 @@ final class AssistanceSession {
         guard !busy else { return }
         operation {
             guard let project else { return }
-            let report = try TranslationFiles.importedLenient(Data(contentsOf: url))
+            let report = try TranslationFiles.importedLenient(Data(contentsOf: url), fileExtension: url.pathExtension)
             var next = catalog ?? .init(identity: project.identity); next.merge(report.entries)
             try persist(next)
             if report.skippedEmpty > 0 || report.skippedInvalid > 0 {
@@ -361,12 +370,80 @@ final class AssistanceSession {
         let stopForService: Bool
     }
 
+    /// Apple 离线翻译（由 `.translationTask` 在其自身隔离域内调用 `TranslationSession`，不跨 actor 传递非 Sendable 会话）。
+    func beginAppleOfflineSession(onlyFailures: Bool, followGame: Bool) -> [TranslationEntry]? {
+        guard !busy, let catalog, (!catalog.entries.isEmpty || followGame) else { return nil }
+        if followGame && (!installed || !options.translation) {
+            error = L("请先启用文字翻译并应用到游戏。")
+            return nil
+        }
+        let pending = catalog.entries.filter { $0.target.isEmpty && (!onlyFailures || $0.failure != nil) }
+        guard !pending.isEmpty || followGame else {
+            message = L("没有需要翻译的条目。")
+            return nil
+        }
+        busy = true; error = nil
+        return pending
+    }
+
+    func commitAppleOfflineBatch(slice: [TranslationEntry], protectedTokens: [[String]],
+                                 rawOutputs: [String], processed: Int, totalInPass: Int,
+                                 startedAt: Date, finishedInRun: Int, followGame: Bool) -> Bool {
+        guard isCurrent, var next = catalog else { return false }
+        for (i, entry) in slice.enumerated() {
+            guard let entryIdx = next.entries.firstIndex(where: { $0.source == entry.source }) else { continue }
+            do {
+                let restored = try TranslationTokens.restoreForMT(rawOutputs[i].trimmingCharacters(in: .whitespacesAndNewlines), tokens: protectedTokens[i])
+                try TranslationTokens.validate(source: entry.source, target: restored)
+                next.entries[entryIdx].target = restored
+                next.entries[entryIdx].failure = nil
+            } catch {
+                next.entries[entryIdx].target = ""
+                next.entries[entryIdx].failure = error.localizedDescription
+            }
+        }
+        let elapsed = max(0.3, Date().timeIntervalSince(startedAt))
+        let rate = Double(finishedInRun) / elapsed
+        let remaining = max(0, totalInPass - processed)
+        let etaSeconds = rate > 0.05 ? Int(Double(remaining) / rate) : 0
+        let etaStr = etaSeconds >= 60 ? String(format: L("约 %lld 分 %lld 秒"), Int64(etaSeconds / 60), Int64(etaSeconds % 60)) : String(format: L("约 %lld 秒"), Int64(etaSeconds))
+        message = String(format: L("正在离线翻译 %lld / %lld（%.1f 条/秒，剩余 %@）"), Int64(processed), Int64(totalInPass), rate, etaStr)
+        do {
+            try persist(next)
+            if (followGame || (isTranslationActive && running)), let project {
+                try AssistanceInstaller.updateTranslations(project, translations: next.dictionary)
+                appliedCatalogDigest = Self.catalogDigest(next)
+            }
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func finishAppleOfflineSession(cancelled: Bool, failure: String? = nil) {
+        guard isCurrent else { return }
+        busy = false
+        if let failure {
+            error = failure
+        } else if cancelled {
+            message = L("已暂停，继续时只处理未完成的条目。")
+        } else if error == nil {
+            message = String(format: L("翻译任务结束。已完成 %@ 条，失败 %@ 条。点击「应用到游戏」生效。"), "\(catalog?.completed ?? 0)", "\(catalog?.entries.filter { $0.failure != nil }.count ?? 0)")
+        }
+    }
+
+    func setAppleOfflineTask(_ newTask: Task<Void, Never>?) {
+        task = newTask
+    }
+
     func translate(onlyFailures: Bool = false, followGame: Bool = false) {
         guard !busy, let catalog, (!catalog.entries.isEmpty || followGame) else { return }
-        guard service.url != nil, !service.model.isEmpty,
-              serviceRaw["endpoint"]?.stringValue == service.endpoint,
-              serviceRaw["model"]?.stringValue == service.model,
-              serviceRaw["targetLanguage"]?.stringValue == service.targetLanguage else { error = L("请先保存翻译接口；更改服务地址后需重新核对密钥。"); return }
+        guard isServiceConfigured else { error = L("请先保存翻译接口；更改服务地址后需重新核对密钥。"); return }
+        if service.backend == .apple {
+            error = L("Apple 离线机翻由系统翻译会话直接驱动，请点击翻译按钮启动。")
+            return
+        }
         if followGame && (!installed || !options.translation) { error = L("请先启用文字翻译并应用到游戏。"); return }
         let translationService = TranslationService(settings: service, key: key)
         let customTranslateText = store?.translateAssistanceText
@@ -596,8 +673,12 @@ enum TranslationServiceStore {
             let url = fileURL(dataDir: dataDir)
             if FileManager.default.fileExists(atPath: url.path) {
                 raw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
+                if let b = raw["backend"]?.stringValue, let backend = TranslationBackend(rawValue: b) {
+                    settings.backend = backend
+                }
                 settings.endpoint = raw["endpoint"]?.stringValue ?? ""
                 settings.model = raw["model"]?.stringValue ?? ""
+                settings.sourceLanguage = raw["sourceLanguage"]?.stringValue ?? "ja"
                 settings.targetLanguage = raw["targetLanguage"]?.stringValue ?? L("简体中文")
                 if let c = raw["concurrency"]?.intValue { settings.concurrency = max(1, min(16, c)) }
                 if let b = raw["batchSize"]?.intValue { settings.batchSize = max(1, min(40, b)) }
@@ -611,24 +692,33 @@ enum TranslationServiceStore {
 
     @discardableResult
     static func save(_ settings: TranslationServiceSettings, key: String, dataDir: String) throws -> [String: JSONValue] {
-        guard settings.url != nil,
-              !settings.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !settings.targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AssistanceError.invalid(L("请填写完整接口地址、模型和目标语言；只允许 HTTPS 或本机 HTTP。"))
+        guard settings.isReadyForBackend else {
+            switch settings.backend {
+            case .ai:
+                throw AssistanceError.invalid(L("请填写完整接口地址、模型和目标语言；只允许 HTTPS 或本机 HTTP。"))
+            case .deepl:
+                throw AssistanceError.invalid(L("请填写有效的 DeepL / DeepLX 接口地址和目标语言；只允许 HTTPS 或本机 HTTP。"))
+            case .apple, .google:
+                throw AssistanceError.invalid(L("请填写目标语言。"))
+            }
         }
         let url = fileURL(dataDir: dataDir)
         var raw: [String: JSONValue] = [:]
         if FileManager.default.fileExists(atPath: url.path) {
             raw = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
         }
+        raw["backend"] = .string(settings.backend.rawValue)
         raw["endpoint"] = .string(settings.endpoint)
         raw["model"] = .string(settings.model)
+        raw["sourceLanguage"] = .string(settings.sourceLanguage)
         raw["targetLanguage"] = .string(settings.targetLanguage)
         raw["concurrency"] = .int(settings.clampedConcurrency)
         raw["batchSize"] = .int(settings.clampedBatchSize)
         raw["temperature"] = .double(settings.clampedTemperature)
         raw["customPrompt"] = .string(settings.customPrompt)
-        try TranslationCredential.save(key, account: settings.endpoint)
+        if !settings.endpoint.isEmpty {
+            try TranslationCredential.save(key, account: settings.endpoint)
+        }
         if let error = JSONStore.save(raw, to: url) {
             throw AssistanceError.invalid(String(format: L("密钥已保存在钥匙串，但接口设置未保存：%@"), "\(error)"))
         }
