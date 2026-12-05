@@ -104,7 +104,7 @@ window.TSUMIGEYA_I18N = {
 
       'more.title': 'And a few<br><em>small, thoughtful things.</em>',
       'more.translation.title': 'Game Translation',
-      'more.translation.desc': 'Dedicated 3-step window: extract text or drop MTool JSON, run resumable AI translation and live catch-up across MV/MZ, XP/VX/Ace, Ren\'Py, and Tyrano.',
+      'more.translation.desc': 'Supports AI LLMs, free Apple Offline Translation, DeepL/DeepLX, Google Translate, and MTool/ParaTranz/CSV imports — with concurrent queues, glossaries, word wrap, and in-game ⇧F9 bilingual toggle.',
       'more.assist.title': 'Game Trainer',
       'more.assist.desc': 'Toggle with one click and press ⇧F8 in-game to edit, lock, and scan values. Exact scope differs per engine; back up your saves first.',
       'more.saves.title': 'Save backups',
@@ -238,7 +238,7 @@ window.TSUMIGEYA_I18N = {
 
       'more.title': 'ほかにも、<br><em>ちょっとうれしいこと。</em>',
       'more.translation.title': '独立ゲーム翻訳',
-      'more.translation.desc': '3 ステップの専用ウィンドウでテキスト抽出や MTool JSON 取り込み、任意の AI による再開可能な翻訳と追訳に対応（MV/MZ、XP/VX/Ace、Ren\'Py、Tyrano）。',
+      'more.translation.desc': 'AI LLM・無料の Apple オフライン翻訳・DeepL/DeepLX・Google 翻訳および MTool/ParaTranz/CSV 取込に対応。並列翻訳、用語集、自動折り返し、ゲーム内 ⇧F9 バイリンガル切替を備えています。',
       'more.assist.title': '独立トレーナー',
       'more.assist.desc': 'ワンクリックで有効化し、ゲーム内で ⇧F8 から数値編集・ロック・絞り込みを操作できます。対応範囲はエンジンごとに異なり、使用前のバックアップを推奨します。',
       'more.saves.title': 'セーブデータのバックアップ',

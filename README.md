@@ -52,15 +52,13 @@ Add a game you have already downloaded and extracted to your library, and it ide
 
 ## ✦ Recent updates
 
-**v3.3.2**
+**v3.4.0**
 
-- **Mouse control for RGSS (`mkxp-z`)**: optional mouse support for keyboard-only RPG Maker XP / VX / VX Ace games (menu hover/click & scroll wheel, left-click dialogue advance, right-click cancel/menu), plus an independently toggleable Click-to-Move A* pathfinding and interaction option on maps.
-- **Multi-platform metadata & local covers**: native metadata fetching from Steam, VNDB, and itch.io alongside DLsite, plus picking any local image as a game cover.
-- **Unified launch settings, saves & dialogs**: engine parameters are organized into Basic and collapsible Advanced sections with plain-language hints; save slots show readable labels with a `.zip` drag-and-drop restore zone; settings, engine manager, bulk add, and edit sheets share a consistent card layout.
-- **Smoother & more compatible RGSS launches (v3.3.1)**: LaunchServices launch for `Z-Universal.app`, built-in Win32API compatibility preload, and clean Wine `wineserver` shutdown.
+- **Rebuilt translation system (multi-engine & MTool-class workflow)**: switch between **AI LLMs** (presets for DeepSeek, OpenAI, Gemini, SiliconFlow, SakuraLLM, Ollama, LM Studio), **free Apple Offline Translation** (macOS built-in, zero setup), **DeepL / DeepLX**, and **free Google Translate**. Adds concurrent batch queues, AI-assisted glossaries, speaker/scene context, lenient import for MTool / ParaTranz JSON & CSV/TSV, RPG Maker dialogue word wrap, custom CJK fonts, live hot-reload without restarting, and in-game `⇧F9` toggle (Translated / Bilingual / Original).
+- **Mouse control for RGSS (`mkxp-z`) & multi-platform metadata (v3.3.2)**: optional mouse & click-to-move for RPG Maker XP / VX / VX Ace, native Steam / VNDB / itch.io metadata, and local cover selection.
 - **Redesigned shelf, obsidian dark theme & dedicated tool windows (v3.3.0)**: `4:3` cover gallery, neutral dark palette, separate 3-step Translation and one-click Trainer windows, plus play-time tracking.
 
-[Download v3.3.2 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.3.2) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
+[Download v3.4.0 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.4.0) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
 
 <a id="features"></a>
 

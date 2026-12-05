@@ -21,9 +21,14 @@ Click **Translation** or **Trainer** on a game's detail page to open its dedicat
 
 The **Game Translation** window follows a 3-step workflow:
 
-1. **Prepare Game Text**: Extract text from the game (for RGSS, enable and launch once first), or drag in a `source → translation` `.json` dictionary (compatible with MTool exports).
-2. **Translate & Proofread**: Configure an OpenAI-compatible chat endpoint, model, and API key (stored in macOS Keychain) in **Settings → General → Translation Service** or directly in the window. Supports connection test, batch translation, pause/resume, retry failed items, and search/manual editing. Re-extracting never overwrites manual revisions.
-3. **Apply to Game**: Quit the game and click **Enable & Apply**. Turn on **Follow-Up Translation** while keeping the launcher open to translate newly encountered lines on the fly. Font scaling (default `0.92`) and full restore live under **More Options**.
+1. **Prepare Game Text**: Extract text from the game (for RGSS and `.rpyc`/`.rpa`-packed Ren’Py games, enable translation and launch once first), or drag in **MTool (`ManualTransFile.json`)**, **ParaTranz JSON**, or **CSV/TSV** translation files (empty entries are skipped automatically).
+2. **Translate & Proofread**: Switch between four engines directly in the window or in **Settings → General → Translation Service**:
+   - **AI LLMs**: Presets for DeepSeek, OpenAI, Google Gemini, SiliconFlow, and local SakuraLLM / Ollama / LM Studio; supports model list fetching, concurrent batches (1–16), AI-extracted glossaries, speaker/scene context, and custom style prompts.
+   - **Apple Offline (Free)**: Uses macOS built-in offline translation with zero setup or API key (first use prompts to download the offline language pack).
+   - **DeepL / DeepLX**: Supports official Free/Pro APIs and local keyless DeepLX.
+   - **Google Translate (Free)**: Keyless online machine translation for quick full-game passes.
+   - All engines support pause/resume, retry failed items, and manual editing; re-extracting never overwrites manual revisions.
+3. **Apply to Game**: Quit the game and click **Enable & Apply** for initial setup; once enabled, dictionary updates can be hot-reloaded live without restarting. Configure display mode (Translated / Bilingual / Original — press `⇧F9` in-game to toggle), dialogue word wrap, font scale, and font family. Exporting JSON / MTool templates and full restore live under **More Options**.
 
 > Dictionaries are stored per game identity in `<dataDir>/translations/` without modifying original game databases. For RGSS, enabling translation caches macOS's `Arial Unicode` font for better CJK rendering.
 

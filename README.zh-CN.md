@@ -52,15 +52,13 @@
 
 ## ✦ 最近更新
 
-**v3.3.2**
+**v3.4.0**
 
-- **RGSS（`mkxp-z`）鼠标操作**：为 RPG Maker XP / VX / VX Ace 新增可开关的鼠标操作（菜单悬停点选与滚轮、左键推进对话、右键取消/开菜单），并提供可单独开关的「地图点击移动」自动寻路与互动。
-- **多平台作品信息源与本地封面**：新增 Steam、VNDB 与 itch.io 作品信息抓取，支持直接选用本地图片作为游戏封面。
-- **启动配置、存档页与弹窗视觉统一**：详情页引擎参数拆分为「常用设置」与折叠的「高级与兼容选项」并补充说明；存档名自动人性化显示并新增 `.zip` 拖拽恢复区；统一设置页、引擎管理、批量入库、编辑资料等弹窗卡片层级与交互。
-- **RGSS 流畅度与兼容性修复（v3.3.1）**：改用 LaunchServices 拉起 `Z-Universal.app` 解决周期性掉帧，内置 `tsumigeya-compat.rb` 修复常见 Win32API 闪退，修复 Wine 后台进程回收。
+- **翻译系统全面重构（多引擎与对标 MTool 体验）**：支持一键切换 **AI 大模型**（内置 DeepSeek、OpenAI、Gemini、SiliconFlow、SakuraLLM、Ollama、LM Studio 预设与自动拉取模型）、**Apple 系统离线机翻（免费零配置）**、**DeepL / DeepLX** 与 **Google 免费机翻**；新增多路并发队列、专有名词术语表、说话人上下文、MTool / ParaTranz JSON 与 CSV/TSV 宽松导入、RPG Maker 对话自动换行、自定义中文字体、运行中热更新译文，以及游戏内 `⇧F9` 切换「仅译文 / 双语对照 / 仅原文」。
+- **RGSS（`mkxp-z`）鼠标操作与多平台作品信息源（v3.3.2）**：为 RPG Maker XP / VX / VX Ace 新增可开关的鼠标操作与地图点击移动，支持 Steam / VNDB / itch.io 作品信息抓取与本地封面选择。
 - **全新界面架构、纯黑深色模式与独立工具窗口（v3.3.0）**：`4:3` 封面画廊书架、纯黑曜石深色主题、独立的「游戏翻译」3 步工作流与「游戏修改器」窗口，以及游玩时长统计与批量核对队列。
 
-[下载 v3.3.2 与查看更新说明](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.3.2) · [作品信息获取](docs/作品信息获取.md) · [完整更新日志](更新日志.md)
+[下载 v3.4.0 与查看更新说明](https://github.com/Yometenma/Tsumigeya/releases/tag/v3.4.0) · [作品信息获取](docs/作品信息获取.md) · [完整更新日志](更新日志.md)
 
 <a id="features"></a>
 
