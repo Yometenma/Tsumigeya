@@ -19,6 +19,7 @@ struct GameRuntimeView: View {
     @State private var inlineSavedTask: Task<Void, Never>?
     @State private var showAdvanced = false
     @State private var pendingEngineSwitch: String?
+    @State private var showResetWinePrefixConfirm = false
 
     init(
         game: GameRecord,
@@ -35,6 +36,7 @@ struct GameRuntimeView: View {
     }
 
     private var isRunning: Bool { store.runningGames[game.id] != nil }
+    private var isWineBusy: Bool { store.isWineContainerBusy(gameID: game.id) }
     private var isInitializingWine: Bool {
         isRunning && game.gameEngine == "wine" && store.wineLaunchPhases[game.id] == .initializing
     }
@@ -71,8 +73,11 @@ struct GameRuntimeView: View {
 
             gameLocationCard
         }
-        .task(id: game.id) {
+        .task(id: "\(game.id):\(game.gameEngine)") {
             syncInlineArgsIfNeeded(force: false)
+            if game.gameEngine == "wine" {
+                store.refreshWineContainerInfo(for: game)
+            }
         }
         .onChange(of: game.gameArgs) { _, _ in
             syncInlineArgsIfNeeded(force: true)
@@ -103,6 +108,14 @@ struct GameRuntimeView: View {
             }
         } message: {
             Text(engineSwitchConfirmMessage)
+        }
+        .alert(L("重置 Windows 容器？"), isPresented: $showResetWinePrefixConfirm) {
+            Button(L("确认重置"), role: .destructive) {
+                store.resetWinePrefix(for: game)
+            }
+            Button(L("取消"), role: .cancel) {}
+        } message: {
+            Text(L("将清空这款游戏的独立 Windows 容器（包括 C 盘文件、注册表与已补齐的运行库）。\n\n如果游戏将存档保存在容器的 AppData 或 Documents 目录中，重置后这些存档会一并丢失且无法恢复。请先确认已完成备份。"))
         }
     }
 
@@ -541,10 +554,17 @@ struct GameRuntimeView: View {
         }
     }
 
-    // MARK: - Wine 独立 Windows 环境卡片
+    // MARK: - Wine 独立 Windows 容器卡片
 
     private var wineEnvironmentCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let isResetting = store.wineResettingGames.contains(game.id)
+        let isSizeLoading = store.winePrefixSizeLoading.contains(game.id)
+        let prefixBytes = store.winePrefixSizes[game.id]
+        let installedRuntimes = store.wineInstalledRuntimes[game.id] ?? []
+        let activeProgress = store.wineRuntimeProgress[game.id]
+        let runtimeError = store.wineRuntimeErrors[game.id]
+
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: "macwindow")
                     .font(.system(size: 16, weight: .semibold))
@@ -553,10 +573,13 @@ struct GameRuntimeView: View {
                     .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Windows 兼容环境"))
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(L("遇到画面缩放异常、没有声音或需切换 Windows 版本时，可打开环境配置。"))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(L("Windows 兼容容器"))
+                            .font(.system(size: 14, weight: .semibold))
+                        winePrefixSizeBadge(isResetting: isResetting, isLoading: isSizeLoading, bytes: prefixBytes)
+                    }
+                    Text(L("为这款游戏提供独立的 C 盘、注册表与运行库环境，可在此安装补丁或排查兼容问题。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -564,16 +587,111 @@ struct GameRuntimeView: View {
 
                 Spacer(minLength: 8)
 
+                Button {
+                    store.openWineDriveC(for: game)
+                } label: {
+                    Label(L("打开 C 盘"), systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
                 Button(L("查看日志")) {
                     store.revealWineLastLaunchLog(for: game)
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
 
-                Button(L("环境设置…")) {
+            HStack(spacing: 8) {
+                Button {
+                    pickAndRunWineAuxiliaryExecutable()
+                } label: {
+                    Label(L("在容器内运行 EXE…"), systemImage: "terminal")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isWineBusy || needsRuntimeInstall)
+                .help(L("在当前游戏容器内运行补丁、汉化包或 DLC 安装程序（.exe / .msi）。"))
+
+                Button {
+                    store.repairWineFonts(for: game)
+                } label: {
+                    Label(L("重修中日文字体"), systemImage: "character.book.closed")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isWineBusy)
+
+                Button(role: .destructive) {
+                    showResetWinePrefixConfirm = true
+                } label: {
+                    Label(isResetting ? L("正在重置…") : L("重置容器…"), systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isWineBusy)
+
+                Spacer(minLength: 4)
+
+                Button(L("高级：打开 winecfg")) {
                     store.configureWine(game: game)
                 }
                 .buttonStyle(.bordered)
-                .disabled(isRunning)
+                .controlSize(.small)
+                .disabled(isWineBusy || needsRuntimeInstall)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("常见运行库补齐"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(L("遇到缺少 vcruntime140、d3dx9 等系统组件报错时，可在此一键补齐到当前容器。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let runtimeError {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                        Text(runtimeError)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 4)
+                        Button {
+                            store.wineRuntimeErrors.removeValue(forKey: game.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.red.opacity(0.24)))
+                }
+
+                VStack(spacing: 0) {
+                    ForEach(Array(WineRuntimePackages.catalog.enumerated()), id: \.element.id) { idx, pkg in
+                        if idx > 0 {
+                            Divider().padding(.vertical, 8)
+                        }
+                        wineRuntimePackageRow(
+                            package: pkg,
+                            isInstalled: installedRuntimes.contains(pkg.id),
+                            progress: activeProgress?.packageID == pkg.id ? activeProgress : nil
+                        )
+                    }
+                }
+                .padding(12)
+                .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
             }
 
             Text(L("Wine 为这款游戏保留了独立的 Windows 环境，请仅运行来源可信的程序。"))
@@ -584,6 +702,125 @@ struct GameRuntimeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func winePrefixSizeBadge(isResetting: Bool, isLoading: Bool, bytes: Int64?) -> some View {
+        if isResetting {
+            Text(L("正在重置…"))
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.orange)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color.orange.opacity(0.12), in: Capsule())
+        } else if isLoading && bytes == nil {
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text(L("正在统计占用…"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        } else if let bytes {
+            Text(bytes == 0 ? L("尚未初始化") : String(format: L("容器占用 %@"), ByteFormat.human(bytes)))
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color.tsumigeyaSurface, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
+        }
+    }
+
+    private func wineRuntimePackageRow(
+        package pkg: WineRuntimePackage,
+        isInstalled: Bool,
+        progress: WineRuntimeInstallProgress?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(pkg.displayName)
+                            .font(.system(size: 12.5, weight: .medium))
+                        if isInstalled && progress == nil {
+                            statusPill(text: L("已补齐"), dot: .green, tint: .green, bg: Color.green.opacity(0.12))
+                        }
+                    }
+                    Text(pkg.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if progress != nil {
+                    Button(L("取消")) {
+                        store.cancelWineRuntimeInstall(gameID: game.id)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    Button(isInstalled ? L("重新安装") : L("一键补齐")) {
+                        store.installWineRuntimePackage(pkg.id, for: game)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isWineBusy || needsRuntimeInstall)
+                }
+            }
+
+            if let progress {
+                VStack(alignment: .leading, spacing: 4) {
+                    switch progress.stage {
+                    case .downloading(let received, let total):
+                        if let total, total > 0 {
+                            ProgressView(value: Double(received), total: Double(total))
+                                .progressViewStyle(.linear)
+                        } else {
+                            ProgressView()
+                                .progressViewStyle(.linear)
+                        }
+                    default:
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                    }
+                    Text(wineRuntimeProgressText(progress))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func wineRuntimeProgressText(_ progress: WineRuntimeInstallProgress) -> String {
+        let stepPrefix = progress.stepCount > 1
+            ? "[\(min(progress.stepIndex + 1, progress.stepCount))/\(progress.stepCount)] "
+            : ""
+        switch progress.stage {
+        case .downloading(let received, let total):
+            if let total, total > 0 {
+                return stepPrefix + String(
+                    format: L("正在下载 %@（%@ / %@）…"),
+                    progress.assetName,
+                    ByteFormat.human(received),
+                    ByteFormat.human(total)
+                )
+            }
+            return stepPrefix + String(
+                format: L("正在下载 %@（%@）…"),
+                progress.assetName,
+                ByteFormat.human(received)
+            )
+        case .verifying:
+            return stepPrefix + String(format: L("正在校验 %@ (SHA-256)…"), progress.assetName)
+        case .extracting:
+            return stepPrefix + String(format: L("正在解压 %@…"), progress.assetName)
+        case .installing:
+            return stepPrefix + String(format: L("正在容器中静音安装 %@，请稍候…"), progress.assetName)
+        case .completed:
+            return L("已完成补齐。")
+        }
     }
 
     // MARK: - 游戏文件位置卡片
@@ -735,6 +972,19 @@ struct GameRuntimeView: View {
                 return
             }
             inlineArgs["executable"] = .string(url.path)
+        }
+    }
+
+    private func pickAndRunWineAuxiliaryExecutable() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.message = L("选择要在当前游戏容器内运行的补丁、汉化包或安装程序（.exe / .msi）")
+        panel.directoryURL = URL(fileURLWithPath: DetectPath.gameDirForFiles(game.gamePath))
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            store.runExecutableInWinePrefix(game: game, executablePath: url.path)
         }
     }
 

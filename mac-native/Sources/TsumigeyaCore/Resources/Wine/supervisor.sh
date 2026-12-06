@@ -34,9 +34,11 @@ if [ -n "$TSUMIGEYA_WINE_FRAMEWORKS" ]; then
     export DYLD_FALLBACK_LIBRARY_PATH="$TSUMIGEYA_WINE_FRAMEWORKS:/usr/lib"
     export DYLD_FALLBACK_FRAMEWORK_PATH="$TSUMIGEYA_WINE_FRAMEWORKS"
 fi
-: > "$log"
-# 首次初始化或重修字体映射时标记 initializing，便于界面区分环境准备与正式运行。
-if [ ! -f "$WINEPREFIX/system.reg" ] || [ -f "$WINEPREFIX.fonts.reg" ]; then
+if [ "$TSUMIGEYA_WINE_APPEND_LOG" != "1" ]; then
+    : > "$log"
+fi
+# 首次初始化、重修字体映射或应用兼容配置时标记 initializing，便于界面区分环境准备与正式运行。
+if [ ! -f "$WINEPREFIX/system.reg" ] || [ -f "$WINEPREFIX.fonts.reg" ] || [ -f "$WINEPREFIX.config.reg" ]; then
     write_phase initializing
     if [ ! -f "$WINEPREFIX/system.reg" ]; then
         "$wine" wineboot -u >> "$log" 2>&1 &
@@ -46,6 +48,11 @@ if [ ! -f "$WINEPREFIX/system.reg" ] || [ -f "$WINEPREFIX.fonts.reg" ]; then
         "$wine" regedit /S "$WINEPREFIX.fonts.reg" >> "$log" 2>&1 &
         wait $! || { clear_phase; write_status 1; exit 1; }
         rm -f "$WINEPREFIX.fonts.reg"
+    fi
+    if [ -f "$WINEPREFIX.config.reg" ]; then
+        "$wine" regedit /S "$WINEPREFIX.config.reg" >> "$log" 2>&1 &
+        wait $! || { clear_phase; write_status 1; exit 1; }
+        mv -f "$WINEPREFIX.config.reg" "$WINEPREFIX.config.reg.applied"
     fi
 fi
 write_phase running

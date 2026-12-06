@@ -49,6 +49,8 @@ public struct LaunchPlan: Sendable {
     /// 可选 `.app` 包路径；设置后生产启动走 LaunchServices（`NSWorkspace`）而非裸子进程，
     /// 避免 macOS 对未注册 GUI 子进程施加后台定时器合并导致周期性掉帧。
     public let appBundlePath: String?
+    /// Wine 启动选项；`Launcher` 在实际启动前据此幂等生成配置注册表（只读诊断不写盘）。
+    public let wineOptions: WineLaunchOptions?
 
     public init(
         binary: String,
@@ -56,7 +58,8 @@ public struct LaunchPlan: Sendable {
         cwd: String? = nil,
         engine: String,
         environment: [String: String] = [:],
-        appBundlePath: String? = nil
+        appBundlePath: String? = nil,
+        wineOptions: WineLaunchOptions? = nil
     ) {
         self.binary = binary
         self.args = args
@@ -64,6 +67,7 @@ public struct LaunchPlan: Sendable {
         self.engine = engine
         self.environment = environment
         self.appBundlePath = appBundlePath
+        self.wineOptions = wineOptions
     }
 }
 

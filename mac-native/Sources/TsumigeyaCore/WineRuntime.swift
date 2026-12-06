@@ -162,12 +162,75 @@ public enum WineRuntime {
             forceD3D11 = .auto
         }
         let debugLog = gameArgs["debugLog"]?.boolValue ?? false
+        let retinaMode = gameArgs["retinaMode"]?.boolValue ?? false
+
+        let desktopRaw = gameArgs["virtualDesktop"]?.stringValue ?? WineVirtualDesktop.off.rawValue
+        guard let virtualDesktop = WineVirtualDesktop(rawValue: desktopRaw) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的虚拟桌面分辨率。")))
+        }
+
+        let winVerRaw = gameArgs["windowsVersion"]?.stringValue ?? WineWindowsVersion.win10.rawValue
+        guard let windowsVersion = WineWindowsVersion(rawValue: winVerRaw) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Windows 版本。")))
+        }
+
+        let bepInExCompat = gameArgs["bepInExCompat"]?.boolValue ?? false
+
+        var dllOverrides: [String] = []
+        if let rawOverrides = gameArgs["dllOverrides"] {
+            guard let array = rawOverrides.arrayValue, array.allSatisfy({ $0.stringValue != nil }) else {
+                return .failure(.spawnFailed(message: L10n.string("自定义 DLL 覆盖必须是字符串列表，每行一项（如 winhttp=n,b）。")))
+            }
+            for item in array.compactMap(\.stringValue) {
+                let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                let parts = trimmed.split(separator: ";").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                for part in parts {
+                    guard let eq = part.firstIndex(of: "=") else {
+                        return .failure(.spawnFailed(message: String(format: L10n.string("无效的 DLL 覆盖项「%@」，请使用「模块名=模式」格式（如 winhttp=n,b）。"), part)))
+                    }
+                    let dll = part[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
+                    let mode = part[part.index(after: eq)...].trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !dll.isEmpty, !mode.isEmpty else {
+                        return .failure(.spawnFailed(message: String(format: L10n.string("无效的 DLL 覆盖项「%@」，请使用「模块名=模式」格式（如 winhttp=n,b）。"), part)))
+                    }
+                }
+                dllOverrides.append(trimmed)
+            }
+        }
+
+        var customEnvironment: [String: String] = [:]
+        if let rawEnv = gameArgs["customEnvironment"] {
+            guard let array = rawEnv.arrayValue, array.allSatisfy({ $0.stringValue != nil }) else {
+                return .failure(.spawnFailed(message: L10n.string("自定义环境变量必须是字符串列表，每行一项（KEY=VALUE）。")))
+            }
+            for item in array.compactMap(\.stringValue) {
+                let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                guard let eq = trimmed.firstIndex(of: "=") else {
+                    return .failure(.spawnFailed(message: String(format: L10n.string("无效的环境变量「%@」，请使用 KEY=VALUE 格式。"), trimmed)))
+                }
+                let key = trimmed[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
+                let val = String(trimmed[trimmed.index(after: eq)...])
+                guard !key.isEmpty, key.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+                    return .failure(.spawnFailed(message: String(format: L10n.string("无效的环境变量「%@」，请使用 KEY=VALUE 格式。"), trimmed)))
+                }
+                customEnvironment[key] = val
+            }
+        }
+
         return .success(WineLaunchOptions(
             graphicsBackend: graphics,
             syncMode: sync,
             forceD3D11: forceD3D11,
             locale: locale,
-            debugLog: debugLog
+            debugLog: debugLog,
+            retinaMode: retinaMode,
+            virtualDesktop: virtualDesktop,
+            windowsVersion: windowsVersion,
+            bepInExCompat: bepInExCompat,
+            dllOverrides: dllOverrides,
+            customEnvironment: customEnvironment
         ))
     }
 
@@ -228,7 +291,67 @@ public enum WineRuntime {
         let environment = resolvedBackend.environment(prefix: prefix, options: options, fileExists: fileExists)
         return .success(LaunchPlan(binary: binary, args: [entry] + arguments,
                                    cwd: entryDir, engine: "wine",
-                                   environment: environment))
+                                   environment: environment,
+                                   wineOptions: options))
+    }
+
+    public static func configRegistryPath(for prefix: String) -> String {
+        prefix + ".config.reg"
+    }
+
+    public static func configRegistryAppliedPath(for prefix: String) -> String {
+        prefix + ".config.reg.applied"
+    }
+
+    /// 仅覆盖受管的少数注册表键（Retina / 虚拟桌面 / Windows 版本），不触碰用户在 winecfg 中修改的其他项。
+    public static func configRegistryContent(for options: WineLaunchOptions) -> String {
+        var lines: [String] = [
+            "Windows Registry Editor Version 5.00",
+            "",
+            "[HKEY_CURRENT_USER\\Software\\Wine]",
+            "\"Version\"=\"\(options.windowsVersion.rawValue)\"",
+            "",
+            "[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]",
+            "\"RetinaMode\"=\"\(options.retinaMode ? "Y" : "N")\"",
+            "",
+            "[HKEY_CURRENT_USER\\Software\\Wine\\Explorer]",
+        ]
+        if let resolution = options.virtualDesktop.resolution {
+            lines.append("\"Desktop\"=\"Default\"")
+            lines.append("")
+            lines.append("[HKEY_CURRENT_USER\\Software\\Wine\\Explorer\\Desktops]")
+            lines.append("\"Default\"=\"\(resolution)\"")
+        } else {
+            lines.append("\"Desktop\"=-")
+        }
+        return lines.joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// 幂等写出待应用配置注册表：若容器已初始化且上次已应用内容完全一致则跳过，避免无谓拉起 regedit。
+    @discardableResult
+    public static func prepareConfigRegistry(
+        prefix: String,
+        options: WineLaunchOptions,
+        force: Bool = false,
+        fileManager: FileManager = .default
+    ) throws -> Bool {
+        let content = configRegistryContent(for: options)
+        guard let encoded = content.data(using: .utf16) else { return false }
+        let pendingPath = configRegistryPath(for: prefix)
+        let appliedPath = configRegistryAppliedPath(for: prefix)
+
+        if !force,
+           fileManager.fileExists(atPath: prefix + "/system.reg"),
+           let applied = fileManager.contents(atPath: appliedPath),
+           applied == encoded {
+            if fileManager.fileExists(atPath: pendingPath) {
+                try? fileManager.removeItem(atPath: pendingPath)
+            }
+            return false
+        }
+
+        try encoded.write(to: URL(fileURLWithPath: pendingPath), options: .atomic)
+        return true
     }
 
     /// 默认仅新建环境使用；`force: true` 时可对已有容器安全重修字体映射，不触碰存档与其他配置。
@@ -326,6 +449,28 @@ public enum WineRuntime {
             "default": .string(WineGraphicsBackend.auto.rawValue),
             "options": .array(WineGraphicsBackend.allCases.map { .string($0.rawValue) }),
         ]),
+        "retinaMode": .object([
+            "type": .string("boolean"),
+            "label": .string(L10n.string("Retina 高分屏模式")),
+            "default": .bool(false),
+        ]),
+        "virtualDesktop": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("虚拟桌面模式")),
+            "default": .string(WineVirtualDesktop.off.rawValue),
+            "options": .array(WineVirtualDesktop.allCases.map { .string($0.rawValue) }),
+        ]),
+        "windowsVersion": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("Windows 版本")),
+            "default": .string(WineWindowsVersion.win10.rawValue),
+            "options": .array(WineWindowsVersion.allCases.map { .string($0.rawValue) }),
+        ]),
+        "bepInExCompat": .object([
+            "type": .string("boolean"),
+            "label": .string(L10n.string("BepInEx / XUnity 汉化兼容")),
+            "default": .bool(false),
+        ]),
         "syncMode": .object([
             "type": .string("dropdown"),
             "label": .string(L10n.string("线程同步模式")),
@@ -337,6 +482,16 @@ public enum WineRuntime {
             "label": .string(L10n.string("强制 Direct3D 11")),
             "default": .string(WineForceD3D11.auto.rawValue),
             "options": .array(WineForceD3D11.allCases.map { .string($0.rawValue) }),
+        ]),
+        "dllOverrides": .object([
+            "type": .string("array"),
+            "label": .string(L10n.string("自定义 DLL 覆盖（每行一项）")),
+            "default": .array([]),
+        ]),
+        "customEnvironment": .object([
+            "type": .string("array"),
+            "label": .string(L10n.string("自定义环境变量（每行 KEY=VALUE）")),
+            "default": .array([]),
         ]),
         "debugLog": .object([
             "type": .string("boolean"),

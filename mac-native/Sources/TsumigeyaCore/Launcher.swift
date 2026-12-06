@@ -65,6 +65,9 @@ public enum Launcher {
             do {
                 try FileManager.default.createDirectory(atPath: (prefix as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                 try WineRuntime.prepareFonts(prefix: prefix)
+                if let wineOptions = plan.wineOptions {
+                    try WineRuntime.prepareConfigRegistry(prefix: prefix, options: wineOptions)
+                }
                 let status = URL(fileURLWithPath: prefix + ".exit")
                 if FileManager.default.fileExists(atPath: status.path) { try FileManager.default.removeItem(at: status) }
                 let phase = URL(fileURLWithPath: WineRuntime.phasePath(for: prefix))

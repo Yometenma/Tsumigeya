@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import TsumigeyaCore
 
@@ -113,8 +114,12 @@ struct WineRuntimeTests {
         #expect(manifest.dependencies["wine"]?.builds["universal"]?.sha256?.count == 64)
         #expect(manifest.dependencies["frameworks"]?.builds["universal"]?.sha256?.count == 64)
         #expect(manifest.dependencies["dxmt"]?.builds["universal"]?.sha256?.count == 64)
-        #expect(Set(manifest.gameArgs.keys) == ["executable", "arguments", "locale", "graphicsBackend", "syncMode", "forceD3D11", "debugLog"])
-        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 7)
+        #expect(Set(manifest.gameArgs.keys) == [
+            "executable", "arguments", "locale", "graphicsBackend",
+            "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat",
+            "syncMode", "forceD3D11", "dllOverrides", "customEnvironment", "debugLog",
+        ])
+        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 13)
     }
 
     @Test("后端环境变量：DXMT / WineD3D、msync / esync / off、默认日文与调试日志")
@@ -426,6 +431,225 @@ struct WineRuntimeTests {
         let log = try String(contentsOfFile: prefix + ".last-launch.log", encoding: .utf8)
         #expect(log.contains("boot-output"))
         #expect(log.contains("game-output"))
+    }
+
+    @Test("原生高频设置解析、DLL 覆盖合并与自定义环境变量保护")
+    func phase2OptionsAndOverrides() throws {
+        let dataDir = try fixture(); defer { try? FileManager.default.removeItem(at: dataDir) }
+        let args: [String: JSONValue] = [
+            "retinaMode": .bool(true),
+            "virtualDesktop": .string("1280x720"),
+            "windowsVersion": .string("win7"),
+            "bepInExCompat": .bool(true),
+            "dllOverrides": .array([.string("d3d9=n,b"), .string("winhttp=n")]),
+            "customEnvironment": .array([
+                .string("DXMT_HUD=1"),
+                .string("WINEPREFIX=/tmp/hijack"),
+                .string("FOO=bar=baz"),
+            ]),
+        ]
+        let options = try WineRuntime.parseOptions(from: args).get()
+        #expect(options.retinaMode == true)
+        #expect(options.virtualDesktop == .hd720)
+        #expect(options.windowsVersion == .win7)
+        #expect(options.bepInExCompat == true)
+        #expect(options.dllOverrides == ["d3d9=n,b", "winhttp=n"])
+        #expect(options.customEnvironment["DXMT_HUD"] == "1")
+        #expect(options.customEnvironment["FOO"] == "bar=baz")
+
+        let backend = ManagedWineBackend(dataDir: dataDir.path)
+        let prefix = dataDir.appendingPathComponent("prefix").path
+        let env = backend.environment(prefix: prefix, options: options, fileExists: { _ in false })
+        #expect(env["WINEPREFIX"] == prefix)
+        #expect(env["DXMT_HUD"] == "1")
+        #expect(env["FOO"] == "bar=baz")
+        // winemenubuilder.exe=d 保留；用户自定义 winhttp=n 覆盖 bepInExCompat 的 winhttp=n,b
+        #expect(env["WINEDLLOVERRIDES"] == "winemenubuilder.exe=d;winhttp=n;d3d9=n,b")
+
+        // 仅开启 BepInEx 开关时自动注入 winhttp=n,b
+        let bepOnly = WineLaunchOptions(bepInExCompat: true)
+        let bepEnv = backend.environment(prefix: prefix, options: bepOnly, fileExists: { _ in false })
+        #expect(bepEnv["WINEDLLOVERRIDES"] == "winemenubuilder.exe=d;winhttp=n,b")
+
+        // 非法 DLL 覆盖与非法环境变量被拒绝
+        #expect(throws: (any Error).self) {
+            try WineRuntime.parseOptions(from: ["dllOverrides": .array([.string("winhttp")])]).get()
+        }
+        #expect(throws: (any Error).self) {
+            try WineRuntime.parseOptions(from: ["customEnvironment": .array([.string("NO_EQUALS")])]).get()
+        }
+    }
+
+    @Test("配置注册表幂等生成与监护应用")
+    func configRegistryIdempotent() throws {
+        let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
+        let prefix = folder.appendingPathComponent("prefix").path
+        try FileManager.default.createDirectory(atPath: prefix, withIntermediateDirectories: true)
+        try Data().write(to: URL(fileURLWithPath: prefix + "/system.reg"))
+
+        let optA = WineLaunchOptions(retinaMode: true, virtualDesktop: .hd720, windowsVersion: .win7)
+        let regA = WineRuntime.configRegistryContent(for: optA)
+        #expect(regA.contains("\"Version\"=\"win7\""))
+        #expect(regA.contains("\"RetinaMode\"=\"Y\""))
+        #expect(regA.contains("\"Desktop\"=\"Default\""))
+        #expect(regA.contains("\"Default\"=\"1280x720\""))
+
+        // 首次写出 .config.reg
+        #expect(try WineRuntime.prepareConfigRegistry(prefix: prefix, options: optA) == true)
+        #expect(FileManager.default.fileExists(atPath: WineRuntime.configRegistryPath(for: prefix)))
+
+        // 模拟 supervisor 应用后移至 .config.reg.applied
+        try FileManager.default.moveItem(
+            atPath: WineRuntime.configRegistryPath(for: prefix),
+            toPath: WineRuntime.configRegistryAppliedPath(for: prefix)
+        )
+        // 相同配置再次准备应幂等跳过
+        #expect(try WineRuntime.prepareConfigRegistry(prefix: prefix, options: optA) == false)
+        #expect(!FileManager.default.fileExists(atPath: WineRuntime.configRegistryPath(for: prefix)))
+
+        // 关闭虚拟桌面后内容变化，应重新写出并移除 Desktop 键
+        let optB = WineLaunchOptions(retinaMode: false, virtualDesktop: .off, windowsVersion: .winxp)
+        let regB = WineRuntime.configRegistryContent(for: optB)
+        #expect(regB.contains("\"Version\"=\"winxp\""))
+        #expect(regB.contains("\"RetinaMode\"=\"N\""))
+        #expect(regB.contains("\"Desktop\"=-"))
+        #expect(try WineRuntime.prepareConfigRegistry(prefix: prefix, options: optB) == true)
+        #expect(FileManager.default.fileExists(atPath: WineRuntime.configRegistryPath(for: prefix)))
+    }
+
+    @Test("容器磁盘统计、安全路径校验与删除游戏同步清理孤儿容器")
+    func prefixLifecycleAndOrphanCleanup() throws {
+        let dataDir = try fixture(); defer { try? FileManager.default.removeItem(at: dataDir) }
+        let gameDirA = dataDir.appendingPathComponent("gameA")
+        let gameDirB = dataDir.appendingPathComponent("gameB")
+        try FileManager.default.createDirectory(at: gameDirA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: gameDirB, withIntermediateDirectories: true)
+        try wineTestPE().write(to: gameDirA.appendingPathComponent("A.exe"))
+        try wineTestPE().write(to: gameDirB.appendingPathComponent("B.exe"))
+
+        let lib = GameLibraryFile(dataDir: dataDir.path)
+        _ = try lib.add(title: "游戏A", folder: gameDirA.path, engine: "wine")
+        let map = try lib.add(title: "游戏B", folder: gameDirB.path, engine: "wine")
+        let gameA = try #require(map.ordered.first { $0.gameTitle == "游戏A" })
+        let gameB = try #require(map.ordered.first { $0.gameTitle == "游戏B" })
+
+        let prefixA = WineRuntime.prefix(dataDir: dataDir.path, folder: gameDirA.path, gameID: gameA.wineEnvironmentIdentity)
+        let prefixB = WineRuntime.prefix(dataDir: dataDir.path, folder: gameDirB.path, gameID: gameB.wineEnvironmentIdentity)
+        #expect(WinePrefixManager.isSafeManagedPrefix(prefixA, in: dataDir.path))
+        #expect(!WinePrefixManager.isSafeManagedPrefix(dataDir.path, in: dataDir.path))
+        #expect(!WinePrefixManager.isSafeManagedPrefix(dataDir.appendingPathComponent("wine-prefixes/not-a-hash").path, in: dataDir.path))
+
+        try FileManager.default.createDirectory(atPath: prefixA + "/drive_c", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: prefixB + "/drive_c", withIntermediateDirectories: true)
+        try Data(repeating: 0x41, count: 4096).write(to: URL(fileURLWithPath: prefixA + "/drive_c/data.bin"))
+        try Data("log".utf8).write(to: URL(fileURLWithPath: prefixA + ".last-launch.log"))
+        try Data("0\n".utf8).write(to: URL(fileURLWithPath: prefixA + ".exit"))
+        try Data(repeating: 0x42, count: 1024).write(to: URL(fileURLWithPath: prefixB + "/drive_c/keep.bin"))
+
+        #expect(WinePrefixManager.diskUsage(prefix: prefixA) >= 4096)
+
+        // 删除游戏 A：应清理 prefixA 及附属文件，但保留 prefixB
+        let report = lib.remove(gameA)
+        #expect(report.failure == nil)
+        #expect(!FileManager.default.fileExists(atPath: prefixA))
+        #expect(!FileManager.default.fileExists(atPath: prefixA + ".last-launch.log"))
+        #expect(!FileManager.default.fileExists(atPath: prefixA + ".exit"))
+        #expect(FileManager.default.fileExists(atPath: prefixB + "/drive_c/keep.bin"))
+    }
+
+    @Test("运行库补齐支持缓存命中、SHA-256 校验拦截与安装记录持久化")
+    func runtimePackagesCacheChecksumAndInstall() async throws {
+        struct MockTransport: DownloadTransport {
+            let payload: Data
+            let counter: OSAllocatedUnfairLock<Int>
+            func open(_ url: String) async throws -> DownloadResponse {
+                counter.withLock { $0 += 1 }
+                let data = payload
+                let stream = AsyncThrowingStream<Data, any Error> { continuation in
+                    continuation.yield(data)
+                    continuation.finish()
+                }
+                return DownloadResponse(
+                    statusCode: 200,
+                    totalBytes: Int64(data.count),
+                    bytes: stream,
+                    cancel: {}
+                )
+            }
+        }
+
+        let dataDir = try fixture(); defer { try? FileManager.default.removeItem(at: dataDir) }
+        let gameDir = dataDir.appendingPathComponent("game")
+        try FileManager.default.createDirectory(at: gameDir, withIntermediateDirectories: true)
+        let wineDir = dataDir.appendingPathComponent("modules/wine/deps/wine/wswine.bundle/bin")
+        try FileManager.default.createDirectory(at: wineDir, withIntermediateDirectories: true)
+        try Data().write(to: wineDir.appendingPathComponent("wine"))
+        try Data().write(to: wineDir.appendingPathComponent("wineserver"))
+
+        let goodBytes = Data("mock-installer-payload".utf8)
+        let goodHash = SHA256.hex(Array(goodBytes))
+        let testPkg = WineRuntimePackage(
+            id: .vcredist,
+            version: "test-1.0",
+            assets: [
+                WineRuntimeAsset(
+                    filename: "mock_vcredist.exe",
+                    url: "https://example.invalid/mock_vcredist.exe",
+                    sha256: goodHash,
+                    installArgs: ["/install", "/quiet", "/norestart"],
+                    acceptedExitCodes: [0, 3010]
+                ),
+            ]
+        )
+
+        // 1. 校验失败应报错且不落盘到缓存目标
+        let badTransport = MockTransport(payload: Data("corrupted".utf8), counter: OSAllocatedUnfairLock(initialState: 0))
+        await #expect(throws: WineRuntimeInstallError.self) {
+            try await WineRuntimePackages.install(
+                package: testPkg,
+                dataDir: dataDir.path,
+                folder: gameDir.path,
+                gameID: "g1",
+                transport: badTransport,
+                runner: { _ in 0 }
+            )
+        }
+        let cachePath = (WineRuntimePackages.cacheDir(dataDir: dataDir.path) as NSString)
+            .appendingPathComponent("mock_vcredist.exe")
+        #expect(!FileManager.default.fileExists(atPath: cachePath))
+
+        // 2. 首次正常安装：下载 1 次，runner 收到静音参数，并持久化已安装记录
+        let downloads = OSAllocatedUnfairLock(initialState: 0)
+        let goodTransport = MockTransport(payload: goodBytes, counter: downloads)
+        let recordedArgs = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+        try await WineRuntimePackages.install(
+            package: testPkg,
+            dataDir: dataDir.path,
+            folder: gameDir.path,
+            gameID: "g1",
+            transport: goodTransport,
+            runner: { cmd in
+                recordedArgs.withLock { $0 = cmd.arguments }
+                return 3010
+            }
+        )
+        #expect(downloads.withLock { $0 } == 1)
+        #expect(recordedArgs.withLock { $0 } == [cachePath, "/install", "/quiet", "/norestart"])
+        let prefix = WineRuntime.prefix(dataDir: dataDir.path, folder: gameDir.path, gameID: "g1")
+        let installed = WineRuntimePackages.installedRecords(prefix: prefix)
+        #expect(installed[.vcredist]?.version == "test-1.0")
+
+        // 3. 再次安装应命中本地缓存（下载次数仍为 1）
+        try await WineRuntimePackages.install(
+            package: testPkg,
+            dataDir: dataDir.path,
+            folder: gameDir.path,
+            gameID: "g1",
+            transport: goodTransport,
+            runner: { _ in 0 }
+        )
+        #expect(downloads.withLock { $0 } == 1)
     }
 
 }

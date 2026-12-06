@@ -56,7 +56,7 @@ public enum EngineArgsLabels {
         "mkxpz": ["fullscreen", "mouseControl", "mouseMapMove", "vsync", "defScreenW", "defScreenH"],
         "easyrpg": ["fullscreen", "scaling", "vsync", "showFps"],
         "nscripter": ["fullscreen", "encoding"],
-        "wine": ["locale", "graphicsBackend", "executable"],
+        "wine": ["locale", "graphicsBackend", "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat", "executable"],
         "renpy": [],
     ]
 
@@ -102,8 +102,14 @@ public enum EngineArgsLabels {
         "wine": [
             "locale": "默认使用日文环境以兼容大多数日文原版作品；简体中文汉化版若乱码可改选「简体中文」。",
             "graphicsBackend": "默认优先使用 DXMT（Metal 硬件加速）；老旧 2D 游戏若出现黑屏或花屏可切回 WineD3D。",
+            "retinaMode": "开启后以 Retina 原生分辨率渲染画面，解决 MacBook 糊屏或窗口过小问题；如游戏界面变得过小可关闭。",
+            "virtualDesktop": "将游戏限制在固定分辨率的虚拟桌面窗口中，解决老同人游戏全屏切屏卡死或分辨率错乱。",
+            "windowsVersion": "默认为 Windows 10；老旧 2D 作品或早期引擎无法启动时可尝试切回 Windows 7 或 Windows XP。",
+            "bepInExCompat": "自动合并注入 winhttp=n,b，让基于 BepInEx / XUnity.AutoTranslator 的 Unity 汉化或 Mod 开箱即用。",
             "syncMode": "msync 利用 macOS 原生信号量，性能最好；少数游戏卡死时可尝试切为 esync 或关闭。",
             "forceD3D11": "自动模式会在检测到 Unity D3D12 时追加 -force-d3d11，避免 Unity 6 在 DXMT 下崩溃。",
+            "dllOverrides": "自定义 Wine DLL 加载优先级（如 d3d9=n,b 或 version=n,b），会自动与内置项合并。",
+            "customEnvironment": "启动时附加给 Wine 的环境变量，每行一项 KEY=VALUE（如 DXMT_HUD=1）。",
             "debugLog": "开启后在最近启动日志中记录更详细的 Wine 警告信息，便于排查闪退问题。",
             "executable": "游戏的主启动程序（.exe），通常已自动识别。",
             "arguments": "启动时附加给游戏程序的命令行参数，一般留空即可。",
@@ -127,8 +133,14 @@ public enum EngineArgsLabels {
             "arguments": "启动参数（每行一项）",
             "locale": "Windows 语言环境",
             "graphicsBackend": "图形渲染后端",
+            "retinaMode": "Retina 高分屏模式",
+            "virtualDesktop": "虚拟桌面模式",
+            "windowsVersion": "Windows 版本",
+            "bepInExCompat": "BepInEx / XUnity 汉化兼容",
             "syncMode": "线程同步模式",
             "forceD3D11": "强制 Direct3D 11",
+            "dllOverrides": "自定义 DLL 覆盖（每行一项）",
+            "customEnvironment": "自定义环境变量（每行 KEY=VALUE）",
             "debugLog": "详细调试日志",
         ],
         "nwjs": [

@@ -168,10 +168,23 @@ public struct GameLibraryFile: Sendable {
                 throw LibraryIntake.Failure(String(format: L10n.string("保存游戏库失败：%@"), "\(error)"))
             }
             completed.append(.game)
-            // 兼容目录（nw.js 清单缺 name 时生成的派生 app 目录）和自选本地封面跟着游戏记录一起清。
-            NwjsAppShim.removeCache(
-                dataDir: dataDir, folder: DetectPath.gameDirForFiles(expected.gamePath))
+            // 兼容目录（nw.js 清单缺 name 时生成的派生 app 目录）、自选本地封面与独享的 Wine 容器跟着游戏记录一起清。
+            let gameFolder = DetectPath.gameDirForFiles(expected.gamePath)
+            NwjsAppShim.removeCache(dataDir: dataDir, folder: gameFolder)
             LocalCoverStore.remove(dataDir: dataDir, gameId: expected.id)
+            let winePrefix = WineRuntime.prefix(
+                dataDir: dataDir,
+                folder: gameFolder,
+                gameID: expected.wineEnvironmentIdentity
+            )
+            if !WinePrefixManager.isPrefixShared(
+                prefix: winePrefix,
+                excludingGameID: expected.id,
+                in: updated,
+                dataDir: dataDir
+            ) {
+                try? WinePrefixManager.removePrefix(at: winePrefix, dataDir: dataDir)
+            }
             return RemovalReport(completed: completed, failure: nil, map: updated)
         } catch {
             return RemovalReport(completed: completed, failure: "\(error)", map: nil)

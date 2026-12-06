@@ -18,6 +18,25 @@ public enum WineForceD3D11: String, CaseIterable, Sendable, Equatable {
     case off
 }
 
+public enum WineVirtualDesktop: String, CaseIterable, Sendable, Equatable {
+    case off
+    case hd720 = "1280x720"
+    case hd900 = "1600x900"
+    case fhd1080 = "1920x1080"
+    case xga768 = "1024x768"
+    case svga600 = "800x600"
+
+    public var resolution: String? {
+        self == .off ? nil : rawValue
+    }
+}
+
+public enum WineWindowsVersion: String, CaseIterable, Sendable, Equatable {
+    case win10
+    case win7
+    case winxp
+}
+
 public enum WineLaunchPhase: String, Sendable, Equatable {
     case initializing
     case running
@@ -29,19 +48,37 @@ public struct WineLaunchOptions: Sendable, Equatable {
     public var forceD3D11: WineForceD3D11
     public var locale: String
     public var debugLog: Bool
+    public var retinaMode: Bool
+    public var virtualDesktop: WineVirtualDesktop
+    public var windowsVersion: WineWindowsVersion
+    public var bepInExCompat: Bool
+    public var dllOverrides: [String]
+    public var customEnvironment: [String: String]
 
     public init(
         graphicsBackend: WineGraphicsBackend = .auto,
         syncMode: WineSyncMode = .msync,
         forceD3D11: WineForceD3D11 = .auto,
         locale: String = WineRuntime.defaultLocale,
-        debugLog: Bool = false
+        debugLog: Bool = false,
+        retinaMode: Bool = false,
+        virtualDesktop: WineVirtualDesktop = .off,
+        windowsVersion: WineWindowsVersion = .win10,
+        bepInExCompat: Bool = false,
+        dllOverrides: [String] = [],
+        customEnvironment: [String: String] = [:]
     ) {
         self.graphicsBackend = graphicsBackend
         self.syncMode = syncMode
         self.forceD3D11 = forceD3D11
         self.locale = locale
         self.debugLog = debugLog
+        self.retinaMode = retinaMode
+        self.virtualDesktop = virtualDesktop
+        self.windowsVersion = windowsVersion
+        self.bepInExCompat = bepInExCompat
+        self.dllOverrides = dllOverrides
+        self.customEnvironment = customEnvironment
     }
 }
 
@@ -101,17 +138,61 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
         return fileExists(binary) && fileExists(Self.server(for: binary))
     }
 
+    public static let protectedEnvironmentKeys: Set<String> = [
+        "WINEPREFIX",
+        "TSUMIGEYA_WINE_FRAMEWORKS",
+        "DYLD_FALLBACK_LIBRARY_PATH",
+        "DYLD_FALLBACK_FRAMEWORK_PATH",
+    ]
+
+    public static func mergedDLLOverrides(bepInExCompat: Bool, custom: [String]) -> String {
+        var order: [String] = []
+        var values: [String: String] = [:]
+
+        func upsert(_ rawEntry: String) {
+            for part in rawEntry.split(separator: ";") {
+                let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, let eq = trimmed.firstIndex(of: "=") else { continue }
+                let dll = trimmed[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
+                let mode = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !dll.isEmpty, !mode.isEmpty else { continue }
+                let key = dll.lowercased()
+                if values[key] == nil {
+                    order.append(key)
+                }
+                values[key] = "\(dll)=\(mode)"
+            }
+        }
+
+        upsert("winemenubuilder.exe=d")
+        if bepInExCompat {
+            upsert("winhttp=n,b")
+        }
+        for entry in custom {
+            upsert(entry)
+        }
+        return order.compactMap { values[$0] }.joined(separator: ";")
+    }
+
     public func environment(
         prefix: String,
         options: WineLaunchOptions,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [String: String] {
+        var extraDLLOverrides = options.dllOverrides
+        if let rawEnvOverrides = options.customEnvironment["WINEDLLOVERRIDES"], !rawEnvOverrides.isEmpty {
+            extraDLLOverrides.append(rawEnvOverrides)
+        }
+
         var env: [String: String] = [
             "WINEPREFIX": prefix,
             "WINEDEBUG": options.debugLog ? "warn+all,err+all" : "err+all,fixme-all",
             "LANG": options.locale,
             "LC_ALL": options.locale,
-            "WINEDLLOVERRIDES": "winemenubuilder.exe=d",
+            "WINEDLLOVERRIDES": Self.mergedDLLOverrides(
+                bepInExCompat: options.bepInExCompat,
+                custom: extraDLLOverrides
+            ),
         ]
 
         switch options.syncMode {
@@ -148,6 +229,14 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
             } else {
                 env["WINEDLLPATH"] = dxmtDir
             }
+        }
+
+        for (key, value) in options.customEnvironment {
+            let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedKey.isEmpty,
+                  trimmedKey != "WINEDLLOVERRIDES",
+                  !Self.protectedEnvironmentKeys.contains(trimmedKey) else { continue }
+            env[trimmedKey] = value
         }
 
         return env

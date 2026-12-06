@@ -177,8 +177,16 @@ public enum LaunchDiagnostics {
         }
 
         if game.gameEngine == "wine" {
-            add("wine-prefix", .notice, L10n.string("独立 Windows 环境"),
-                WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity))
+            let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
+            add("wine-prefix", .notice, L10n.string("独立 Windows 环境"), prefix)
+            let installedRuntimes = WineRuntimePackages.installedRecords(prefix: prefix)
+            if !installedRuntimes.isEmpty {
+                let names = WineRuntimePackageID.allCases
+                    .filter { installedRuntimes[$0] != nil }
+                    .map { WineRuntimePackages.package(for: $0).displayName }
+                    .joined(separator: "、")
+                add("wine-runtimes", .good, L10n.string("已补齐常见 Windows 运行库"), names)
+            }
             let logPath = WineRuntime.lastLaunchLogPath(
                 dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
             if fileExists(logPath) {

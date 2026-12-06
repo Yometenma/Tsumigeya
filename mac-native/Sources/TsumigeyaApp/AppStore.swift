@@ -103,6 +103,19 @@ final class AppStore {
     /// Wine 游戏的运行阶段（id → initializing / running），由监护脚本写入并轮询更新。
     var wineLaunchPhases: [String: WineLaunchPhase] = [:]
 
+    /// Wine 容器磁盘占用缓存（gameID → 字节），全部由后台异步统计，绝不在 View.body 中同步扫盘。
+    var winePrefixSizes: [String: Int64] = [:]
+    var winePrefixSizeLoading: Set<String> = []
+    var wineInstalledRuntimes: [String: Set<WineRuntimePackageID>] = [:]
+    var wineRuntimeProgress: [String: WineRuntimeInstallProgress] = [:]
+    var wineRuntimeErrors: [String: String] = [:]
+    var wineResettingGames: Set<String> = []
+
+    @ObservationIgnored
+    var winePrefixSizeTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored
+    var wineRuntimeInstallTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+
     /// 游玩统计（id → 总时长 / 次数 / 上次游玩时间），由 `play-stats.json` 读取并在退出时更新。
     var playStats: [String: PlayStatsRecord] = [:]
 
@@ -207,6 +220,16 @@ final class AppStore {
         assistanceSessions.removeAll()
         offlineSessions.values.forEach { $0.invalidate() }
         offlineSessions.removeAll()
+        winePrefixSizeTasks.values.forEach { $0.task.cancel() }
+        winePrefixSizeTasks.removeAll()
+        wineRuntimeInstallTasks.values.forEach { $0.task.cancel() }
+        wineRuntimeInstallTasks.removeAll()
+        winePrefixSizes.removeAll()
+        winePrefixSizeLoading.removeAll()
+        wineInstalledRuntimes.removeAll()
+        wineRuntimeProgress.removeAll()
+        wineRuntimeErrors.removeAll()
+        wineResettingGames.removeAll()
         isLoading = true
 
         // 这一轮加载的令牌：连点两次「重新加载」时，先发起的那个任务读盘更慢，
@@ -273,6 +296,14 @@ final class AppStore {
         saveSessions.removeValue(forKey: id)?.invalidate()
         assistanceSessions.removeValue(forKey: id)?.invalidate()
         offlineSessions.removeValue(forKey: id)?.invalidate()
+        winePrefixSizeTasks.removeValue(forKey: id)?.task.cancel()
+        winePrefixSizeLoading.remove(id)
+        winePrefixSizes.removeValue(forKey: id)
+        wineInstalledRuntimes.removeValue(forKey: id)
+        wineRuntimeInstallTasks.removeValue(forKey: id)?.task.cancel()
+        wineRuntimeProgress.removeValue(forKey: id)
+        wineRuntimeErrors.removeValue(forKey: id)
+        wineResettingGames.remove(id)
     }
 
     func saveLibraryChange(_ operation: () throws -> Void) -> Bool {

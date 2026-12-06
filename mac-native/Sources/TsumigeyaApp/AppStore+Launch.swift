@@ -22,6 +22,10 @@ extension AppStore {
             lastLaunchFailure[game.id] = L("Wine 正在安装，请等待安装结束后再启动。")
             return
         }
+        if game.gameEngine == "wine", isWineContainerBusy(gameID: game.id) {
+            lastLaunchFailure[game.id] = L("Windows 容器正在执行维护操作，请等待完成后再启动。")
+            return
+        }
 
         // 启动前诊断（可在设置里关闭）；仅在存在阻断问题时拦截并提示原因。
         if settingBool(.diagnoseBeforeLaunch) {
@@ -120,7 +124,7 @@ extension AppStore {
     }
 
     func configureWine(game: GameRecord) {
-        guard game.gameEngine == "wine", runningGames[game.id] == nil, self.game(id: game.id) == game else { return }
+        guard game.gameEngine == "wine", !isWineContainerBusy(gameID: game.id), self.game(id: game.id) == game else { return }
         if installTasks["wine"] != nil {
             lastLaunchFailure[game.id] = L("Wine 正在安装，请等待安装结束后再打开环境设置。")
             return
@@ -230,10 +234,12 @@ extension AppStore {
                         nwjsSwitchSuggestions.removeValue(forKey: id)
                     }
                 }
-                if let game = game(id: id), game.gameEngine == "wine",
-                   let code = WineRuntime.lastExit(dataDir: dataDir, folder: DetectPath.gameDirForFiles(game.gamePath), gameID: game.wineEnvironmentIdentity),
-                   code != 0 && code != 143 {
-                    lastLaunchFailure[id] = String(format: L("Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境或查看最近启动日志排查原因。"), "\(code)")
+                if let game = game(id: id), game.gameEngine == "wine" {
+                    refreshWineContainerInfo(for: game)
+                    if let code = WineRuntime.lastExit(dataDir: dataDir, folder: DetectPath.gameDirForFiles(game.gamePath), gameID: game.wineEnvironmentIdentity),
+                       code != 0 && code != 143 {
+                        lastLaunchFailure[id] = String(format: L("Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境或查看最近启动日志排查原因。"), "\(code)")
+                    }
                 }
             }
             runningGames = alive

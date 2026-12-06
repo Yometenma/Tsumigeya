@@ -35,6 +35,19 @@ public enum EngineArgsOptions {
                 Option(value: "dxmt", label: "DXMT (Metal)"),
                 Option(value: "wined3d", label: L10n.string("WineD3D（老游戏回退）")),
             ],
+            "virtualDesktop": [
+                Option(value: "off", label: L10n.string("关闭")),
+                Option(value: "1280x720", label: "1280 × 720 (HD)"),
+                Option(value: "1600x900", label: "1600 × 900"),
+                Option(value: "1920x1080", label: "1920 × 1080 (Full HD)"),
+                Option(value: "1024x768", label: "1024 × 768 (4:3)"),
+                Option(value: "800x600", label: "800 × 600 (4:3)"),
+            ],
+            "windowsVersion": [
+                Option(value: "win10", label: "Windows 10"),
+                Option(value: "win7", label: "Windows 7"),
+                Option(value: "winxp", label: "Windows XP"),
+            ],
             "syncMode": [
                 Option(value: "msync", label: L10n.string("msync（推荐）")),
                 Option(value: "esync", label: "esync"),

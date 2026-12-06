@@ -795,7 +795,10 @@ private struct AppPresentations: ViewModifier {
         } message: { game in
             Text(String(format: L("「%@」会从游戏库移除。\n\n"), "\(store.displayTitle(for: game))")
                  + L("**游戏文件不会被删除**，只是不再显示在列表里。")
-                 + L("游玩记录和分类归属也会一起清掉。"))
+                 + L("游玩记录和分类归属也会一起清掉。")
+                 + (game.gameEngine == "wine"
+                    ? L("\n\n该游戏的独立 Windows 容器也会同步清理；若容器内 AppData / Documents 存有游戏存档，请先备份。")
+                    : ""))
         }
         .alert(L("删除分类？"), isPresented: Binding(
             get: { store.pendingDeleteCategory != nil },
