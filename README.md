@@ -48,52 +48,40 @@ Add a game you have already downloaded and extracted to your library, and it ide
 </p>
 <p align="center"><sub>Real interface. Demo screen features public trial builds (including 『雲海のフロンティア』 trial version © New RPG Project)</sub></p>
 
-<a id="highlights"></a>
-
-## ✦ Highlights
-
-**v1.0.0**
-
-- **Native macOS library & multi-engine launcher**: organize extracted doujin games with cover gallery/list views, automatic categories, bulk add, save ZIP backups, and managed runtimes (NW.js, `mkxp-z` with optional mouse & click-to-move, EasyRPG, Ren'Py, ONSyuri, krkrsdl2, Wine, etc.) with pre-launch file health & Shift-JIS mojibake checks.
-- **Multi-engine game translation**: dedicated **Game Translation** window supporting **AI LLMs**, **free Apple Offline Translation**, **DeepL / DeepLX**, and **free Google Translate**, with concurrent queues, AI glossaries, MTool / ParaTranz / CSV import, RPG Maker word wrap, hot-reload, and `⇧F9` bilingual toggle.
-- **Built-in trainer & multi-platform metadata**: dedicated **Trainer** for MV/MZ, RGSS, Ren’Py, and Tyrano (including RPG Maker hold-turbo, skip animation, minimap event locator, and recollection unlock), plus native zero-API lookup for **DLsite, Steam, VNDB, and itch.io** and local cover support.
-
-[Download v1.0.0 and read the release notes](https://github.com/Yometenma/Tsumigeya/releases/tag/v1.0.0) · [Getting game info](docs/en/game-info.md) · [Full changelog](更新日志.md)
-
 <a id="features"></a>
 
-## ✦ What it does
+## ✦ Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-batch.webp" alt="Bulk add: scanning a game collection folder and detecting engines"><br>
-      <b>📚 Turn your games into a shelf of your own</b><br>
-      <sub>Switch between cover gallery grid and list views with multi-category assignment, search, play time &amp; recently-played sorting, hover quick-launch, and <code>⌘⇧H</code> privacy blur. Drop a single game or collection folder onto the window to detect and bulk-add.</sub>
+      <b>📚 A real shelf for your collection</b><br>
+      <sub>Browse in cover gallery or list view with automatic and custom categories, play-time tracking, sibling language-variant switching, and <code>⌘⇧H</code> privacy blur. Drag in a single game or an entire collection folder to detect engines and bulk-add in one go.</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-engines.webp" alt="Engines: install and manage game runtimes in one place"><br>
-      <b>⚙️ Less runtime busywork</b><br>
-      <sub>Detects engines from file layout and manages runtimes in <b>Engines</b>, with multi-version NW.js switching, optional RGSS (<code>mkxp-z</code>) mouse &amp; click-to-move, and pre-launch health / Shift-JIS mojibake checks. Games keep running after you quit the launcher.</sub>
+      <b>⚙️ Zero-fuss runtimes &amp; launch checks</b><br>
+      <sub>Detects the engine from folder layout and manages NW.js (multi-version), <code>mkxp-z</code>, EasyRPG, Ren'Py, ONSyuri, krkrsdl2, Wine, and more in one place. Runs pre-launch file health &amp; Shift-JIS mojibake checks automatically, and keeps games running even after you quit the launcher.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-preview.webp" alt="Work detail: cover, description, tags, and play controls"><br>
       <b>🔍 Multi-platform work info</b><br>
-      <sub>Native zero-API lookup for <b>DLsite, Steam, VNDB, and itch.io</b> by title, RJ/VJ code, or URL (DLsite searches adult and all-ages together), plus AI-assisted / manual entry and drag-and-drop local covers. Preview before linking; manual edits and local covers survive refreshes.</sub>
+      <sub>Native zero-API lookup for <b>DLsite, Steam, VNDB, and itch.io</b> by title, RJ/VJ code, or URL, plus background bulk-fill, AI-assisted / manual entry, and drag-and-drop local covers. Everything previews before saving, and manual edits or local covers survive refreshes.</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="Dedicated Game Translation window: 4 engines and 3-step workflow"><br>
-      <b>🈳 Translation and trainer</b><br>
-      <sub>Dedicated <b>Game Translation</b> window switches between <b>Apple Offline Translation (free, zero-setup)</b>, <b>free Google Translate</b>, <b>DeepL / DeepLX</b>, and <b>AI LLMs</b>, with MTool / ParaTranz / CSV import, glossaries, auto word wrap, hot-reload, and <code>⇧F9</code> bilingual toggle. Dedicated <b>Trainer</b> covers MV/MZ, RGSS, Ren’Py, and Tyrano (plus RPG Maker QoL tools), alongside offline tools for NScripter &amp; RM2k/2k3. Back up saves first; see <a href="docs/en/translation-and-cheats.md">the guide</a>.</sub>
+      <b>🈳 Built-in translation &amp; trainer</b><br>
+      <sub>Switch freely between <b>Apple Offline Translation (free, zero-setup)</b>, <b>Google Translate</b>, <b>DeepL / DeepLX</b>, and <b>AI LLMs</b>, with glossaries, MTool / ParaTranz / CSV import, RPG Maker word wrap, hot-reload, and <code>⇧F9</code> bilingual toggle. Includes a dedicated <b>Trainer</b> for MV/MZ, RGSS, Ren'Py, and Tyrano (see <a href="docs/en/translation-and-cheats.md">the guide</a>).</sub>
     </td>
   </tr>
 </table>
 
-- **Background bulk fill**: fill game info for the current filter scope; close the sheet to keep running in the background while reviewing pending candidates live. Unique codes fetch automatically; multi-match items always wait for your confirmation.
-- **Multi-language variants & local cache**: automatically detects sibling language builds of the same title with quick switching; covers and previews are cached locally so refreshing the UI avoids repeated disk reads.
-- **Back up game progress**: displays human-readable save names, exports save folders as ZIP, and supports drag-and-drop `.zip` restore. Imports validate integrity and create `.tsumigeya-bak` backups first; disabled while the game is running.
+- **Tailored for doujin RPGs &amp; VNs**: optional mouse &amp; click-to-move for RPG Maker XP / VX / VX Ace (`mkxp-z`), plus RPG Maker quality-of-life tools (hold-turbo, skip animation, minimap event locator, and recollection unlock/undo).
+- **Safe local save backups**: human-readable save names, one-click ZIP export, and drag-and-drop `.zip` restore with integrity checks and automatic `.tsumigeya-bak` backups (locked while the game is running).
+- **Fast, native, and yours alone**: written in SwiftUI for Apple Silicon, with local artwork caching, zero telemetry, and Simplified Chinese / English / Japanese UI.
 
 <a id="install"></a>
 

@@ -48,52 +48,40 @@
 </p>
 <p align="center"><sub>真实界面。演示画面包含公开体验版作品（『雲海のフロンティア』体験版 © New RPG Project 等）</sub></p>
 
-<a id="highlights"></a>
-
-## ✦ 亮点一览
-
-**v1.0.0**
-
-- **原生 macOS 游戏库与多引擎管理**：支持封面画廊／列表视图、自动分类、批量入库、存档 ZIP 备份与多引擎运行时集中管理（NW.js、带可选鼠标与点击移动的 `mkxp-z`、EasyRPG、Ren'Py、ONSyuri、krkrsdl2、Wine 等），内置启动前文件健康与 Shift-JIS 乱码检查。
-- **多引擎游戏翻译**：独立「游戏翻译」窗口一键切换 **AI 大模型**（内置 DeepSeek、OpenAI、Gemini、SiliconFlow、SakuraLLM、Ollama、LM Studio 预设）、**Apple 系统离线机翻（免费零配置）**、**DeepL / DeepLX** 与 **Google 免费机翻**；支持并发队列、术语表、MTool / ParaTranz / CSV 导入、自动换行、热更新与 `⇧F9` 双语切换。
-- **内置修改器与多平台作品信息**：独立「修改器」覆盖 MV/MZ、RGSS、Ren’Py 与 Tyrano（含 RPG Maker 按住加速、跳过动画、小地图事件定位与回想全开），并支持 **DLsite / Steam / VNDB / itch.io** 作品信息抓取与本地封面选择。
-
-[下载 v1.0.0 与查看发布说明](https://github.com/Yometenma/Tsumigeya/releases/tag/v1.0.0) · [作品信息获取](docs/作品信息获取.md) · [完整更新日志](更新日志.md)
-
 <a id="features"></a>
 
-## ✦ 能做什么
+## ✦ 功能与特色
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-batch.webp" alt="批量入库：扫描游戏合集目录并识别引擎"><br>
-      <b>📚 把游戏整理成自己的书架</b><br>
-      <sub>封面画廊网格与列表自由切换，支持多分类、搜索、游玩时长与「最近游玩」排序、悬停快捷启动及 <code>⌘⇧H</code> 防窥模糊。把单个游戏或合集目录拖进窗口即可识别并批量入库。</sub>
+      <b>📚 把囤的游戏收成自己的书架</b><br>
+      <sub>支持封面画廊与列表视图、自动与自定义分类、游玩时长统计、同作多语言版本切换与 <code>⌘⇧H</code> 防窥模糊。把单个游戏或合集目录拖进窗口，即可自动识别引擎并批量入库。</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-engines.webp" alt="引擎管理：集中安装和维护各游戏引擎运行时"><br>
-      <b>⚙️ 少处理一些运行环境</b><br>
-      <sub>按文件结构识别引擎，在「引擎管理」中集中安装和维护运行时；支持 NW.js 多版本切换、RGSS（<code>mkxp-z</code>）鼠标操作与启动前自动自检（含文件健康与 Shift-JIS 乱码提示）。退出启动器后，游戏仍可继续运行。</sub>
+      <b>⚙️ 省心的多引擎与运行时管理</b><br>
+      <sub>按目录结构自动识别引擎，在「引擎」页集中管理 NW.js（多版本）、<code>mkxp-z</code>、EasyRPG、Ren'Py、ONSyuri、krkrsdl2、Wine 等运行时。启动前自动检查文件健康与 Shift-JIS 乱码，关闭启动器后游戏也能继续运行。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-preview.webp" alt="作品详情：封面、简介、标签与游玩入口"><br>
-      <b>🔍 补齐多平台作品信息</b><br>
-      <sub>原生免 API 直连 <b>DLsite、Steam、VNDB、itch.io</b>，按作品名、RJ/VJ 编号或链接查找（DLsite 统一检索成人向与全年龄区）；也支持 AI 整理、纯手动填写及拖拽更换本地封面。先预览再确认关联，手改字段与本地封面刷新时保留。</sub>
+      <b>🔍 多平台作品信息与本地封面</b><br>
+      <sub>原生零配置抓取 <b>DLsite、Steam、VNDB 与 itch.io</b> 资料（支持名称、RJ/VJ 号或链接），也支持后台批量补全、AI 辅助／手动录入与拖拽更换本地封面。先预览再关联，手改字段和本地封面刷新不丢失。</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="独立游戏翻译窗口：四引擎切换与三步引导"><br>
-      <b>🈳 翻译与游戏修改器</b><br>
-      <sub>独立「游戏翻译」窗口支持 <b>Apple 离线机翻（免费零配置）</b>、<b>Google 免费机翻</b>、<b>DeepL / DeepLX</b> 与 <b>AI 大模型</b>，兼容 MTool / ParaTranz / CSV 导入、术语表、自动换行、热更新与 <code>⇧F9</code> 双语切换；独立「游戏修改器」覆盖 MV/MZ、RGSS、Ren’Py、Tyrano（含 RPG Maker 效率三件套），另支持 NScripter / RM2k/2k3 离线改写。使用前请备份存档，详见<a href="docs/翻译与作弊.md">使用说明</a>。</sub>
+      <b>🈳 独立游戏翻译与修改器</b><br>
+      <sub>自由切换 <b>Apple 离线机翻（免费零配置）</b>、<b>Google 机翻</b>、<b>DeepL / DeepLX</b> 与 <b>AI 大模型</b>，支持术语表、MTool / ParaTranz / CSV 译文导入、自动换行、热更新与 <code>⇧F9</code> 双语切换。内置独立「修改器」覆盖 MV/MZ、RGSS、Ren'Py 与 Tyrano（见<a href="docs/翻译与作弊.md">使用说明</a>）。</sub>
     </td>
   </tr>
 </table>
 
-- **批量补全与后台运行**：按当前筛选范围批量补全作品信息，收起弹窗后任务继续在后台运行，可边跑边核对待确认条目；唯一编号自动获取，多候选逐项预览确认。
-- **多语言版本与本地缓存**：自动识别同一作品的多语言目录并提供切换入口；封面和预览图本地缓存，刷新界面不再逐次读盘。
-- **备份游戏进度**：对已实现存档定位的引擎自动显示可读存档名，支持导出 ZIP 与拖拽 `.zip` 恢复；导入前校验完整性并生成 `.tsumigeya-bak` 备份，游戏运行时禁止修改。
+- **贴合同人 RPG / AVG 的顺手细节**：为 RPG Maker XP / VX / VX Ace（`mkxp-z`）补齐可选鼠标操作与地图点击移动；RPG Maker 修改器自带按住加速、跳过动画、小地图事件定位与回想全开／撤销。
+- **安全可控的本地存档备份**：自动显示可读存档名，支持一键导出 ZIP 与拖拽 `.zip` 恢复；导入前校验完整性并自动备份 `.tsumigeya-bak`，游戏运行中自动锁定防误操作。
+- **原生轻量、全本地运行**：SwiftUI 原生构建，封面与预览图本地缓存不卡顿，无云端上传，内置简体中文、English 与 日本語三语界面。
 
 <a id="install"></a>
 

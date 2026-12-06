@@ -48,52 +48,40 @@
 </p>
 <p align="center"><sub>実際の画面。デモ画面には公開体験版作品（『雲海のフロンティア』体験版 © New RPG Project 等）が含まれます</sub></p>
 
-<a id="highlights"></a>
-
-## ✦ 主な特徴
-
-**v1.0.0**
-
-- **macOS ネイティブライブラリとマルチエンジン管理**：カバーギャラリー／リスト表示、自動分類、一括追加、セーブデータの ZIP バックアップ、主要ランタイムの一元管理（NW.js、マウス操作・クリック移動対応の `mkxp-z`、EasyRPG、Ren'Py、ONSyuri、krkrsdl2、Wine など）に加え、起動前のファイル整合性・Shift-JIS 文字化け診断を搭載。
-- **マルチエンジン翻訳システム**：専用の「ゲーム翻訳」ウィンドウから **AI LLM**、**Apple オフライン翻訳（無料・設定不要）**、**DeepL / DeepLX**、**無料 Google 翻訳**を切替可能。並列キュー、用語集、MTool / ParaTranz / CSV インポート、自動折り返し、ホットリロード、`⇧F9` バイリンガル切替に対応。
-- **内蔵トレーナーとマルチプラットフォーム作品情報**：MV/MZ・RGSS・Ren’Py・Tyrano 対応の専用トレーナー（RPG ツクール向けの長押し倍速、演出スキップ、ミニマップ位置特定、回想全開放を含む）と、**DLsite / Steam / VNDB / itch.io** の作品情報取得・ローカルカバー画像に対応。
-
-[v1.0.0 をダウンロードしてリリースノートを見る](https://github.com/Yometenma/Tsumigeya/releases/tag/v1.0.0) · [作品情報の取得](docs/ja/game-info.md) · [更新履歴（中国語）](更新日志.md)
-
 <a id="features"></a>
 
-## ✦ できること
+## ✦ 主な機能と特徴
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-batch.webp" alt="一括追加：ゲームのコレクションフォルダをスキャンしてエンジンを判別"><br>
-      <b>📚 ゲームを自分だけの本棚に</b><br>
-      <sub>カバーギャラリーのグリッド／リスト表示を切替でき、複数分類、検索、プレイ時間・「最近プレイ」順、ホバー起動、<code>⌘⇧H</code> プライバシーぼかしに対応。単体フォルダやまとめフォルダをドラッグしてまとめて追加できます。</sub>
+      <b>📚 積みゲーを自分だけの本棚に</b><br>
+      <sub>カバーギャラリー／リスト表示、自動・手動分類、プレイ時間記録、同一作品の多言語版切替、<code>⌘⇧H</code> プライバシーぼかしに対応。単体フォルダもコレクション丸ごともドラッグ＆ドロップで一括追加できます。</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-engines.webp" alt="エンジン管理：各ゲームエンジンのランタイムを一括導入・管理"><br>
-      <b>⚙️ 実行環境の手間を減らす</b><br>
-      <sub>ファイル構成からエンジンを判別し、「エンジン管理」でランタイムを一括管理。NW.js の複数バージョン切替、RGSS（<code>mkxp-z</code>）マウス操作・クリック移動、起動前自動チェック（ファイル整合性・Shift-JIS 文字化け診断）に対応。ランチャーを終了してもゲームは動き続けます。</sub>
+      <b>⚙️ ランタイム管理と起動前チェックを一括で</b><br>
+      <sub>ファイル構成からエンジンを判別し、NW.js（複数バージョン）、<code>mkxp-z</code>、EasyRPG、Ren'Py、ONSyuri、krkrsdl2、Wine などをまとめて管理。起動前のファイル整合性・Shift-JIS 文字化け診断を備え、ランチャー終了後もゲームは動き続けます。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-preview.webp" alt="作品詳細：カバー、紹介、タグ、起動ボタン"><br>
       <b>🔍 マルチプラットフォーム作品情報</b><br>
-      <sub><b>DLsite・Steam・VNDB・itch.io</b> に API キー不要で直結し、作品名・RJ/VJ 番号・URL から検索（DLsite は成人向けと全年齢を横断検索）。AI 整理・手動入力・ローカルカバーのドラッグ差し替えにも対応し、手動修正やローカルカバーは更新後も保持されます。</sub>
+      <sub><b>DLsite・Steam・VNDB・itch.io</b> の作品情報を API キー不要で取得（タイトル・RJ/VJ コード・URL 対応）。バックグラウンド一括補完、AI 補助／手動入力、ローカルカバー画像の差し替えもでき、手編集は更新後も保持されます。</sub>
     </td>
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="独立したゲーム翻訳ウィンドウ：4 エンジン切替と 3 ステップ案内"><br>
-      <b>🈳 翻訳とトレーナー</b><br>
-      <sub>独立した「ゲーム翻訳」ウィンドウで <b>Apple オフライン翻訳（無料・設定不要）</b>、<b>無料 Google 翻訳</b>、<b>DeepL / DeepLX</b>、<b>AI LLM</b> を切替可能。MTool / ParaTranz / CSV インポート、用語集、自動折り返し、ホットリロード、<code>⇧F9</code> バイリンガル切替に対応。独立した「トレーナー」は MV/MZ・RGSS・Ren’Py・Tyrano（RPG ツクール効率化ツール含む）をカバーし、NScripter / RM2k・2k3 のオフライン抽出にも対応します。使用前にセーブをバックアップしてください。詳しくは<a href="docs/ja/translation-and-cheats.md">使い方</a>へ。</sub>
+      <b>🈳 専用ゲーム翻訳＆トレーナー</b><br>
+      <sub><b>Apple オフライン翻訳（無料・設定不要）</b>、<b>Google 翻訳</b>、<b>DeepL / DeepLX</b>、<b>AI LLM</b> を自在に切替。用語集、MTool / ParaTranz / CSV インポート、自動折り返し、ホットリロード、<code>⇧F9</code> バイリンガル切替に対応し、MV/MZ・RGSS・Ren'Py・Tyrano 向けトレーナーも搭載（<a href="docs/ja/translation-and-cheats.md">使い方</a>参照）。</sub>
     </td>
   </tr>
 </table>
 
-- **バックグラウンド一括補完**：現在の絞り込み範囲を一括補完。ウィンドウを閉じてもバックグラウンドで継続し、進行しながら確認待ち項目を連続チェックできます。一意の番号は自動取得し、複数候補は必ず手動確認します。
-- **多言語版切替とローカルキャッシュ**：同一作品の多言語フォルダを自動判別して切替可能。カバーとプレビュー画像はローカルキャッシュを優先し、画面更新時の再読み込みを抑えます。
-- **セーブデータのバックアップ**：分かりやすいセーブ名で一覧表示し、ZIP 書き出しと `.zip` ドラッグ復元に対応。取り込み前に整合性を検証して `.tsumigeya-bak` バックアップを作成し、実行中は変更を禁止します。
+- **同人 RPG / AVG 向けの快適機能**：RPG ツクール XP / VX / VX Ace（`mkxp-z`）向けのマウス操作・クリック移動に加え、長押し倍速、演出スキップ、ミニマップ位置特定、回想全開放／取り消しに対応。
+- **安心のローカルセーブ管理**：分かりやすいセーブ名表示、ワンクリック ZIP 書き出し、ドラッグ＆ドロップ復元に対応。取り込み前は整合性チェックと `.tsumigeya-bak` 自動バックアップを行い、ゲーム実行中は誤操作を防ぎます。
+- **ネイティブ＆完全ローカル**：Apple Silicon 向け SwiftUI ネイティブ実装。画像キャッシュで軽快に動作し、簡体字中国語・English・日本語 UI を標準搭載しています。
 
 <a id="install"></a>
 
