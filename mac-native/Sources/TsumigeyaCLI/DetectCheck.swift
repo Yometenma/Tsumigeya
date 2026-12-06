@@ -115,18 +115,49 @@ func runSaveCheck() -> Int {
         return 1
     }
 
+    let settingsURL = URL(fileURLWithPath: dir.path).appendingPathComponent("global-settings.json")
+    let globalSettings: [String: JSONValue]
+    if case .loaded(let loaded) = JSONStore.load([String: JSONValue].self, from: settingsURL, quarantineCorrupt: false) {
+        globalSettings = loaded
+    } else {
+        globalSettings = [:]
+    }
+    let wineBackendConfig = WineBackendConfiguration.from(settings: globalSettings)
+
     for game in map.ordered {
         print("")
         print("id=\(game.id)  \(game.gameTitle)  [\(game.gameEngine)]")
 
-        let listing = SaveStore.list(gamePath: game.gamePath, engine: game.gameEngine)
+        let winePrefix: String?
+        if WineRuntime.canonicalEngine(game.gameEngine) == "wine" {
+            let backendKind = WineBackendResolver.resolveKind(
+                globalDefault: wineBackendConfig.defaultBackend,
+                gameSelection: WineBackendResolver.gameSelection(from: game.gameArgs)
+            )
+            winePrefix = WineRuntime.prefix(
+                dataDir: dir.path,
+                folder: DetectPath.gameDirForFiles(game.gamePath),
+                gameID: game.wineEnvironmentIdentity,
+                backendID: backendKind.rawValue
+            )
+        } else {
+            winePrefix = nil
+        }
+
+        let listing = SaveStore.list(
+            gamePath: game.gamePath,
+            engine: game.gameEngine,
+            overrideDirectory: game.saveDirectoryOverride,
+            winePrefix: winePrefix,
+            gameTitle: game.gameTitle
+        )
 
         guard let saveDir = listing.dir else {
             // `nil` 有两种含义，文案必须分开：
             // 引擎探测逻辑未实现（tyrano / kirikiri），或引擎已实现但约定的存档目录都不存在（该游戏还没存过档，属正常状态）。
             // 混成一句会让用户以为程序损坏。
-            let engineImplemented = ["nwjs", "mkxpz", "easyrpg", "renpy"]
-                .contains(game.gameEngine)
+            let engineImplemented = ["nwjs", "mkxpz", "easyrpg", "renpy", "wine"]
+                .contains(WineRuntime.canonicalEngine(game.gameEngine))
             if engineImplemented {
                 print("  ⚠️ 找不到存档位置 —— 三个约定目录都不存在")
                 print("     （很可能是还没在这个游戏里存过档；这不影响启动）")

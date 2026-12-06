@@ -115,11 +115,11 @@ struct WineRuntimeTests {
         #expect(manifest.dependencies["frameworks"]?.builds["universal"]?.sha256?.count == 64)
         #expect(manifest.dependencies["dxmt"]?.builds["universal"]?.sha256?.count == 64)
         #expect(Set(manifest.gameArgs.keys) == [
-            "executable", "arguments", "locale", "graphicsBackend",
+            "wineBackend", "executable", "arguments", "locale", "graphicsBackend",
             "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat",
             "syncMode", "forceD3D11", "dllOverrides", "customEnvironment", "debugLog",
         ])
-        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 13)
+        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 14)
     }
 
     @Test("后端环境变量：DXMT / WineD3D、msync / esync / off、默认日文与调试日志")
@@ -650,6 +650,107 @@ struct WineRuntimeTests {
             runner: { _ in 0 }
         )
         #expect(downloads.withLock { $0 } == 1)
+    }
+
+    @Test("CrossOver 自动探测、自定义外部 Wine 校验与多后端解析")
+    func multiBackendDetectionAndResolution() throws {
+        let root = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+
+        // 1. 模拟本机 CrossOver.app
+        let cxApp = root.appendingPathComponent("CrossOver.app")
+        let cxBin = cxApp.appendingPathComponent("Contents/SharedSupport/CrossOver/bin")
+        try FileManager.default.createDirectory(at: cxBin, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: cxBin.appendingPathComponent("wine"))
+        try Data("#!/bin/sh\n".utf8).write(to: cxBin.appendingPathComponent("wineserver"))
+        let plist: NSDictionary = ["CFBundleShortVersionString": "25.0.1"]
+        plist.write(to: cxApp.appendingPathComponent("Contents/Info.plist"), atomically: true)
+
+        let detected = CrossOverWineBackend.detect(searchPaths: [cxApp.path])
+        #expect(detected?.version == "25.0.1")
+        #expect(detected?.displayName == "CrossOver 25.0.1")
+        let cxEnv = detected?.environment(prefix: "/tmp/p", options: WineLaunchOptions()) ?? [:]
+        #expect(cxEnv["WINEPREFIX"] == "/tmp/p")
+        #expect(cxEnv["WINEDLLPATH"] == nil)
+        #expect(cxEnv["TSUMIGEYA_WINE_FRAMEWORKS"] == nil)
+
+        // 2. 自定义外部 Wine 路径校验
+        let customBin = root.appendingPathComponent("custom-wine/bin")
+        try FileManager.default.createDirectory(at: customBin, withIntermediateDirectories: true)
+        let customWine = customBin.appendingPathComponent("wine")
+        let customServer = customBin.appendingPathComponent("wineserver")
+        try Data("#!/bin/sh\n".utf8).write(to: customWine)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: customWine.path)
+        if case .missingWineserver = CustomWineBackend.validate(path: customBin.path) {
+            // expected
+        } else {
+            Issue.record("缺少 wineserver 时应报告 missingWineserver")
+        }
+        try Data("#!/bin/sh\n".utf8).write(to: customServer)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: customServer.path)
+        if case .valid(let bin, let srv) = CustomWineBackend.validate(path: root.appendingPathComponent("custom-wine").path) {
+            #expect(bin == customWine.path)
+            #expect(srv == customServer.path)
+        } else {
+            Issue.record("完整自定义 Wine 目录应通过校验")
+        }
+
+        // 3. 全局默认 + 单游戏覆盖 + 隔离前缀
+        let config = WineBackendConfiguration(
+            defaultBackend: .managed,
+            customPath: customBin.path,
+            crossOverSearchPaths: [cxApp.path]
+        )
+        let managedPrefix = WineRuntime.prefix(dataDir: root.path, folder: "/g", gameID: "id1", backendID: "managed")
+        let cxPrefix = WineRuntime.prefix(dataDir: root.path, folder: "/g", gameID: "id1", backendID: "crossover")
+        let customPrefix = WineRuntime.prefix(dataDir: root.path, folder: "/g", gameID: "id1", backendID: "custom")
+        #expect(managedPrefix != cxPrefix)
+        #expect(cxPrefix.hasSuffix("-crossover"))
+        #expect(customPrefix.hasSuffix("-custom"))
+        #expect(WinePrefixManager.isSafeManagedPrefix(managedPrefix, in: root.path))
+        #expect(WinePrefixManager.isSafeManagedPrefix(cxPrefix, in: root.path))
+        #expect(WinePrefixManager.isSafeManagedPrefix(customPrefix, in: root.path))
+        #expect(!WinePrefixManager.isSafeManagedPrefix(managedPrefix + "-unknown", in: root.path))
+
+        let gameDir = root.appendingPathComponent("d3d12-game")
+        let d3d12Dir = gameDir.appendingPathComponent("D3D12")
+        try FileManager.default.createDirectory(at: d3d12Dir, withIntermediateDirectories: true)
+        try Data().write(to: gameDir.appendingPathComponent("UnityPlayer.dll"))
+        try FileManager.default.createDirectory(at: gameDir.appendingPathComponent("Game_Data"), withIntermediateDirectories: true)
+        try Data().write(to: d3d12Dir.appendingPathComponent("D3D12Core.dll"))
+        let exe = gameDir.appendingPathComponent("Game.exe")
+        try wineTestPE().write(to: exe)
+
+        let ctx = LaunchContext(
+            folder: gameDir.path,
+            gamePath: exe.path,
+            gameArgs: ["wineBackend": .string("crossover")],
+            gameTitle: "D3D12Game",
+            dataDir: root.path,
+            arch: "arm64",
+            gameID: "id1",
+            wineBackendConfiguration: config
+        )
+        let plan = try WineRuntime.plan(
+            ctx,
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+        ).get()
+        #expect(plan.binary == cxBin.appendingPathComponent("wine").path)
+        #expect(plan.environment["WINEPREFIX"] == cxPrefix)
+        #expect(!plan.args.contains("-force-d3d11"), "CrossOver 后端自动模式下不强制降级 D3D11")
+
+        // 4. 启动自检：内置后端 + D3D12 + 本机有 CrossOver 时应给出友好提示
+        let record = GameRecord(id: "id1", gameTitle: "D3D12Game", gamePath: exe.path, gameEngine: "wine", gameArgs: [:])
+        let diagnosis = LaunchDiagnostics.inspect(
+            game: record,
+            dataDir: root.path,
+            arch: "x64",
+            wineBackendConfiguration: config,
+            crossOverAvailable: true
+        )
+        #expect(diagnosis.items.contains { $0.id == "wine-backend" })
+        #expect(diagnosis.items.contains { $0.id == "wine-runtime-config" })
+        #expect(diagnosis.items.contains { $0.id == "wine-d3d12-crossover" })
     }
 
 }

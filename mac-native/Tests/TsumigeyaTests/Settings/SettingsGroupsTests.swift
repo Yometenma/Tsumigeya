@@ -70,7 +70,11 @@ struct SettingsGroupSemanticsTests {
             .languageSwitchPrompt,
             .nonInstalledAutodetect,
             .diagnoseBeforeLaunch,
+            .wineDefaultBackend,
+            .wineCustomPath,
         ])
+        #expect(SettingsDefaults.string(.wineDefaultBackend, from: [:]) == WineBackendKind.managed.rawValue)
+        #expect(SettingsDefaults.string(.wineCustomPath, from: [:]) == "")
     }
 
     @Test("data 组只放只读信息")

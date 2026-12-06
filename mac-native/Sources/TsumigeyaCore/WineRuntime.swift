@@ -34,23 +34,42 @@ public enum WineRuntime {
         ManagedWineBackend.server(for: binary)
     }
 
-    public static func prefix(dataDir: String, folder: String, gameID: String = "") -> String {
+    public static func prefix(
+        dataDir: String,
+        folder: String,
+        gameID: String = "",
+        backendID: String = WineBackendKind.managed.rawValue
+    ) -> String {
         let identity = gameID.isEmpty ? URL(fileURLWithPath: folder).standardizedFileURL.resolvingSymlinksInPath().path : "game:" + gameID
         let digest = CryptoKit.SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
-        // 环境和存档不能放在 modules 内，否则卸载运行时会删掉用户数据。
-        return dataDir + "/wine-prefixes/" + digest
+        // 环境和存档不能放在 modules 内，否则卸载运行时会删掉用户数据；非内置后端独立前缀防止版本混写损坏容器。
+        let base = dataDir + "/wine-prefixes/" + digest
+        if backendID.isEmpty || backendID == WineBackendKind.managed.rawValue {
+            return base
+        }
+        return base + "-" + backendID
     }
 
-    public static func lastLaunchLogPath(dataDir: String, folder: String, gameID: String = "") -> String {
-        prefix(dataDir: dataDir, folder: folder, gameID: gameID) + ".last-launch.log"
+    public static func lastLaunchLogPath(
+        dataDir: String,
+        folder: String,
+        gameID: String = "",
+        backendID: String = WineBackendKind.managed.rawValue
+    ) -> String {
+        prefix(dataDir: dataDir, folder: folder, gameID: gameID, backendID: backendID) + ".last-launch.log"
     }
 
     public static func phasePath(for prefix: String) -> String {
         prefix + ".phase"
     }
 
-    public static func phase(dataDir: String, folder: String, gameID: String = "") -> WineLaunchPhase? {
-        let path = phasePath(for: prefix(dataDir: dataDir, folder: folder, gameID: gameID))
+    public static func phase(
+        dataDir: String,
+        folder: String,
+        gameID: String = "",
+        backendID: String = WineBackendKind.managed.rawValue
+    ) -> WineLaunchPhase? {
+        let path = phasePath(for: prefix(dataDir: dataDir, folder: folder, gameID: gameID, backendID: backendID))
         guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         return WineLaunchPhase(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -104,6 +123,37 @@ public enum WineRuntime {
         return listDir(d3d12Dir).contains { $0.lowercased() == "d3d12core.dll" }
     }
 
+    public static func hasD3D12Indicators(
+        _ folder: String,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+    ) -> Bool {
+        if hasUnityD3D12(folder, fileExists: fileExists, listDir: listDir) {
+            return true
+        }
+        let directPaths = [
+            "D3D12/D3D12Core.dll",
+            "d3d12/D3D12Core.dll",
+            "D3D12Core.dll",
+            "d3d12core.dll",
+        ]
+        for relative in directPaths {
+            if fileExists((folder as NSString).appendingPathComponent(relative)) {
+                return true
+            }
+        }
+        if listDir(folder).contains(where: { $0.lowercased() == "d3d12core.dll" }) {
+            return true
+        }
+        for sub in ["D3D12", "d3d12"] {
+            let dir = (folder as NSString).appendingPathComponent(sub)
+            if listDir(dir).contains(where: { $0.lowercased() == "d3d12core.dll" }) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// 列出目录中的主程序候选；识别到 Unity 目录时排除内置崩溃上报程序。
     public static func primaryExecutables(
         in folder: String,
@@ -137,6 +187,10 @@ public enum WineRuntime {
     }
 
     public static func parseOptions(from gameArgs: [String: JSONValue]) -> Result<WineLaunchOptions, LaunchFailure> {
+        let backendRaw = gameArgs["wineBackend"]?.stringValue ?? WineBackendSelection.default.rawValue
+        guard let backendSelection = WineBackendSelection(rawValue: backendRaw) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Wine 后端。")))
+        }
         let locale = gameArgs["locale"]?.stringValue ?? defaultLocale
         guard supportedLocales.contains(locale) else {
             return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Windows 语言环境。")))
@@ -220,6 +274,7 @@ public enum WineRuntime {
         }
 
         return .success(WineLaunchOptions(
+            backendSelection: backendSelection,
             graphicsBackend: graphics,
             syncMode: sync,
             forceD3D11: forceD3D11,
@@ -240,15 +295,42 @@ public enum WineRuntime {
         fileExists: (String) -> Bool,
         listDir: (String) -> [String]
     ) -> Result<LaunchPlan, LaunchFailure> {
-        let resolvedBackend: any WineBackend = backend ?? ManagedWineBackend(dataDir: ctx.dataDir)
+        let options: WineLaunchOptions
+        switch parseOptions(from: ctx.gameArgs) {
+        case .failure(let error): return .failure(error)
+        case .success(let parsed): options = parsed
+        }
+
+        let resolvedBackend: any WineBackend = backend ?? WineBackendResolver.resolve(
+            dataDir: ctx.dataDir,
+            configuration: ctx.wineBackendConfiguration,
+            gameSelection: options.backendSelection,
+            fileExists: fileExists
+        )
         let binary: String
         if let managed = resolvedBackend as? ManagedWineBackend {
             binary = ManagedWineBackend.resolveWineBinary(in: managed.wineDepDir, fileExists: fileExists)
+        } else if let custom = resolvedBackend as? CustomWineBackend {
+            binary = CustomWineBackend.resolveWineBinary(from: custom.configuredPath, fileExists: fileExists)
         } else {
             binary = resolvedBackend.wineBinaryPath
         }
-        guard fileExists(binary), fileExists(server(for: binary)) else {
-            return .failure(.engineBinaryMissing(binary: binary))
+
+        if binary.isEmpty || !fileExists(binary) || !fileExists(server(for: binary)) {
+            switch resolvedBackend.kind {
+            case .managed:
+                return .failure(.engineBinaryMissing(binary: binary))
+            case .crossover:
+                return .failure(.spawnFailed(message: L10n.string("未在本机检测到 CrossOver，请确认已安装 CrossOver.app 或切回内置 Wine 后端。")))
+            case .custom:
+                if let custom = resolvedBackend as? CustomWineBackend, custom.configuredPath.isEmpty {
+                    return .failure(.spawnFailed(message: L10n.string("尚未配置自定义 Wine 路径，请在「设置 → 通用 → 启动与引擎」中指定有效的 Wine 目录。")))
+                }
+                return .failure(.spawnFailed(message: String(
+                    format: L10n.string("自定义外部 Wine 不可用（缺少 wine 或 wineserver）：%@"),
+                    binary.isEmpty ? L10n.string("未配置路径") : binary
+                )))
+            }
         }
 
         let entry: String
@@ -267,12 +349,6 @@ public enum WineRuntime {
             arguments = array.compactMap(\.stringValue)
         } else { arguments = [] }
 
-        let options: WineLaunchOptions
-        switch parseOptions(from: ctx.gameArgs) {
-        case .failure(let error): return .failure(error)
-        case .success(let parsed): options = parsed
-        }
-
         let entryDir = (entry as NSString).deletingLastPathComponent
         let shouldForceD3D11: Bool
         switch options.forceD3D11 {
@@ -281,13 +357,14 @@ public enum WineRuntime {
         case .off:
             shouldForceD3D11 = false
         case .auto:
-            shouldForceD3D11 = hasUnityD3D12(entryDir, fileExists: fileExists, listDir: listDir)
+            shouldForceD3D11 = resolvedBackend.kind != .crossover
+                && hasUnityD3D12(entryDir, fileExists: fileExists, listDir: listDir)
         }
         if shouldForceD3D11 && !arguments.contains(where: { $0.lowercased().hasPrefix("-force-") }) {
             arguments.append("-force-d3d11")
         }
 
-        let prefix = prefix(dataDir: ctx.dataDir, folder: ctx.folder, gameID: ctx.gameID)
+        let prefix = prefix(dataDir: ctx.dataDir, folder: ctx.folder, gameID: ctx.gameID, backendID: resolvedBackend.id)
         let environment = resolvedBackend.environment(prefix: prefix, options: options, fileExists: fileExists)
         return .success(LaunchPlan(binary: binary, args: [entry] + arguments,
                                    cwd: entryDir, engine: "wine",
@@ -399,8 +476,13 @@ public enum WineRuntime {
         try prepareFonts(prefix: prefix, force: true, availableFamilies: availableFamilies, fileManager: fileManager)
     }
 
-    public static func lastExit(dataDir: String, folder: String, gameID: String = "") -> Int? {
-        let path = prefix(dataDir: dataDir, folder: folder, gameID: gameID) + ".exit"
+    public static func lastExit(
+        dataDir: String,
+        folder: String,
+        gameID: String = "",
+        backendID: String = WineBackendKind.managed.rawValue
+    ) -> Int? {
+        let path = prefix(dataDir: dataDir, folder: folder, gameID: gameID, backendID: backendID) + ".exit"
         guard let value = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         return Int(value.trimmingCharacters(in: .whitespacesAndNewlines))
     }
@@ -435,6 +517,12 @@ public enum WineRuntime {
     }
 
     public static let argumentSchema: [String: JSONValue] = [
+        "wineBackend": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("Wine 后端")),
+            "default": .string(WineBackendSelection.default.rawValue),
+            "options": .array(WineBackendSelection.allCases.map { .string($0.rawValue) }),
+        ]),
         "executable": .object(["type": .string("text"), "label": .string(L10n.string("Windows 启动文件")), "default": .string("")]),
         "arguments": .object(["type": .string("array"), "label": .string(L10n.string("启动参数（每行一项）")), "default": .array([])]),
         "locale": .object([

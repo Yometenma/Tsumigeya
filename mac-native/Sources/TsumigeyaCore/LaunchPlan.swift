@@ -20,10 +20,13 @@ public struct LaunchContext: Sendable {
     public let dataDir: String
     /// 架构（`arm64` / `x64`）。由调用方传，不自己读（单测要覆盖两种）。
     public let arch: String
+    /// 全局 Wine 后端配置（内置托管 / 本机 CrossOver / 自定义外部路径）。
+    public let wineBackendConfiguration: WineBackendConfiguration
 
     public init(
         folder: String, gamePath: String, gameArgs: [String: JSONValue],
-        gameTitle: String, dataDir: String, arch: String, gameID: String = ""
+        gameTitle: String, dataDir: String, arch: String, gameID: String = "",
+        wineBackendConfiguration: WineBackendConfiguration = WineBackendConfiguration()
     ) {
         self.folder = folder
         self.gamePath = gamePath
@@ -32,6 +35,7 @@ public struct LaunchContext: Sendable {
         self.gameID = gameID
         self.dataDir = dataDir
         self.arch = arch
+        self.wineBackendConfiguration = wineBackendConfiguration
     }
 }
 

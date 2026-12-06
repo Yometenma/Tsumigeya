@@ -107,14 +107,19 @@ final class AppStore {
     var winePrefixSizes: [String: Int64] = [:]
     var winePrefixSizeLoading: Set<String> = []
     var wineInstalledRuntimes: [String: Set<WineRuntimePackageID>] = [:]
+    var wineD3D12HintGames: Set<String> = []
     var wineRuntimeProgress: [String: WineRuntimeInstallProgress] = [:]
     var wineRuntimeErrors: [String: String] = [:]
     var wineResettingGames: Set<String> = []
+    var detectedCrossOver: CrossOverWineBackend?
+    var customWineValidation: CustomWineBackend.Validation = .empty
 
     @ObservationIgnored
     var winePrefixSizeTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     @ObservationIgnored
     var wineRuntimeInstallTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored
+    var wineExternalProbeTask: Task<Void, Never>?
 
     /// 游玩统计（id → 总时长 / 次数 / 上次游玩时间），由 `play-stats.json` 读取并在退出时更新。
     var playStats: [String: PlayStatsRecord] = [:]
@@ -227,9 +232,12 @@ final class AppStore {
         winePrefixSizes.removeAll()
         winePrefixSizeLoading.removeAll()
         wineInstalledRuntimes.removeAll()
+        wineD3D12HintGames.removeAll()
         wineRuntimeProgress.removeAll()
         wineRuntimeErrors.removeAll()
         wineResettingGames.removeAll()
+        wineExternalProbeTask?.cancel()
+        wineExternalProbeTask = nil
         isLoading = true
 
         // 这一轮加载的令牌：连点两次「重新加载」时，先发起的那个任务读盘更慢，
@@ -300,6 +308,7 @@ final class AppStore {
         winePrefixSizeLoading.remove(id)
         winePrefixSizes.removeValue(forKey: id)
         wineInstalledRuntimes.removeValue(forKey: id)
+        wineD3D12HintGames.remove(id)
         wineRuntimeInstallTasks.removeValue(forKey: id)?.task.cancel()
         wineRuntimeProgress.removeValue(forKey: id)
         wineRuntimeErrors.removeValue(forKey: id)

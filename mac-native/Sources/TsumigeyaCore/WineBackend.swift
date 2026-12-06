@@ -1,5 +1,18 @@
 import Foundation
 
+public enum WineBackendKind: String, CaseIterable, Sendable, Equatable {
+    case managed
+    case crossover
+    case custom
+}
+
+public enum WineBackendSelection: String, CaseIterable, Sendable, Equatable {
+    case `default`
+    case managed
+    case crossover
+    case custom
+}
+
 public enum WineGraphicsBackend: String, CaseIterable, Sendable, Equatable {
     case auto
     case dxmt
@@ -43,6 +56,7 @@ public enum WineLaunchPhase: String, Sendable, Equatable {
 }
 
 public struct WineLaunchOptions: Sendable, Equatable {
+    public var backendSelection: WineBackendSelection
     public var graphicsBackend: WineGraphicsBackend
     public var syncMode: WineSyncMode
     public var forceD3D11: WineForceD3D11
@@ -56,6 +70,7 @@ public struct WineLaunchOptions: Sendable, Equatable {
     public var customEnvironment: [String: String]
 
     public init(
+        backendSelection: WineBackendSelection = .default,
         graphicsBackend: WineGraphicsBackend = .auto,
         syncMode: WineSyncMode = .msync,
         forceD3D11: WineForceD3D11 = .auto,
@@ -68,6 +83,7 @@ public struct WineLaunchOptions: Sendable, Equatable {
         dllOverrides: [String] = [],
         customEnvironment: [String: String] = [:]
     ) {
+        self.backendSelection = backendSelection
         self.graphicsBackend = graphicsBackend
         self.syncMode = syncMode
         self.forceD3D11 = forceD3D11
@@ -82,10 +98,12 @@ public struct WineLaunchOptions: Sendable, Equatable {
     }
 }
 
-/// Wine 运行时后端抽象，便于后续接入外部 CrossOver 或自定义 Wine。
+/// Wine 运行时后端抽象，支持内置托管、本机 CrossOver 与自定义外部 Wine。
 public protocol WineBackend: Sendable {
+    var kind: WineBackendKind { get }
     var id: String { get }
     var displayName: String { get }
+    var version: String? { get }
     var wineBinaryPath: String { get }
     var wineserverPath: String { get }
     var dxmtLibraryPath: String? { get }
@@ -98,8 +116,21 @@ public protocol WineBackend: Sendable {
     ) -> [String: String]
 }
 
+public extension WineBackend {
+    var version: String? { nil }
+
+    func isAvailable() -> Bool {
+        isAvailable(fileExists: { FileManager.default.fileExists(atPath: $0) })
+    }
+
+    func environment(prefix: String, options: WineLaunchOptions) -> [String: String] {
+        environment(prefix: prefix, options: options, fileExists: { FileManager.default.fileExists(atPath: $0) })
+    }
+}
+
 public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
     public let dataDir: String
+    public let kind: WineBackendKind = .managed
     public let id = "managed"
     public let displayName = "Wine (Sikarugir + DXMT)"
 
@@ -174,10 +205,10 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
         return order.compactMap { values[$0] }.joined(separator: ";")
     }
 
-    public func environment(
+    public static func baseEnvironment(
         prefix: String,
         options: WineLaunchOptions,
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        protectedKeys: Set<String> = protectedEnvironmentKeys
     ) -> [String: String] {
         var extraDLLOverrides = options.dllOverrides
         if let rawEnvOverrides = options.customEnvironment["WINEDLLOVERRIDES"], !rawEnvOverrides.isEmpty {
@@ -189,7 +220,7 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
             "WINEDEBUG": options.debugLog ? "warn+all,err+all" : "err+all,fixme-all",
             "LANG": options.locale,
             "LC_ALL": options.locale,
-            "WINEDLLOVERRIDES": Self.mergedDLLOverrides(
+            "WINEDLLOVERRIDES": mergedDLLOverrides(
                 bepInExCompat: options.bepInExCompat,
                 custom: extraDLLOverrides
             ),
@@ -203,6 +234,24 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
         case .off:
             break
         }
+
+        for (key, value) in options.customEnvironment {
+            let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedKey.isEmpty,
+                  trimmedKey != "WINEDLLOVERRIDES",
+                  !protectedKeys.contains(trimmedKey) else { continue }
+            env[trimmedKey] = value
+        }
+
+        return env
+    }
+
+    public func environment(
+        prefix: String,
+        options: WineLaunchOptions,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [String: String] {
+        var env = Self.baseEnvironment(prefix: prefix, options: options)
 
         let useDXMT: Bool
         switch options.graphicsBackend {
@@ -229,14 +278,6 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
             } else {
                 env["WINEDLLPATH"] = dxmtDir
             }
-        }
-
-        for (key, value) in options.customEnvironment {
-            let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedKey.isEmpty,
-                  trimmedKey != "WINEDLLOVERRIDES",
-                  !Self.protectedEnvironmentKeys.contains(trimmedKey) else { continue }
-            env[trimmedKey] = value
         }
 
         return env
@@ -312,5 +353,244 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
         fileExists(dir + "/x86_64-unix/winemetal.so")
             && fileExists(dir + "/x86_64-windows/d3d11.dll")
             && fileExists(dir + "/x86_64-windows/dxgi.dll")
+    }
+}
+
+/// 仅在用户本机已安装 CrossOver 时作为可选外部后端调用，不复制或分发任何闭源组件。
+public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
+    public let appPath: String
+    public let version: String?
+    public let kind: WineBackendKind = .crossover
+    public let id = "crossover"
+
+    public init(appPath: String = "/Applications/CrossOver.app", version: String? = nil) {
+        self.appPath = appPath
+        self.version = version
+    }
+
+    public var displayName: String {
+        if let version, !version.isEmpty {
+            return "CrossOver \(version)"
+        }
+        return "CrossOver"
+    }
+
+    public var wineBinaryPath: String {
+        (appPath as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver/bin/wine")
+    }
+
+    public var wineserverPath: String {
+        (appPath as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver/bin/wineserver")
+    }
+
+    public var dxmtLibraryPath: String? { nil }
+
+    public func isAvailable(
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Bool {
+        fileExists(wineBinaryPath) && fileExists(wineserverPath)
+    }
+
+    public func environment(
+        prefix: String,
+        options: WineLaunchOptions,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [String: String] {
+        _ = fileExists
+        return ManagedWineBackend.baseEnvironment(prefix: prefix, options: options)
+    }
+
+    public static func defaultSearchPaths(homeDirectory: String = NSHomeDirectory()) -> [String] {
+        [
+            "/Applications/CrossOver.app",
+            (homeDirectory as NSString).appendingPathComponent("Applications/CrossOver.app"),
+        ]
+    }
+
+    public static func detect(
+        searchPaths: [String] = defaultSearchPaths(),
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        readPlist: (String) -> [String: Any]? = { NSDictionary(contentsOfFile: $0) as? [String: Any] }
+    ) -> CrossOverWineBackend? {
+        for appPath in searchPaths {
+            let candidate = CrossOverWineBackend(appPath: appPath)
+            guard candidate.isAvailable(fileExists: fileExists) else { continue }
+            let plistPath = (appPath as NSString).appendingPathComponent("Contents/Info.plist")
+            let info = readPlist(plistPath)
+            let version = (info?["CFBundleShortVersionString"] as? String)
+                ?? (info?["CFBundleVersion"] as? String)
+            return CrossOverWineBackend(appPath: appPath, version: version)
+        }
+        return nil
+    }
+}
+
+public struct CustomWineBackend: WineBackend, Sendable, Equatable {
+    public enum Validation: Sendable, Equatable {
+        case empty
+        case valid(wineBinary: String, wineserver: String)
+        case missingWine(expectedPath: String)
+        case missingWineserver(expectedPath: String)
+        case notExecutable(path: String)
+    }
+
+    public let configuredPath: String
+    public let kind: WineBackendKind = .custom
+    public let id = "custom"
+    public let version: String? = nil
+    public var displayName: String { L10n.string("自定义外部 Wine") }
+
+    public init(configuredPath: String) {
+        self.configuredPath = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public var wineBinaryPath: String {
+        Self.resolveWineBinary(from: configuredPath)
+    }
+
+    public var wineserverPath: String {
+        let binary = wineBinaryPath
+        guard !binary.isEmpty else { return "" }
+        return ManagedWineBackend.server(for: binary)
+    }
+
+    public var dxmtLibraryPath: String? { nil }
+
+    public func isAvailable(
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Bool {
+        let binary = Self.resolveWineBinary(from: configuredPath, fileExists: fileExists)
+        guard !binary.isEmpty else { return false }
+        return fileExists(binary) && fileExists(ManagedWineBackend.server(for: binary))
+    }
+
+    public func environment(
+        prefix: String,
+        options: WineLaunchOptions,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [String: String] {
+        _ = fileExists
+        return ManagedWineBackend.baseEnvironment(prefix: prefix, options: options)
+    }
+
+    /// 接受 bin 目录、Wine 根目录、.app/.bundle 或直接指向 wine 可执行文件。
+    public static func resolveWineBinary(
+        from rawPath: String,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> String {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        let normalized = URL(fileURLWithPath: expanded).standardizedFileURL.path
+        let last = (normalized as NSString).lastPathComponent.lowercased()
+
+        if (last == "wine" || last == "wine64") && fileExists(normalized) {
+            return normalized
+        }
+
+        let candidates = [
+            (normalized as NSString).appendingPathComponent("wine"),
+            (normalized as NSString).appendingPathComponent("wine64"),
+            (normalized as NSString).appendingPathComponent("bin/wine"),
+            (normalized as NSString).appendingPathComponent("bin/wine64"),
+            (normalized as NSString).appendingPathComponent("Contents/Resources/wine/bin/wine"),
+            (normalized as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver/bin/wine"),
+        ]
+        for candidate in candidates where fileExists(candidate) {
+            return candidate
+        }
+        if last == "wine" || last == "wine64" {
+            return normalized
+        }
+        return candidates[0]
+    }
+
+    public static func validate(
+        path rawPath: String,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> Validation {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        let binary = resolveWineBinary(from: trimmed, fileExists: fileExists)
+        guard fileExists(binary) else {
+            return .missingWine(expectedPath: binary)
+        }
+        guard isExecutable(binary) else {
+            return .notExecutable(path: binary)
+        }
+        let server = ManagedWineBackend.server(for: binary)
+        guard fileExists(server) else {
+            return .missingWineserver(expectedPath: server)
+        }
+        guard isExecutable(server) else {
+            return .notExecutable(path: server)
+        }
+        return .valid(wineBinary: binary, wineserver: server)
+    }
+}
+
+public struct WineBackendConfiguration: Sendable, Equatable {
+    public var defaultBackend: WineBackendKind
+    public var customPath: String
+    public var crossOverSearchPaths: [String]?
+
+    public init(
+        defaultBackend: WineBackendKind = .managed,
+        customPath: String = "",
+        crossOverSearchPaths: [String]? = nil
+    ) {
+        self.defaultBackend = defaultBackend
+        self.customPath = customPath
+        self.crossOverSearchPaths = crossOverSearchPaths
+    }
+
+    public static func from(settings: [String: JSONValue]) -> WineBackendConfiguration {
+        let rawDefault = SettingsDefaults.string(.wineDefaultBackend, from: settings)
+        let defaultKind = WineBackendKind(rawValue: rawDefault) ?? .managed
+        let customPath = SettingsDefaults.string(.wineCustomPath, from: settings)
+        return WineBackendConfiguration(defaultBackend: defaultKind, customPath: customPath)
+    }
+}
+
+public enum WineBackendResolver {
+    public static func resolveKind(
+        globalDefault: WineBackendKind,
+        gameSelection: WineBackendSelection
+    ) -> WineBackendKind {
+        switch gameSelection {
+        case .default: return globalDefault
+        case .managed: return .managed
+        case .crossover: return .crossover
+        case .custom: return .custom
+        }
+    }
+
+    public static func gameSelection(from gameArgs: [String: JSONValue]?) -> WineBackendSelection {
+        guard let raw = gameArgs?["wineBackend"]?.stringValue,
+              let parsed = WineBackendSelection(rawValue: raw) else {
+            return .default
+        }
+        return parsed
+    }
+
+    public static func resolve(
+        dataDir: String,
+        configuration: WineBackendConfiguration = WineBackendConfiguration(),
+        gameSelection: WineBackendSelection = .default,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        readPlist: (String) -> [String: Any]? = { NSDictionary(contentsOfFile: $0) as? [String: Any] }
+    ) -> any WineBackend {
+        let effective = resolveKind(globalDefault: configuration.defaultBackend, gameSelection: gameSelection)
+        switch effective {
+        case .managed:
+            return ManagedWineBackend(dataDir: dataDir)
+        case .crossover:
+            let paths = configuration.crossOverSearchPaths ?? CrossOverWineBackend.defaultSearchPaths()
+            return CrossOverWineBackend.detect(searchPaths: paths, fileExists: fileExists, readPlist: readPlist)
+                ?? CrossOverWineBackend(appPath: paths.first ?? "/Applications/CrossOver.app", version: nil)
+        case .custom:
+            return CustomWineBackend(configuredPath: configuration.customPath)
+        }
     }
 }

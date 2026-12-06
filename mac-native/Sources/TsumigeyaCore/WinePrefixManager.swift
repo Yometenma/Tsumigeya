@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 public enum WinePrefixManager {
     public static let sidecarSuffixes: [String] = [
@@ -20,7 +23,7 @@ public enum WinePrefixManager {
         return fileManager.fileExists(atPath: driveCPath(for: prefix), isDirectory: &isDir) && isDir.boolValue
     }
 
-    /// 仅允许操作 `<dataDir>/wine-prefixes/<64位hex>` 路径，防止误删其他目录。
+    /// 仅允许操作 `<dataDir>/wine-prefixes/<64位hex>` 及非内置后端隔离前缀，防止误删其他目录。
     public static func isSafeManagedPrefix(_ prefix: String, in dataDir: String) -> Bool {
         let root = URL(fileURLWithPath: dataDir)
             .appendingPathComponent("wine-prefixes")
@@ -28,11 +31,62 @@ public enum WinePrefixManager {
         let target = URL(fileURLWithPath: prefix).standardizedFileURL.path
         let parent = (target as NSString).deletingLastPathComponent
         let name = (target as NSString).lastPathComponent
-        guard parent == root, name.count == 64 else { return false }
-        return name.unicodeScalars.allSatisfy { scalar in
+        guard parent == root else { return false }
+
+        let hexPart: Substring
+        if name.count == 64 {
+            hexPart = name[...]
+        } else {
+            let allowedSuffixes = WineBackendKind.allCases
+                .filter { $0 != .managed }
+                .map { "-\($0.rawValue)" }
+            guard let matched = allowedSuffixes.first(where: { name.hasSuffix($0) }) else {
+                return false
+            }
+            let stem = name.dropLast(matched.count)
+            guard stem.count == 64 else { return false }
+            hexPart = stem
+        }
+        return hexPart.unicodeScalars.allSatisfy { scalar in
             (scalar >= "0" && scalar <= "9") || (scalar >= "a" && scalar <= "f")
         }
     }
+
+    public static func allPrefixes(dataDir: String, folder: String, gameID: String = "") -> [String] {
+        WineBackendKind.allCases.map {
+            WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: gameID, backendID: $0.rawValue)
+        }
+    }
+
+    /// 只读探测目标 `WINEPREFIX` 对应的 `wineserver` 是否仍持有锁文件，不启动任何子进程。
+    public static func isPrefixServerRunning(prefix: String) -> Bool {
+        #if canImport(Darwin)
+        guard let lockPath = serverLockPath(for: prefix) else { return false }
+        let fd = open(lockPath, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var lock = flock()
+        lock.l_type = Int16(F_WRLCK)
+        lock.l_whence = Int16(SEEK_SET)
+        lock.l_start = 0
+        lock.l_len = 0
+        guard fcntl(fd, F_GETLK, &lock) == 0 else { return false }
+        return lock.l_type != Int16(F_UNLCK)
+        #else
+        _ = prefix
+        return false
+        #endif
+    }
+
+    #if canImport(Darwin)
+    public static func serverLockPath(for prefix: String) -> String? {
+        var st = stat()
+        guard stat(prefix, &st) == 0 else { return nil }
+        let devHex = String(UInt64(UInt32(bitPattern: st.st_dev)), radix: 16)
+        let inoHex = String(UInt64(st.st_ino), radix: 16)
+        return "/tmp/.wine-\(getuid())/server-\(devHex)-\(inoHex)/lock"
+    }
+    #endif
 
     /// 统计单个容器目录及附属文件的磁盘占用（字节）；跳过符号链接避免循环或跨出容器。
     public static func diskUsage(
@@ -92,13 +146,10 @@ public enum WinePrefixManager {
         let normalizedTarget = URL(fileURLWithPath: prefix).standardizedFileURL.path
         for (id, record) in map.games where id != excludingGameID {
             let folder = DetectPath.gameDirForFiles(record.gamePath)
-            let other = WineRuntime.prefix(
-                dataDir: dataDir,
-                folder: folder,
-                gameID: record.wineEnvironmentIdentity
-            )
-            if URL(fileURLWithPath: other).standardizedFileURL.path == normalizedTarget {
-                return true
+            for other in allPrefixes(dataDir: dataDir, folder: folder, gameID: record.wineEnvironmentIdentity) {
+                if URL(fileURLWithPath: other).standardizedFileURL.path == normalizedTarget {
+                    return true
+                }
             }
         }
         return false
@@ -191,10 +242,12 @@ public enum WinePrefixManager {
         let binary: String
         if let managed = resolvedBackend as? ManagedWineBackend {
             binary = ManagedWineBackend.resolveWineBinary(in: managed.wineDepDir, fileExists: fileExists)
+        } else if let custom = resolvedBackend as? CustomWineBackend {
+            binary = CustomWineBackend.resolveWineBinary(from: custom.configuredPath, fileExists: fileExists)
         } else {
             binary = resolvedBackend.wineBinaryPath
         }
-        guard fileExists(binary), fileExists(WineRuntime.server(for: binary)) else {
+        guard !binary.isEmpty, fileExists(binary), fileExists(WineRuntime.server(for: binary)) else {
             return .failure(.engineBinaryMissing(binary: binary))
         }
 
@@ -218,7 +271,12 @@ public enum WinePrefixManager {
         case .failure: options = WineLaunchOptions()
         }
 
-        let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: gameID)
+        let prefix = WineRuntime.prefix(
+            dataDir: dataDir,
+            folder: folder,
+            gameID: gameID,
+            backendID: resolvedBackend.id
+        )
         let env = resolvedBackend.environment(prefix: prefix, options: options, fileExists: fileExists)
         let cwd = (executablePath as NSString).deletingLastPathComponent
 

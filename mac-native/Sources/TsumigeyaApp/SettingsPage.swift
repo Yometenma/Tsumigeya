@@ -147,15 +147,22 @@ struct SettingsPage: View {
 
             SettingsCard(
                 title: L("启动与引擎"),
-                subtitle: L("批量入库识别与启动前安全检查"),
+                subtitle: L("批量入库识别、启动前检查与 Wine 后端偏好"),
                 icon: "play.circle"
             ) {
                 SettingRow(key: .nonInstalledAutodetect)
                 Divider().padding(.vertical, 10)
                 SettingRow(key: .diagnoseBeforeLaunch)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .wineDefaultBackend)
+                Divider().padding(.vertical, 10)
+                SettingRow(key: .wineCustomPath)
             }
 
             GlobalTranslationServiceSection()
+        }
+        .task {
+            store.refreshWineExternalBackends()
         }
     }
 }
@@ -682,6 +689,41 @@ struct SettingRow: View {
                 .controlSize(.small)
             }
 
+        case .wineDefaultBackend:
+            SettingsControlRow(
+                title: L("默认 Wine 后端"),
+                subtitle: L("所有 Windows 游戏默认使用的运行后端；可在单个游戏的「启动配置」中单独覆盖，不同后端自动隔离容器。")
+            ) {
+                Picker("", selection: stringBinding(key)) {
+                    Text(L("内置 Wine（WineCX + DXMT）")).tag(WineBackendKind.managed.rawValue)
+                    if let cx = store.detectedCrossOver {
+                        Text(String(format: L("本机 %@（已检测）"), cx.displayName)).tag(WineBackendKind.crossover.rawValue)
+                    } else {
+                        Text(L("本机 CrossOver（未检测到）")).tag(WineBackendKind.crossover.rawValue)
+                    }
+                    Text(L("自定义外部 Wine")).tag(WineBackendKind.custom.rawValue)
+                }
+                .labelsHidden()
+                .frame(width: 240)
+            }
+
+        case .wineCustomPath:
+            SettingsFieldBlock(
+                label: L("自定义外部 Wine 路径"),
+                hint: customWineValidationHint
+            ) {
+                HStack(spacing: 8) {
+                    TextField(L("例如 /opt/homebrew/bin 或自定义 wine 目录"), text: stringBinding(key))
+                        .formFieldStyle()
+                        .font(.system(size: 12, design: .monospaced))
+                    Button(L("浏览…")) {
+                        chooseCustomWinePath()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+
         case .metadataExternalConsent:
             SettingsControlRow(
                 title: L("记住外部 AI／搜索发送同意"),
@@ -712,6 +754,36 @@ struct SettingRow: View {
         case .metadataSearchSummaryPath: L("结果摘要路径")
         default: L("附加参数（JSON，不含密钥）")
         }
+    }
+
+    private var customWineValidationHint: String {
+        switch store.customWineValidation {
+        case .empty:
+            return L("可选：指定包含 wine 与 wineserver 的 bin 目录，供全局默认或单游戏切换使用。")
+        case .valid(let binary, _):
+            return String(format: L("已验证可用：%@"), (binary as NSString).abbreviatingWithTildeInPath)
+        case .missingWine(let expected):
+            return String(format: L("未找到 wine 可执行文件：%@"), (expected as NSString).abbreviatingWithTildeInPath)
+        case .missingWineserver(let expected):
+            return String(format: L("缺少配套 wineserver：%@"), (expected as NSString).abbreviatingWithTildeInPath)
+        case .notExecutable(let path):
+            return String(format: L("文件没有执行权限：%@"), (path as NSString).abbreviatingWithTildeInPath)
+        }
+    }
+
+    private func chooseCustomWinePath() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("选择路径")
+        panel.message = L("选择自定义 Wine 的 bin 目录或 wine 可执行文件")
+        let current = store.settingString(.wineCustomPath)
+        if !current.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: (current as NSString).expandingTildeInPath)
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.setSetting(.wineCustomPath, .string(url.path))
     }
 }
 

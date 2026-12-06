@@ -351,14 +351,21 @@ public enum WineRuntimePackages {
         let binary: String
         if let managed = resolvedBackend as? ManagedWineBackend {
             binary = ManagedWineBackend.resolveWineBinary(in: managed.wineDepDir, fileExists: fileExists)
+        } else if let custom = resolvedBackend as? CustomWineBackend {
+            binary = CustomWineBackend.resolveWineBinary(from: custom.configuredPath, fileExists: fileExists)
         } else {
             binary = resolvedBackend.wineBinaryPath
         }
-        guard fileExists(binary), fileExists(WineRuntime.server(for: binary)) else {
+        guard !binary.isEmpty, fileExists(binary), fileExists(WineRuntime.server(for: binary)) else {
             throw WineRuntimeInstallError.engineMissing(binary: binary)
         }
 
-        let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: gameID)
+        let prefix = WineRuntime.prefix(
+            dataDir: dataDir,
+            folder: folder,
+            gameID: gameID,
+            backendID: resolvedBackend.id
+        )
         let options = (try? WineRuntime.parseOptions(from: gameArgs).get()) ?? WineLaunchOptions()
 
         do {

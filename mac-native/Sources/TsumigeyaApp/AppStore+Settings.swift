@@ -31,6 +31,7 @@ extension AppStore {
     func applySettings(_ loaded: [String: JSONValue]) {
         settings = loaded
         applyInterfaceLanguage(InterfaceLanguage.fromSetting(SettingsDefaults.string(.language, from: loaded)))
+        refreshWineExternalBackends()
     }
 
     /// 给 SwiftUI 用的 locale：切换语言后视图重算，`Text` 才会去新语言的表里取文案。
@@ -86,6 +87,14 @@ extension AppStore {
     private func applySettingSideEffect(_ key: SettingsGroups.Key, _ value: JSONValue) {
         if key == .appearance {
             applyAppearance()
+        } else if key == .wineDefaultBackend || key == .wineCustomPath {
+            refreshWineExternalBackends()
+            winePrefixSizes.removeAll()
+            wineInstalledRuntimes.removeAll()
+            wineD3D12HintGames.removeAll()
+            for game in games where game.gameEngine == "wine" {
+                invalidateGameFeatures(id: game.id)
+            }
         }
     }
 

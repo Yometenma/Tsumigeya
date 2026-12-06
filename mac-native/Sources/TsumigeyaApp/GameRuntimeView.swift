@@ -42,7 +42,17 @@ struct GameRuntimeView: View {
     }
     private var runtimeFolder: String { store.effectiveRuntimeFolder(for: game.gameEngine) }
     private var isLaunchable: Bool { EngineRegistry.find(folder: game.gameEngine)?.launchable == true }
-    private var needsRuntimeInstall: Bool { isLaunchable && !store.isEngineInstalled(game.gameEngine) }
+    private var wineBackendKind: WineBackendKind { store.effectiveWineBackendKind(for: game) }
+    private var needsRuntimeInstall: Bool {
+        guard isLaunchable else { return false }
+        if game.gameEngine == "wine" {
+            return !store.isWineBackendReady(for: game)
+        }
+        return !store.isEngineInstalled(game.gameEngine)
+    }
+    private var canInstallMissingRuntime: Bool {
+        needsRuntimeInstall && (game.gameEngine != "wine" || wineBackendKind == .managed)
+    }
     private var isInstalling: Bool { store.engineProgress[runtimeFolder] != nil }
 
     private var engineDisplayName: String {
@@ -81,6 +91,9 @@ struct GameRuntimeView: View {
         }
         .onChange(of: game.gameArgs) { _, _ in
             syncInlineArgsIfNeeded(force: true)
+            if game.gameEngine == "wine" {
+                store.refreshWineContainerInfo(for: game)
+            }
         }
         .onChange(of: game.gameEngine) { _, _ in
             syncInlineArgsIfNeeded(force: true)
@@ -152,7 +165,7 @@ struct GameRuntimeView: View {
             }
 
             HStack(spacing: 10) {
-                if needsRuntimeInstall && !isInstalling && !isRunning {
+                if canInstallMissingRuntime && !isInstalling && !isRunning {
                     Button {
                         store.installEngine(runtimeFolder, force: false)
                     } label: {
@@ -256,6 +269,12 @@ struct GameRuntimeView: View {
             return String(format: L("正在安装 %@ 运行组件，完成后即可直接启动游玩。"), runtimeDisplayName)
         }
         if needsRuntimeInstall {
+            if game.gameEngine == "wine" && wineBackendKind == .crossover {
+                return L("未在本机检测到 CrossOver，请确认已安装 CrossOver.app 或切回内置 Wine 后端。")
+            }
+            if game.gameEngine == "wine" && wineBackendKind == .custom {
+                return L("自定义外部 Wine 路径无效或未配置，请前往「设置 → 通用 → 启动与引擎」检查路径。")
+            }
             return String(format: L("缺少 %@ 运行组件，点击下方按钮一键安装后即可游玩。"), runtimeDisplayName)
         }
         return L("运行环境已就绪。")
@@ -563,6 +582,8 @@ struct GameRuntimeView: View {
         let installedRuntimes = store.wineInstalledRuntimes[game.id] ?? []
         let activeProgress = store.wineRuntimeProgress[game.id]
         let runtimeError = store.wineRuntimeErrors[game.id]
+        let showD3D12Hint = store.wineD3D12HintGames.contains(game.id)
+        let activeBackendName = store.wineBackendDisplayName(for: game)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
@@ -577,9 +598,18 @@ struct GameRuntimeView: View {
                     HStack(spacing: 8) {
                         Text(L("Windows 兼容容器"))
                             .font(.system(size: 14, weight: .semibold))
+                        Text(activeBackendName)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.tsumigeyaSurface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
                         winePrefixSizeBadge(isResetting: isResetting, isLoading: isSizeLoading, bytes: prefixBytes)
                     }
-                    Text(L("为这款游戏提供独立的 C 盘、注册表与运行库环境，可在此安装补丁或排查兼容问题。"))
+                    Text(wineBackendKind == .managed
+                         ? L("为这款游戏提供独立的 C 盘、注册表与运行库环境，可在此安装补丁或排查兼容问题。")
+                         : L("当前使用外部后端的独立隔离容器，与内置 Wine 容器互不干扰，避免跨版本混写损坏环境。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -600,6 +630,35 @@ struct GameRuntimeView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+            }
+
+            if showD3D12Hint {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("检测到 Direct3D 12 重度 3D 特征"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(L("本机已安装 CrossOver。若内置 Wine 运行掉帧或画面异常，可尝试为这款游戏切换到 CrossOver 后端（使用独立容器）。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button(L("切换至 CrossOver")) {
+                        inlineArgs["wineBackend"] = .string(WineBackendSelection.crossover.rawValue)
+                        saveInlineArgs()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isWineBusy)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.orange.opacity(0.24)))
             }
 
             HStack(spacing: 8) {

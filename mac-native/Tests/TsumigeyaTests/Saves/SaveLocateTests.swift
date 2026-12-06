@@ -332,3 +332,150 @@ struct SaveDisplayFormatterTests {
         #expect(unknown.slotNumber == nil)
     }
 }
+
+// MARK: - Wine 存档探测与安全备份
+
+@Suite("Wine 存档定位与安全导入导出")
+struct WineSaveLocateTests {
+
+    @Test("游戏目录内常见存档文件夹优先，且不误判普通 Data 资源目录")
+    func gameFolderPriorityAndDataGuard() {
+        let saveLoc = SaveLocate.detect(
+            engine: "wine",
+            wineCandidates: [
+                WineSaveCandidate(path: "/games/A/Save", relativeName: "Save", entries: ["slot1.sav"], source: .gameSubdir),
+                WineSaveCandidate(path: "/prefix/drive_c/users/u/AppData/LocalLow/Co/A", relativeName: "Co/A", entries: ["s.dat"], source: .prefixLocalLow),
+            ],
+            wineMatchHints: ["A"]
+        )
+        #expect(saveLoc?.dir == "/games/A/Save")
+
+        // Data 目录只有资源文件（无存档特征）时不应误判
+        let assetOnlyData = SaveLocate.detect(
+            engine: "wine",
+            wineCandidates: [
+                WineSaveCandidate(path: "/games/B/Data", relativeName: "Data", entries: ["resources.assets", "sharedassets0.assets"], source: .gameDataDir),
+            ],
+            wineMatchHints: ["B"]
+        )
+        #expect(assetOnlyData == nil)
+
+        // Data 目录存在明确存档文件时应命中
+        let saveInData = SaveLocate.detect(
+            engine: "wine",
+            wineCandidates: [
+                WineSaveCandidate(path: "/games/B/Data", relativeName: "Data", entries: ["Save01.sav", "resources.assets"], source: .gameDataDir),
+            ],
+            wineMatchHints: ["B"]
+        )
+        #expect(saveInData?.dir == "/games/B/Data")
+    }
+
+    @Test("容器内 LocalLow 精准匹配游戏名，多候选无法唯一确定时返回 nil")
+    func prefixLocalLowMatchingAndAmbiguity() {
+        let matched = SaveLocate.detect(
+            engine: "wine",
+            wineCandidates: [
+                WineSaveCandidate(path: "/prefix/drive_c/users/u/AppData/LocalLow/StudioA/OtherGame", relativeName: "StudioA/OtherGame", entries: ["s1.dat"], source: .prefixLocalLow),
+                WineSaveCandidate(path: "/prefix/drive_c/users/u/AppData/LocalLow/StudioB/ChronicleRPG", relativeName: "StudioB/ChronicleRPG", entries: ["save1.es3", "Player.log"], source: .prefixLocalLow),
+            ],
+            wineMatchHints: ["ChronicleRPG"]
+        )
+        #expect(matched?.dir == "/prefix/drive_c/users/u/AppData/LocalLow/StudioB/ChronicleRPG")
+
+        let ambiguous = SaveLocate.detect(
+            engine: "wine",
+            wineCandidates: [
+                WineSaveCandidate(path: "/prefix/drive_c/users/u/AppData/LocalLow/StudioA/Foo", relativeName: "StudioA/Foo", entries: ["s1.dat"], source: .prefixLocalLow),
+                WineSaveCandidate(path: "/prefix/drive_c/users/u/AppData/LocalLow/StudioB/Bar", relativeName: "StudioB/Bar", entries: ["s2.dat"], source: .prefixLocalLow),
+            ],
+            wineMatchHints: ["UnrelatedTitle"]
+        )
+        #expect(ambiguous == nil)
+    }
+
+    @Test("Wine 存档端到端探测、跳过宿主机符号链接、运行中阻断与备份恢复")
+    func wineSaveEndToEndExportImport() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("tsmg-wine-save-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+
+        let gameDir = root.appendingPathComponent("MyUnityGame")
+        let prefix = root.appendingPathComponent("prefix")
+        let localLowProduct = prefix.appendingPathComponent("drive_c/users/crossover/AppData/LocalLow/CircleX/MyUnityGame")
+        let outsideHostDocs = root.appendingPathComponent("host-docs/MyUnityGame")
+        let exportDir = root.appendingPathComponent("exports")
+        try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: localLowProduct, withIntermediateDirectories: true)
+        try fm.createDirectory(at: outsideHostDocs, withIntermediateDirectories: true)
+        try Data("host-secret".utf8).write(to: outsideHostDocs.appendingPathComponent("secret.sav"))
+
+        // 模拟 Wine 将 Documents 符号链接到宿主机目录，确保只读扫描绝不越界
+        let userDir = prefix.appendingPathComponent("drive_c/users/crossover")
+        try fm.createSymbolicLink(
+            atPath: userDir.appendingPathComponent("Documents").path,
+            withDestinationPath: root.appendingPathComponent("host-docs").path
+        )
+
+        let saveFile = localLowProduct.appendingPathComponent("save1.es3")
+        let configFile = localLowProduct.appendingPathComponent("settings.ini")
+        let logFile = localLowProduct.appendingPathComponent("Player.log")
+        try Data("original-progress-v1".utf8).write(to: saveFile)
+        try Data("volume=80".utf8).write(to: configFile)
+        try Data("unity-log".utf8).write(to: logFile)
+
+        let listing = SaveStore.list(
+            gamePath: gameDir.path,
+            engine: "wine",
+            winePrefix: prefix.path,
+            gameTitle: "MyUnityGame"
+        )
+        #expect(listing.dir == localLowProduct.path)
+        #expect(listing.items.map(\.name).contains("save1.es3"))
+        #expect(listing.items.map(\.name).contains("settings.ini"))
+        #expect(!listing.items.map(\.name).contains("Player.log"))
+
+        // 运行中必须禁止导出与导入
+        let blockedExport = SaveArchiveIO.export(
+            gamePath: gameDir.path, engine: "wine", gameTitle: "MyUnityGame",
+            outputDir: exportDir.path, isRunning: true, winePrefix: prefix.path
+        )
+        if case .failure(.blocked(.running)) = blockedExport {
+            // expected
+        } else {
+            Issue.record("运行中导出应被阻断")
+        }
+
+        // 正常导出
+        let exported = try SaveArchiveIO.export(
+            gamePath: gameDir.path, engine: "wine", gameTitle: "MyUnityGame",
+            outputDir: exportDir.path, isRunning: false, winePrefix: prefix.path
+        ).get()
+        #expect(exported.fileCount >= 2)
+
+        // 修改原存档后导入，验证自动备份 .tsumigeya-bak 且不覆盖已有备份
+        try Data("modified-progress-v2".utf8).write(to: saveFile)
+        let imported = try SaveArchiveIO.importArchive(
+            archivePath: exported.archivePath,
+            gamePath: gameDir.path,
+            engine: "wine",
+            winePrefix: prefix.path,
+            gameTitle: "MyUnityGame"
+        ).get()
+        #expect(imported.files.contains("save1.es3"))
+        #expect(imported.backups.contains("save1.es3.tsumigeya-bak"))
+        #expect(try Data(contentsOf: saveFile) == Data("original-progress-v1".utf8))
+        #expect(try Data(contentsOf: localLowProduct.appendingPathComponent("save1.es3.tsumigeya-bak")) == Data("modified-progress-v2".utf8))
+
+        // 再次修改并导入，已有 .tsumigeya-bak 绝不能被覆盖
+        try Data("modified-progress-v3".utf8).write(to: saveFile)
+        _ = try SaveArchiveIO.importArchive(
+            archivePath: exported.archivePath,
+            gamePath: gameDir.path,
+            engine: "wine",
+            winePrefix: prefix.path,
+            gameTitle: "MyUnityGame"
+        ).get()
+        #expect(try Data(contentsOf: localLowProduct.appendingPathComponent("save1.es3.tsumigeya-bak")) == Data("modified-progress-v2".utf8))
+    }
+}

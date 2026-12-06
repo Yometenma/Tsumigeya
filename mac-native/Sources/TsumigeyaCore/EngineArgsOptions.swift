@@ -25,6 +25,12 @@ public enum EngineArgsOptions {
     /// 用户不改就等于替所有游戏强制选了 XP（对 VX Ace 游戏是错的）。
     public static let builtin: [String: [String: [Option]]] = [
         "wine": [
+            "wineBackend": [
+                Option(value: "default", label: L10n.string("跟随全局设置")),
+                Option(value: "managed", label: L10n.string("内置 Wine（WineCX + DXMT）")),
+                Option(value: "crossover", label: L10n.string("本机 CrossOver")),
+                Option(value: "custom", label: L10n.string("自定义外部 Wine")),
+            ],
             "locale": [
                 Option(value: "ja_JP.UTF-8", label: L10n.string("日文")),
                 Option(value: "zh_CN.UTF-8", label: L10n.string("简体中文")),

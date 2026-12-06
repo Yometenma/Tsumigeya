@@ -31,6 +31,37 @@ public struct SaveLocation: Sendable, Equatable {
     }
 }
 
+/// Wine 存档扫描候选目录快照（只读探测产出，供纯函数做唯一性判定与消歧）。
+public struct WineSaveCandidate: Sendable, Equatable {
+    public enum Source: Int, Sendable, Equatable {
+        case gameSubdir = 0
+        case gameDataDir = 1
+        case prefixLocalLow = 2
+        case prefixRoaming = 3
+        case prefixDocuments = 4
+    }
+
+    public let path: String
+    public let relativeName: String
+    public let entries: [String]
+    public let latestModified: Date?
+    public let source: Source
+
+    public init(
+        path: String,
+        relativeName: String,
+        entries: [String],
+        latestModified: Date? = nil,
+        source: Source
+    ) {
+        self.path = path
+        self.relativeName = relativeName
+        self.entries = entries
+        self.latestModified = latestModified
+        self.source = source
+    }
+}
+
 // MARK: - 探测
 
 public enum SaveLocate {
@@ -48,9 +79,11 @@ public enum SaveLocate {
         root: DirSnapshot? = nil,
         external: DirSnapshot? = nil,
         packageMain: String? = nil,
-        gameRoot: String? = nil
+        gameRoot: String? = nil,
+        wineCandidates: [WineSaveCandidate] = [],
+        wineMatchHints: [String] = []
     ) -> SaveLocation? {
-        switch engine {
+        switch WineRuntime.canonicalEngine(engine) {
         case "nwjs":
             // 传 `gameRoot`：目标目录可能还不存在（用户没存过档），那时也要拼出完整绝对路径。
             return detectNwjs(
@@ -63,6 +96,8 @@ public enum SaveLocate {
             return detectEasyrpg(saveDir)
         case "renpy":
             return detectRenpy(external)
+        case "wine":
+            return detectWine(candidates: wineCandidates, matchHints: wineMatchHints)
 
         // 这两个引擎故意返回 nil：存档位置没在真机上实测过，而猜错的代价比「不知道」大得多
         // （UI 显示 unknown 用户会去排障；猜错则是看到别人的残留档，以为自己的档丢了）。
@@ -163,6 +198,143 @@ public enum SaveLocate {
         guard let external else { return nil }
         return SaveLocation(dir: external.path)
     }
+
+    // MARK: - wine
+
+    /// Wine 游戏存档位置判定：
+    /// 1. 优先命中游戏目录内专用存档子目录（Save / Savedata 等）；
+    /// 2. 其次在 `Data` 目录内检测到明确存档文件特征时命中；
+    /// 3. 再次在独立容器的 LocalLow / Roaming / Documents 子目录按游戏名/产品名匹配或单候选收敛；
+    ///    无法唯一确定时返回 nil，避免误把整个 LocalLow / Documents 当成存档目录。
+    private static func detectWine(
+        candidates: [WineSaveCandidate],
+        matchHints: [String]
+    ) -> SaveLocation? {
+        let gameSubdirs = candidates.filter { $0.source == .gameSubdir }
+        if gameSubdirs.count == 1, let only = gameSubdirs.first {
+            return SaveLocation(dir: only.path)
+        }
+        if gameSubdirs.count > 1 {
+            let populated = gameSubdirs.filter { hasWineSaveDataFiles($0.entries) }
+            if populated.count == 1, let only = populated.first {
+                return SaveLocation(dir: only.path)
+            }
+            return nil
+        }
+
+        let gameDataDirs = candidates.filter {
+            $0.source == .gameDataDir && $0.entries.contains(where: isExplicitWineSaveFile)
+        }
+        if gameDataDirs.count == 1, let only = gameDataDirs.first {
+            return SaveLocation(dir: only.path)
+        }
+
+        let prefixCandidates = candidates.filter {
+            $0.source == .prefixLocalLow || $0.source == .prefixRoaming || $0.source == .prefixDocuments
+        }
+        guard !prefixCandidates.isEmpty else { return nil }
+
+        let normalizedHints = matchHints
+            .map(normalizeWineToken)
+            .filter { $0.count >= 2 }
+
+        let scored: [(candidate: WineSaveCandidate, score: Int, hasData: Bool)] = prefixCandidates.map { candidate in
+            let leaf = normalizeWineToken((candidate.path as NSString).lastPathComponent)
+            let rel = normalizeWineToken(candidate.relativeName)
+            var best = 0
+            for hint in normalizedHints {
+                if !leaf.isEmpty && leaf == hint {
+                    best = max(best, 100)
+                } else if !leaf.isEmpty && hint.count >= 3 && (leaf.contains(hint) || hint.contains(leaf)) {
+                    best = max(best, 60)
+                } else if !rel.isEmpty && hint.count >= 3 && (rel.contains(hint) || hint.contains(rel)) {
+                    best = max(best, 40)
+                }
+            }
+            return (candidate, best, hasWineSaveDataFiles(candidate.entries))
+        }
+
+        let matched = scored.filter { $0.score > 0 }
+        if !matched.isEmpty {
+            let topScore = matched.map(\.score).max() ?? 0
+            let topGroup = matched.filter { $0.score == topScore }
+            if topGroup.count == 1, let only = topGroup.first {
+                return SaveLocation(dir: only.candidate.path)
+            }
+            let populatedTop = topGroup.filter(\.hasData)
+            if populatedTop.count == 1, let only = populatedTop.first {
+                return SaveLocation(dir: only.candidate.path)
+            }
+            if let uniqueNewest = uniquelyNewest(populatedTop.map(\.candidate)) {
+                return SaveLocation(dir: uniqueNewest.path)
+            }
+            return nil
+        }
+
+        // 容器本身按游戏隔离：当未命中名称但容器内仅有一个含存档数据的候选子目录时可安全收敛。
+        let populated = scored.filter(\.hasData)
+        if populated.count == 1, let only = populated.first {
+            return SaveLocation(dir: only.candidate.path)
+        }
+        return nil
+    }
+
+    private static func uniquelyNewest(_ candidates: [WineSaveCandidate]) -> WineSaveCandidate? {
+        let dated = candidates.compactMap { candidate -> (WineSaveCandidate, Date)? in
+            guard let date = candidate.latestModified else { return nil }
+            return (candidate, date)
+        }.sorted { $0.1 > $1.1 }
+        guard let first = dated.first else { return nil }
+        if dated.count == 1 { return first.0 }
+        return first.1.timeIntervalSince(dated[1].1) > 1 ? first.0 : nil
+    }
+
+    private static func normalizeWineToken(_ raw: String) -> String {
+        raw.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(String.init).joined()
+    }
+
+    private static func hasWineSaveDataFiles(_ entries: [String]) -> Bool {
+        entries.contains { isWineSaveCandidateFile($0) }
+    }
+
+    static func isWineNoiseFile(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        if lower.hasPrefix(".") || lower.hasSuffix(Backup.suffix) { return true }
+        if lower == "player.log" || lower == "player-prev.log" || lower == "output_log.txt"
+            || lower == "thumbs.db" || lower == "desktop.ini" {
+            return true
+        }
+        return lower.hasSuffix(".log") || lower.hasSuffix(".tmp") || lower.hasSuffix(".dmp")
+    }
+
+    static func isWineConfigFile(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        if isWineNoiseFile(lower) { return false }
+        let configNames: Set<String> = [
+            "config.json", "settings.json", "options.json", "prefs.json",
+            "system.dat", "global.dat", "global.sav", "config.sav",
+        ]
+        if configNames.contains(lower) { return true }
+        return lower.hasSuffix(".ini") || lower.hasSuffix(".cfg")
+            || lower.hasSuffix(".conf") || lower.hasSuffix(".pref") || lower.hasSuffix(".prefs")
+    }
+
+    private static func isWineSaveCandidateFile(_ name: String) -> Bool {
+        !isWineNoiseFile(name) && !isWineConfigFile(name)
+    }
+
+    private static func isExplicitWineSaveFile(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        guard !isWineNoiseFile(lower) else { return false }
+        if isSaveFile(lower) { return true }
+        if lower.hasSuffix(".sav") || lower.hasSuffix(".rpgsave") || lower.hasSuffix(".es3") || lower.hasSuffix(".save") {
+            return true
+        }
+        if lower.hasPrefix("save") && (lower.hasSuffix(".dat") || lower.hasSuffix(".json") || lower.hasSuffix(".bin") || lower.hasSuffix(".xml")) {
+            return true
+        }
+        return false
+    }
 }
 
 // MARK: - 条目分类
@@ -200,7 +372,7 @@ public enum SaveEntries {
     private static func patterns(
         for engine: String
     ) -> (slot: (String) -> Bool, config: (String) -> Bool) {
-        switch engine {
+        switch WineRuntime.canonicalEngine(engine) {
         case "nwjs":
             // MV/MZ 的存档：`file<N>.rpgsave`；配置：`config.rpgsave` / `global.rpgsave`
             return (
@@ -222,6 +394,15 @@ public enum SaveEntries {
                 config: { name in
                     let lower = name.lowercased()
                     return lower.hasSuffix(".ini") || lower.hasSuffix(".dat")
+                }
+            )
+        case "wine":
+            return (
+                slot: { name in
+                    !SaveLocate.isWineNoiseFile(name) && !SaveLocate.isWineConfigFile(name)
+                },
+                config: { name in
+                    SaveLocate.isWineConfigFile(name)
                 }
             )
         default:

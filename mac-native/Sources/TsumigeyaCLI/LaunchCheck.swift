@@ -42,6 +42,15 @@ func runLaunchPlanPreview() -> Int {
             }
         }
 
+        let settingsURL = URL(fileURLWithPath: dir.path).appendingPathComponent("global-settings.json")
+        let globalSettings: [String: JSONValue]
+        if case .loaded(let loaded) = JSONStore.load([String: JSONValue].self, from: settingsURL, quarantineCorrupt: false) {
+            globalSettings = loaded
+        } else {
+            globalSettings = [:]
+        }
+        let wineBackendConfig = WineBackendConfiguration.from(settings: globalSettings)
+
         let folder = DetectPath.gameDirForFiles(game.gamePath)
         let ctx = LaunchContext(
             folder: folder,
@@ -49,7 +58,9 @@ func runLaunchPlanPreview() -> Int {
             gameArgs: gameArgs,
             gameTitle: game.gameTitle,
             dataDir: dir.path,
-            arch: arch, gameID: game.wineEnvironmentIdentity)
+            arch: arch,
+            gameID: game.wineEnvironmentIdentity,
+            wineBackendConfiguration: wineBackendConfig)
 
         switch LaunchPlanner.plan(engine: game.gameEngine, context: ctx) {
         case .success(let plan):
@@ -152,10 +163,21 @@ func runLaunchVerify(gameId: String?) -> Int {
             }
         }
 
+        let settingsURL = URL(fileURLWithPath: dir.path).appendingPathComponent("global-settings.json")
+        let globalSettings: [String: JSONValue]
+        if case .loaded(let loaded) = JSONStore.load([String: JSONValue].self, from: settingsURL, quarantineCorrupt: false) {
+            globalSettings = loaded
+        } else {
+            globalSettings = [:]
+        }
+        let wineBackendConfig = WineBackendConfiguration.from(settings: globalSettings)
+
         let folder = DetectPath.gameDirForFiles(game.gamePath)
         let ctx = LaunchContext(
             folder: folder, gamePath: game.gamePath, gameArgs: gameArgs,
-            gameTitle: game.gameTitle, dataDir: dir.path, arch: arch, gameID: game.wineEnvironmentIdentity)
+            gameTitle: game.gameTitle, dataDir: dir.path, arch: arch,
+            gameID: game.wineEnvironmentIdentity,
+            wineBackendConfiguration: wineBackendConfig)
 
         guard case .success(let plan) = LaunchPlanner.plan(
             engine: game.gameEngine, context: ctx) else {

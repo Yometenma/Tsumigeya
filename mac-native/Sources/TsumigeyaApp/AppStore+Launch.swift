@@ -18,7 +18,9 @@ extension AppStore {
         refreshRunning()
         guard runningGames[game.id] == nil, !stoppingGames.contains(game.id) else { return }
         lastLaunchFailure.removeValue(forKey: game.id)
-        if game.gameEngine == "wine", installTasks["wine"] != nil {
+        if game.gameEngine == "wine",
+           effectiveWineBackendKind(for: game) == .managed,
+           installTasks["wine"] != nil {
             lastLaunchFailure[game.id] = L("Wine 正在安装，请等待安装结束后再启动。")
             return
         }
@@ -61,7 +63,9 @@ extension AppStore {
             gameArgs: args,
             gameTitle: game.gameTitle,
             dataDir: dataDir,
-            arch: Arch.current().rawValue, gameID: game.wineEnvironmentIdentity
+            arch: Arch.current().rawValue,
+            gameID: game.wineEnvironmentIdentity,
+            wineBackendConfiguration: wineBackendConfiguration
         )
 
         switch LaunchPlanner.plan(engine: game.gameEngine, context: ctx) {
@@ -73,15 +77,18 @@ extension AppStore {
                 runningGames[game.id] = pid
                 playSessionStarts[game.id] = Date()
                 if game.gameEngine == "wine" {
+                    let backendID = effectiveWineBackendKind(for: game).rawValue
                     let prefix = WineRuntime.prefix(
                         dataDir: dataDir,
                         folder: DetectPath.gameDirForFiles(game.gamePath),
-                        gameID: game.wineEnvironmentIdentity
+                        gameID: game.wineEnvironmentIdentity,
+                        backendID: backendID
                     )
                     if let currentPhase = WineRuntime.phase(
                         dataDir: dataDir,
                         folder: DetectPath.gameDirForFiles(game.gamePath),
-                        gameID: game.wineEnvironmentIdentity
+                        gameID: game.wineEnvironmentIdentity,
+                        backendID: backendID
                     ) {
                         wineLaunchPhases[game.id] = currentPhase
                     } else if !FileManager.default.fileExists(atPath: prefix + "/system.reg") {
@@ -125,15 +132,15 @@ extension AppStore {
 
     func configureWine(game: GameRecord) {
         guard game.gameEngine == "wine", !isWineContainerBusy(gameID: game.id), self.game(id: game.id) == game else { return }
-        if installTasks["wine"] != nil {
+        let backend = wineBackend(for: game)
+        if backend.kind == .managed, installTasks["wine"] != nil {
             lastLaunchFailure[game.id] = L("Wine 正在安装，请等待安装结束后再打开环境设置。")
             return
         }
         lastLaunchFailure.removeValue(forKey: game.id)
-        let backend = WineRuntime.backend(dataDir: dataDir)
         let binary = backend.wineBinaryPath
         let folder = DetectPath.gameDirForFiles(game.gamePath)
-        let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
+        let prefix = winePrefixPath(for: game)
         let options = (try? WineRuntime.parseOptions(from: game.gameArgs ?? [:]).get()) ?? WineLaunchOptions()
         let plan = LaunchPlan(binary: binary, args: ["winecfg"], cwd: folder, engine: "wine",
                               environment: backend.environment(prefix: prefix, options: options))
@@ -150,7 +157,8 @@ extension AppStore {
         let path = WineRuntime.lastLaunchLogPath(
             dataDir: dataDir,
             folder: DetectPath.gameDirForFiles(game.gamePath),
-            gameID: game.wineEnvironmentIdentity
+            gameID: game.wineEnvironmentIdentity,
+            backendID: effectiveWineBackendKind(for: game).rawValue
         )
         guard FileManager.default.fileExists(atPath: path) else {
             showToast(L("尚未生成启动日志，请先启动一次游戏。"), systemImage: "doc.text")
@@ -167,7 +175,8 @@ extension AppStore {
             game: game,
             dataDir: dataDir,
             arch: Arch.current().rawValue,
-            runningPID: runningGames[game.id]
+            runningPID: runningGames[game.id],
+            wineBackendConfiguration: wineBackendConfiguration
         )
     }
 
@@ -205,7 +214,8 @@ extension AppStore {
                 if let phase = WineRuntime.phase(
                     dataDir: dataDir,
                     folder: DetectPath.gameDirForFiles(game.gamePath),
-                    gameID: game.wineEnvironmentIdentity
+                    gameID: game.wineEnvironmentIdentity,
+                    backendID: effectiveWineBackendKind(for: game).rawValue
                 ) {
                     updatedPhases[id] = phase
                 } else if let existing = wineLaunchPhases[id] {
@@ -236,7 +246,12 @@ extension AppStore {
                 }
                 if let game = game(id: id), game.gameEngine == "wine" {
                     refreshWineContainerInfo(for: game)
-                    if let code = WineRuntime.lastExit(dataDir: dataDir, folder: DetectPath.gameDirForFiles(game.gamePath), gameID: game.wineEnvironmentIdentity),
+                    if let code = WineRuntime.lastExit(
+                        dataDir: dataDir,
+                        folder: DetectPath.gameDirForFiles(game.gamePath),
+                        gameID: game.wineEnvironmentIdentity,
+                        backendID: effectiveWineBackendKind(for: game).rawValue
+                    ),
                        code != 0 && code != 143 {
                         lastLaunchFailure[id] = String(format: L("Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境或查看最近启动日志排查原因。"), "\(code)")
                     }

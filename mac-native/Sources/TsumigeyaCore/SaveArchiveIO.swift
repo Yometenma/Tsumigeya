@@ -43,18 +43,24 @@ public enum SaveArchiveIO {
     public static func export(
         gamePath: String, engine: String, gameTitle: String,
         outputDir: String, isRunning: Bool, overrideDirectory: String? = nil,
+        winePrefix: String? = nil,
         at date: Date = Date(),
         fileManager: FileManager = .default
     ) -> Result<ExportResult, SaveArchiveError> {
+        let serverRunning = WineRuntime.canonicalEngine(engine) == "wine"
+            && (winePrefix.map { WinePrefixManager.isPrefixServerRunning(prefix: $0) } ?? false)
+        let effectiveRunning = isRunning || serverRunning
 
         // ① 先探测存档位置
         let listing = SaveStore.list(
             gamePath: gamePath, engine: engine,
-            overrideDirectory: overrideDirectory, fileManager: fileManager)
+            overrideDirectory: overrideDirectory,
+            winePrefix: winePrefix, gameTitle: gameTitle,
+            fileManager: fileManager)
 
         // ② 判阻断（先判运行再判位置，见 `SaveExportPolicy`）
         if let block = SaveExportPolicy.blocked(
-            running: isRunning,
+            running: effectiveRunning,
             hasLocation: listing.dir != nil,
             empty: !listing.hasSaves) {
             return .failure(.blocked(block))
@@ -162,8 +168,16 @@ public enum SaveArchiveIO {
     ///   - fileManager: 注入用
     public static func importArchive(
         archivePath: String, gamePath: String, engine: String,
-        overrideDirectory: String? = nil, fileManager: FileManager = .default
+        overrideDirectory: String? = nil,
+        winePrefix: String? = nil, gameTitle: String? = nil,
+        isRunning: Bool = false,
+        fileManager: FileManager = .default
     ) -> Result<ImportResult, SaveArchiveError> {
+        let serverRunning = WineRuntime.canonicalEngine(engine) == "wine"
+            && (winePrefix.map { WinePrefixManager.isPrefixServerRunning(prefix: $0) } ?? false)
+        if isRunning || serverRunning {
+            return .failure(.blocked(.running))
+        }
 
         // ① 解到临时目录（先不动用户的存档）
         let temp = (NSTemporaryDirectory() as NSString)
@@ -202,7 +216,9 @@ public enum SaveArchiveIO {
         // ④ 确定目标目录
         let listing = SaveStore.list(
             gamePath: gamePath, engine: engine,
-            overrideDirectory: overrideDirectory, fileManager: fileManager)
+            overrideDirectory: overrideDirectory,
+            winePrefix: winePrefix, gameTitle: gameTitle,
+            fileManager: fileManager)
         guard let saveDir = listing.dir else {
             return .failure(.blocked(.noLocation))
         }
@@ -288,6 +304,11 @@ public enum SaveArchiveIO {
             return "easyrpg-save"
         case "renpy":
             return "renpy-external"
+        case "wine":
+            if lower.contains("/appdata/locallow/") { return "wine-prefix-locallow" }
+            if lower.contains("/appdata/roaming/") { return "wine-prefix-roaming" }
+            if lower.contains("/documents/") { return "wine-prefix-documents" }
+            return "wine-game-dir"
         default:
             return engine
         }

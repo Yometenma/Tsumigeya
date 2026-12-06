@@ -69,6 +69,8 @@ public enum LaunchDiagnostics {
         dataDir: String,
         arch: String,
         runningPID: Int32? = nil,
+        wineBackendConfiguration: WineBackendConfiguration = WineBackendConfiguration(),
+        crossOverAvailable: Bool? = nil,
         isDirectory: (String) -> Bool = { path in
             var directory: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &directory)
@@ -153,7 +155,9 @@ public enum LaunchDiagnostics {
 
         let context = LaunchContext(
             folder: folder, gamePath: game.gamePath, gameArgs: args,
-            gameTitle: game.gameTitle, dataDir: dataDir, arch: arch, gameID: game.wineEnvironmentIdentity)
+            gameTitle: game.gameTitle, dataDir: dataDir, arch: arch,
+            gameID: game.wineEnvironmentIdentity,
+            wineBackendConfiguration: wineBackendConfiguration)
         switch LaunchPlanner.plan(
             engine: game.gameEngine, context: context,
             fileExists: fileExists, listDir: listDir, performPreparation: false
@@ -177,8 +181,63 @@ public enum LaunchDiagnostics {
         }
 
         if game.gameEngine == "wine" {
-            let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
-            add("wine-prefix", .notice, L10n.string("独立 Windows 环境"), prefix)
+            let options = (try? WineRuntime.parseOptions(from: args).get()) ?? WineLaunchOptions()
+            let backend = WineBackendResolver.resolve(
+                dataDir: dataDir,
+                configuration: wineBackendConfiguration,
+                gameSelection: options.backendSelection,
+                fileExists: fileExists
+            )
+            let prefix = WineRuntime.prefix(
+                dataDir: dataDir,
+                folder: folder,
+                gameID: game.wineEnvironmentIdentity,
+                backendID: backend.id
+            )
+            let backendSourceLabel = options.backendSelection == .default
+                ? L10n.string("跟随全局")
+                : L10n.string("单游戏覆盖")
+            add("wine-backend", backend.isAvailable(fileExists: fileExists) ? .good : .notice,
+                L10n.string("当前 Wine 后端"),
+                "\(backend.displayName)（\(backendSourceLabel)）\n\(backend.wineBinaryPath)")
+
+            let graphicsLabel: String
+            switch backend.kind {
+            case .crossover:
+                graphicsLabel = L10n.string("CrossOver 默认图形层")
+            case .custom:
+                graphicsLabel = options.graphicsBackend == .wined3d ? "WineD3D" : L10n.string("外部 Wine 默认")
+            case .managed:
+                switch options.graphicsBackend {
+                case .auto:
+                    let hasDXMT = ManagedWineBackend.resolveDXMTPath(
+                        in: ManagedWineBackend(dataDir: dataDir).dxmtDepDir,
+                        fileExists: fileExists
+                    ) != nil
+                    graphicsLabel = hasDXMT ? L10n.string("自动（DXMT）") : L10n.string("自动（WineD3D）")
+                case .dxmt:
+                    graphicsLabel = "DXMT (Metal)"
+                case .wined3d:
+                    graphicsLabel = "WineD3D"
+                }
+            }
+            let syncLabel: String
+            switch options.syncMode {
+            case .msync: syncLabel = "msync"
+            case .esync: syncLabel = "esync"
+            case .off: syncLabel = L10n.string("关闭")
+            }
+            add("wine-runtime-config", .good, L10n.string("图形与同步配置"),
+                String(format: L10n.string("图形后端：%@ · 线程同步：%@"), graphicsLabel, syncLabel))
+
+            let containerInitialized = fileExists(prefix + "/system.reg")
+                || isDirectory(WinePrefixManager.driveCPath(for: prefix))
+            let containerStatus = containerInitialized
+                ? L10n.string("已初始化")
+                : L10n.string("尚未初始化（首次启动时自动创建）")
+            add("wine-prefix", .notice, L10n.string("独立 Windows 环境"),
+                "\(containerStatus)\n\(prefix)")
+
             let installedRuntimes = WineRuntimePackages.installedRecords(prefix: prefix)
             if !installedRuntimes.isEmpty {
                 let names = WineRuntimePackageID.allCases
@@ -188,11 +247,32 @@ public enum LaunchDiagnostics {
                 add("wine-runtimes", .good, L10n.string("已补齐常见 Windows 运行库"), names)
             }
             let logPath = WineRuntime.lastLaunchLogPath(
-                dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
+                dataDir: dataDir,
+                folder: folder,
+                gameID: game.wineEnvironmentIdentity,
+                backendID: backend.id
+            )
             if fileExists(logPath) {
                 add("wine-last-log", .notice, L10n.string("最近一次启动日志"), logPath,
                     action: L10n.string("游戏闪退或黑屏时可查看此日志定位错误原因。"))
+            } else {
+                add("wine-last-log", .notice, L10n.string("启动日志路径"),
+                    String(format: L10n.string("尚未生成（首次启动后写入 %@）"), logPath))
             }
+
+            let hasD3D12 = folderReadable && WineRuntime.hasD3D12Indicators(
+                folder, fileExists: fileExists, listDir: listDir
+            )
+            let hasCrossOver = crossOverAvailable ?? (CrossOverWineBackend.detect(
+                searchPaths: wineBackendConfiguration.crossOverSearchPaths ?? CrossOverWineBackend.defaultSearchPaths(),
+                fileExists: fileExists
+            ) != nil)
+            if hasD3D12 && backend.kind == .managed && hasCrossOver {
+                add("wine-d3d12-crossover", .notice, L10n.string("检测到 Direct3D 12 重度 3D 特征"),
+                    L10n.string("游戏目录包含 D3D12Core.dll，且本机已安装 CrossOver。"),
+                    action: L10n.string("如内置 Wine 运行掉帧或画面异常，可在「启动配置 → Wine 后端」尝试切换到本机 CrossOver（独立容器，互不影响）。"))
+            }
+
             add("wine-compatibility", .notice, L10n.string("Windows 兼容运行"),
                 L10n.string("支持通过 Wine 运行 Windows 程序；具体游戏兼容性取决于程序及其依赖，不支持 Windows 专用驱动。首次启动会初始化环境。"))
             if arch == "arm64" && !WineRuntime.rosettaAvailable() {

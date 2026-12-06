@@ -50,7 +50,7 @@ No. Quit the game, open **Launch Config** (or the detail menu) and choose **Relo
 
 Not all games are guaranteed to work. Tsumigeya creates an isolated Wine prefix per game, but drivers, anti-cheat, DRM, special graphics APIs, or missing fonts can still cause issues.
 
-Install Wine from **Engines**, add the extracted game folder (choosing the main `.exe` if multiple exist), and adjust the executable, arguments, or locale in **Launch Config**, or open **Engines → Windows Environment Settings…**. On Apple Silicon without Rosetta 2, macOS will ask for confirmation before installing it.
+Install the built-in Wine (WineCX + DXMT) from **Engines**, add the extracted game folder (choosing the main `.exe` if multiple exist), and adjust locale, graphics backend, virtual desktop, or common Windows runtimes in **Launch Config**. If CrossOver is already installed on your Mac or you prefer a custom external Wine build, you can set a global default in **Settings → General → Launch & Engines** or override it per game under **Launch Config → Wine Backend** (each backend uses an isolated container). On Apple Silicon without Rosetta 2, macOS will ask for confirmation before installing it.
 
 ### A runtime is installed, why does the game still fail to launch?
 
@@ -98,7 +98,7 @@ No. Changes to money, items, or story variables written into a game save remain 
 ### Where are my saves? What is the difference between "Unknown location" and "Empty folder"?
 
 Check the **Saves** tab on the game detail page:
-- **Unknown location**: Tsumigeya cannot determine the save folder automatically (e.g., Tyrano, KiriKiri, or custom Wine paths). Click **Choose Save Folder…** to set it manually.
+- **Unknown location**: Tsumigeya cannot uniquely determine the save folder automatically (e.g., Tyrano, KiriKiri, or ambiguous Wine layouts). Click **Choose Save Folder…** to set it manually (preserved across metadata refreshes). Common Wine / Unity saves in the game folder or container `AppData` / `Documents` are detected automatically.
 - **Empty folder**: The save folder is known, but no save files exist yet.
 
 ### How do I back up or transfer saves? Is there cloud sync?

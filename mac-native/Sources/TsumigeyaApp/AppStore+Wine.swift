@@ -7,11 +7,71 @@ import TsumigeyaCore
 
 @MainActor
 extension AppStore {
+    var wineBackendConfiguration: WineBackendConfiguration {
+        WineBackendConfiguration.from(settings: settings)
+    }
+
+    func effectiveWineBackendKind(for game: GameRecord) -> WineBackendKind {
+        WineBackendResolver.resolveKind(
+            globalDefault: wineBackendConfiguration.defaultBackend,
+            gameSelection: WineBackendResolver.gameSelection(from: game.gameArgs)
+        )
+    }
+
+    func wineBackend(for game: GameRecord) -> any WineBackend {
+        WineBackendResolver.resolve(
+            dataDir: dataDir,
+            configuration: wineBackendConfiguration,
+            gameSelection: WineBackendResolver.gameSelection(from: game.gameArgs)
+        )
+    }
+
+    /// 供界面展示当前生效的 Wine 后端名称，不在 `View.body` 做同步磁盘探测。
+    func wineBackendDisplayName(for game: GameRecord) -> String {
+        switch effectiveWineBackendKind(for: game) {
+        case .managed:
+            return "Wine (Sikarugir + DXMT)"
+        case .crossover:
+            return detectedCrossOver?.displayName ?? "CrossOver"
+        case .custom:
+            return L("自定义外部 Wine")
+        }
+    }
+
+    func isWineBackendReady(for game: GameRecord) -> Bool {
+        switch effectiveWineBackendKind(for: game) {
+        case .managed:
+            return isEngineInstalled("wine")
+        case .crossover:
+            return detectedCrossOver != nil
+        case .custom:
+            if case .valid = customWineValidation { return true }
+            return false
+        }
+    }
+
+    func refreshWineExternalBackends() {
+        wineExternalProbeTask?.cancel()
+        let customPath = settingString(.wineCustomPath)
+        wineExternalProbeTask = Task { [weak self] in
+            let result: (crossOver: CrossOverWineBackend?, validation: CustomWineBackend.Validation) =
+                await Task.detached(priority: .utility) {
+                    let crossOver = CrossOverWineBackend.detect()
+                    let validation = CustomWineBackend.validate(path: customPath)
+                    return (crossOver, validation)
+                }.value
+            guard !Task.isCancelled, let self else { return }
+            self.detectedCrossOver = result.crossOver
+            self.customWineValidation = result.validation
+        }
+    }
+
     func winePrefixPath(for game: GameRecord) -> String {
         WineRuntime.prefix(
             dataDir: dataDir,
             folder: DetectPath.gameDirForFiles(game.gamePath),
-            gameID: game.wineEnvironmentIdentity
+            gameID: game.wineEnvironmentIdentity,
+            backendID: effectiveWineBackendKind(for: game).rawValue
         )
     }
 
@@ -21,7 +81,7 @@ extension AppStore {
             || wineResettingGames.contains(gameID)
     }
 
-    /// 异步计算容器磁盘占用与已安装运行库状态，带 token 防止旧任务回写已删除或重载状态。
+    /// 异步计算容器磁盘占用、已安装运行库状态与 D3D12 切换提示，带 token 防止旧任务回写已删除或重载状态。
     func refreshWineContainerInfo(for game: GameRecord) {
         guard game.gameEngine == "wine", !dataDir.isEmpty else { return }
         guard self.game(id: game.id) == game else { return }
@@ -30,14 +90,21 @@ extension AppStore {
         let token = UUID()
         let expectedDataDir = dataDir
         let prefix = winePrefixPath(for: game)
+        let folder = DetectPath.gameDirForFiles(game.gamePath)
+        let backendKind = effectiveWineBackendKind(for: game)
         winePrefixSizeLoading.insert(game.id)
 
         let task = Task { [weak self] in
-            let snapshot: (size: Int64, runtimes: Set<WineRuntimePackageID>) = await Task.detached(priority: .utility) {
-                let bytes = WinePrefixManager.diskUsage(prefix: prefix, cancelled: { Task.isCancelled })
-                let installed = Set(WineRuntimePackages.installedRecords(prefix: prefix).keys)
-                return (bytes, installed)
-            }.value
+            let snapshot: (size: Int64, runtimes: Set<WineRuntimePackageID>, showD3D12Hint: Bool, crossOver: CrossOverWineBackend?) =
+                await Task.detached(priority: .utility) {
+                    let bytes = WinePrefixManager.diskUsage(prefix: prefix, cancelled: { Task.isCancelled })
+                    let installed = Set(WineRuntimePackages.installedRecords(prefix: prefix).keys)
+                    let crossOver = CrossOverWineBackend.detect()
+                    let showHint = backendKind == .managed
+                        && crossOver != nil
+                        && WineRuntime.hasD3D12Indicators(folder)
+                    return (bytes, installed, showHint, crossOver)
+                }.value
 
             guard !Task.isCancelled, let self else { return }
             guard self.dataDir == expectedDataDir,
@@ -48,6 +115,12 @@ extension AppStore {
             self.winePrefixSizeLoading.remove(game.id)
             self.winePrefixSizes[game.id] = snapshot.size
             self.wineInstalledRuntimes[game.id] = snapshot.runtimes
+            self.detectedCrossOver = snapshot.crossOver
+            if snapshot.showD3D12Hint {
+                self.wineD3D12HintGames.insert(game.id)
+            } else {
+                self.wineD3D12HintGames.remove(game.id)
+            }
         }
         winePrefixSizeTasks[game.id] = (token, task)
     }
@@ -71,7 +144,8 @@ extension AppStore {
         guard game.gameEngine == "wine",
               !isWineContainerBusy(gameID: game.id),
               self.game(id: game.id) == game else { return }
-        if installTasks["wine"] != nil {
+        let backend = wineBackend(for: game)
+        if backend.kind == .managed, installTasks["wine"] != nil {
             lastLaunchFailure[game.id] = L("Wine 正在安装，请等待安装结束后再运行容器内程序。")
             return
         }
@@ -83,7 +157,8 @@ extension AppStore {
             dataDir: dataDir,
             folder: folder,
             gameID: game.wineEnvironmentIdentity,
-            gameArgs: game.gameArgs ?? [:]
+            gameArgs: game.gameArgs ?? [:],
+            backend: backend
         )
 
         switch planResult {
@@ -126,6 +201,7 @@ extension AppStore {
 
         let expectedDataDir = dataDir
         let prefix = winePrefixPath(for: game)
+        let backend = wineBackend(for: game)
         winePrefixSizeTasks.removeValue(forKey: game.id)?.task.cancel()
         winePrefixSizeLoading.remove(game.id)
         wineResettingGames.insert(game.id)
@@ -134,7 +210,7 @@ extension AppStore {
         Task { [weak self] in
             let removalError: String? = await Task.detached(priority: .userInitiated) {
                 do {
-                    try WinePrefixManager.removePrefix(at: prefix, dataDir: expectedDataDir)
+                    try WinePrefixManager.removePrefix(at: prefix, dataDir: expectedDataDir, backend: backend)
                     return nil
                 } catch {
                     return error.localizedDescription
@@ -160,7 +236,8 @@ extension AppStore {
         guard game.gameEngine == "wine",
               !isWineContainerBusy(gameID: game.id),
               self.game(id: game.id) == game else { return }
-        if installTasks["wine"] != nil {
+        let backend = wineBackend(for: game)
+        if backend.kind == .managed, installTasks["wine"] != nil {
             wineRuntimeErrors[game.id] = L("Wine 正在安装，请等待安装结束后再补齐运行库。")
             return
         }
@@ -190,6 +267,7 @@ extension AppStore {
                     folder: folder,
                     gameID: envID,
                     gameArgs: gameArgs,
+                    backend: backend,
                     onProgress: { [weak self] progress in
                         Task { @MainActor in
                             guard let self,

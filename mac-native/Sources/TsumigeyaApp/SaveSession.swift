@@ -24,6 +24,12 @@ final class SaveSession {
     var overridePath: String? { game.saveDirectoryOverride }
     var canExport: Bool { listing?.dir != nil && listing?.hasSaves == true }
 
+    private var winePrefix: String? {
+        guard WineRuntime.canonicalEngine(game.gameEngine) == "wine",
+              let store, !store.dataDir.isEmpty else { return nil }
+        return store.winePrefixPath(for: game)
+    }
+
     func invalidate() { valid = false }
 
     private var isCurrent: Bool { valid && store?.game(id: game.id) == game }
@@ -32,7 +38,8 @@ final class SaveSession {
         guard isCurrent else { return }
         listing = SaveStore.list(
             gamePath: game.gamePath, engine: game.gameEngine,
-            overrideDirectory: overridePath)
+            overrideDirectory: overridePath,
+            winePrefix: winePrefix, gameTitle: game.gameTitle)
     }
 
     func reportCopiedPath() {
@@ -52,6 +59,13 @@ final class SaveSession {
         guard store.runningGames[game.id] == nil else {
             message = (L("游戏正在运行，先关掉它再操作存档。"), true)
             return false
+        }
+        if WineRuntime.canonicalEngine(game.gameEngine) == "wine" {
+            if store.isWineContainerBusy(gameID: game.id)
+                || (winePrefix.map { WinePrefixManager.isPrefixServerRunning(prefix: $0) } ?? false) {
+                message = (L("Windows 容器或 wineserver 仍在运行，请等待完全退出后再操作存档。"), true)
+                return false
+            }
         }
         return true
     }
@@ -78,7 +92,8 @@ final class SaveSession {
         let result = SaveArchiveIO.export(
             gamePath: game.gamePath, engine: game.gameEngine,
             gameTitle: game.gameTitle, outputDir: outputDirectory,
-            isRunning: false, overrideDirectory: overridePath)
+            isRunning: false, overrideDirectory: overridePath,
+            winePrefix: winePrefix)
         switch result {
         case .success(let exported):
             lastExportedArchivePath = exported.archivePath
@@ -96,7 +111,8 @@ final class SaveSession {
         defer { isWorking = false }
         let result = SaveArchiveIO.importArchive(
             archivePath: url.path, gamePath: game.gamePath, engine: game.gameEngine,
-            overrideDirectory: overridePath)
+            overrideDirectory: overridePath,
+            winePrefix: winePrefix, gameTitle: game.gameTitle, isRunning: false)
         switch result {
         case .success(let imported):
             let backupNote = imported.backups.isEmpty

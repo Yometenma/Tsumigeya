@@ -172,18 +172,19 @@ public struct GameLibraryFile: Sendable {
             let gameFolder = DetectPath.gameDirForFiles(expected.gamePath)
             NwjsAppShim.removeCache(dataDir: dataDir, folder: gameFolder)
             LocalCoverStore.remove(dataDir: dataDir, gameId: expected.id)
-            let winePrefix = WineRuntime.prefix(
+            for winePrefix in WinePrefixManager.allPrefixes(
                 dataDir: dataDir,
                 folder: gameFolder,
                 gameID: expected.wineEnvironmentIdentity
-            )
-            if !WinePrefixManager.isPrefixShared(
-                prefix: winePrefix,
-                excludingGameID: expected.id,
-                in: updated,
-                dataDir: dataDir
             ) {
-                try? WinePrefixManager.removePrefix(at: winePrefix, dataDir: dataDir)
+                if !WinePrefixManager.isPrefixShared(
+                    prefix: winePrefix,
+                    excludingGameID: expected.id,
+                    in: updated,
+                    dataDir: dataDir
+                ) {
+                    try? WinePrefixManager.removePrefix(at: winePrefix, dataDir: dataDir)
+                }
             }
             return RemovalReport(completed: completed, failure: nil, map: updated)
         } catch {

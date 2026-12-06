@@ -12,6 +12,8 @@ public enum SettingsGroups {
         case deletionConfirmation
         case nonInstalledAutodetect
         case diagnoseBeforeLaunch
+        case wineDefaultBackend
+        case wineCustomPath
         case preferredLanguage
         case fallbackLanguage
         case languageSwitchPrompt
@@ -79,6 +81,8 @@ public enum SettingsGroups {
                 .languageSwitchPrompt,
                 .nonInstalledAutodetect,
                 .diagnoseBeforeLaunch,
+                .wineDefaultBackend,
+                .wineCustomPath,
               ]),
         Group(id: .metadata,
               keys: [.metadataPreferredLanguage, .metadataFallbackLanguage, .metadataEndpoint, .metadataModel, .metadataMode, .metadataLANEndpoint, .metadataTimeout, .metadataInputLimit, .metadataJSONOutput, .metadataDisableThinking, .metadataExternalConsent, .metadataSearchProvider, .metadataSearchEndpoint, .metadataSearchLANEndpoint, .metadataSearchLimit, .metadataSearchMethod, .metadataSearchQueryKey, .metadataSearchResultsPath, .metadataSearchTitlePath, .metadataSearchURLPath, .metadataSearchSummaryPath, .metadataSearchParameters]),
@@ -148,6 +152,8 @@ public enum SettingsDefaults {
         // 消费方是 `LanguageVariant` + 详情页提示，不是界面语言。
         .preferredLanguage: "zh",
         .fallbackLanguage: "ja",
+        .wineDefaultBackend: WineBackendKind.managed.rawValue,
+        .wineCustomPath: "",
         .metadataPreferredLanguage: "zh_CN", .metadataFallbackLanguage: "ja_JP",
         .metadataMode: "chat", .metadataTimeout: "180", .metadataInputLimit: "16000",
         .metadataSearchProvider: "native", .metadataSearchLimit: "5", .metadataSearchMethod: "GET",

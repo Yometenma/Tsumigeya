@@ -56,7 +56,7 @@ public enum EngineArgsLabels {
         "mkxpz": ["fullscreen", "mouseControl", "mouseMapMove", "vsync", "defScreenW", "defScreenH"],
         "easyrpg": ["fullscreen", "scaling", "vsync", "showFps"],
         "nscripter": ["fullscreen", "encoding"],
-        "wine": ["locale", "graphicsBackend", "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat", "executable"],
+        "wine": ["wineBackend", "locale", "graphicsBackend", "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat", "executable"],
         "renpy": [],
     ]
 
@@ -100,6 +100,7 @@ public enum EngineArgsLabels {
             "encoding": "对话乱码时切换：日文原版选 Shift_JIS，汉化版通常选 GBK。",
         ],
         "wine": [
+            "wineBackend": "默认跟随全局设置（内置 WineCX + DXMT）；不同后端使用独立 Windows 容器，互不干扰。",
             "locale": "默认使用日文环境以兼容大多数日文原版作品；简体中文汉化版若乱码可改选「简体中文」。",
             "graphicsBackend": "默认优先使用 DXMT（Metal 硬件加速）；老旧 2D 游戏若出现黑屏或花屏可切回 WineD3D。",
             "retinaMode": "开启后以 Retina 原生分辨率渲染画面，解决 MacBook 糊屏或窗口过小问题；如游戏界面变得过小可关闭。",
@@ -129,6 +130,7 @@ public enum EngineArgsLabels {
     /// 但翻译留着——旧数据里可能还有这些值，展示时不该显示英文。
     static let table: [String: [String: String]] = [
         "wine": [
+            "wineBackend": "Wine 后端",
             "executable": "Windows 启动文件",
             "arguments": "启动参数（每行一项）",
             "locale": "Windows 语言环境",
