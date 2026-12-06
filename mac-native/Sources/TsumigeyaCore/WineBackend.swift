@@ -150,8 +150,111 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
         BinaryPaths.depsDir(dataDir, "wine", "dxmt")
     }
 
+    public var dxmtBundlePath: String {
+        wineDepDir + "/wswine-dxmt.bundle"
+    }
+
+    public var dxmtWineBinaryPath: String {
+        dxmtBundlePath + "/bin/wine"
+    }
+
     public var wineBinaryPath: String {
         Self.resolveWineBinary(in: wineDepDir)
+    }
+
+    public func resolveWineBinary(
+        for options: WineLaunchOptions,
+        prepareDXMT: Bool = false,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> String {
+        let baseBinary = Self.resolveWineBinary(in: wineDepDir, fileExists: fileExists)
+        let wantsDXMT = options.graphicsBackend != .wined3d
+        guard wantsDXMT,
+              baseBinary.hasSuffix("/wswine.bundle/bin/wine"),
+              Self.resolveDXMTPath(in: dxmtDepDir, fileExists: fileExists) != nil else {
+            return baseBinary
+        }
+        if prepareDXMT {
+            _ = try? ensureDXMTBundle()
+        }
+        if fileExists(dxmtWineBinaryPath), fileExists(Self.server(for: dxmtWineBinaryPath)) {
+            return dxmtWineBinaryPath
+        }
+        return baseBinary
+    }
+
+    /// 将 DXMT builtin DLL/so 叠入 APFS 克隆的 `wswine-dxmt.bundle`，使 Wine 默认 builtin 搜索目录优先命中 DXMT，同时保留原版 `wswine.bundle` 供 WineD3D 回退。
+    @discardableResult
+    public func ensureDXMTBundle(fileManager: FileManager = .default) throws -> String? {
+        let sourceBundle = wineDepDir + "/wswine.bundle"
+        guard fileManager.fileExists(atPath: sourceBundle + "/bin/wine"),
+              let dxmtRoot = Self.resolveDXMTPath(in: dxmtDepDir, fileExists: { fileManager.fileExists(atPath: $0) }) else {
+            return nil
+        }
+
+        let wineMod = (try? fileManager.attributesOfItem(atPath: sourceBundle + "/bin/wine")[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let dxmtMod = (try? fileManager.attributesOfItem(atPath: dxmtRoot + "/x86_64-windows/d3d11.dll")[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let stamp = "\(sourceBundle)|\(Int(wineMod))|\(dxmtRoot)|\(Int(dxmtMod))\n"
+        let stampPath = dxmtBundlePath + "/.tsumigeya-dxmt-stamp"
+        if fileManager.fileExists(atPath: dxmtWineBinaryPath),
+           (try? String(contentsOfFile: stampPath, encoding: .utf8)) == stamp {
+            return dxmtBundlePath
+        }
+
+        let staging = wineDepDir + "/.wswine-dxmt-staging-" + UUID().uuidString
+        defer { try? fileManager.removeItem(atPath: staging) }
+        try fileManager.copyItem(atPath: sourceBundle, toPath: staging)
+
+        for subdir in ["x86_64-windows", "x86_64-unix", "i386-windows"] {
+            let srcDir = (dxmtRoot as NSString).appendingPathComponent(subdir)
+            guard let items = try? fileManager.contentsOfDirectory(atPath: srcDir), !items.isEmpty else { continue }
+            let dstDir = (staging as NSString).appendingPathComponent("lib/wine/\(subdir)")
+            try fileManager.createDirectory(atPath: dstDir, withIntermediateDirectories: true)
+            for item in items where !item.hasPrefix(".") {
+                let src = (srcDir as NSString).appendingPathComponent(item)
+                let dst = (dstDir as NSString).appendingPathComponent(item)
+                if fileManager.fileExists(atPath: dst) {
+                    try fileManager.removeItem(atPath: dst)
+                }
+                try fileManager.copyItem(atPath: src, toPath: dst)
+            }
+        }
+
+        try stamp.write(toFile: staging + "/.tsumigeya-dxmt-stamp", atomically: true, encoding: .utf8)
+        if fileManager.fileExists(atPath: dxmtBundlePath) {
+            try fileManager.removeItem(atPath: dxmtBundlePath)
+        }
+        try fileManager.moveItem(atPath: staging, toPath: dxmtBundlePath)
+        return dxmtBundlePath
+    }
+
+    /// 已有容器在 DXMT 与 WineD3D 间切换或首次升级时，同步 `system32`/`syswow64` 内的图形 DLL，免去重置容器。
+    public static func syncGraphicsDLLs(
+        forBinary binary: String,
+        prefix: String,
+        fileManager: FileManager = .default
+    ) {
+        let wineRoot = ((binary as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent
+        let wineLib = (wineRoot as NSString).appendingPathComponent("lib/wine")
+        let mappings: [(srcArch: String, dstSubdir: String, dlls: [String])] = [
+            ("x86_64-windows", "drive_c/windows/system32", ["d3d10core.dll", "d3d11.dll", "dxgi.dll", "winemetal.dll"]),
+            ("i386-windows", "drive_c/windows/syswow64", ["d3d10core.dll", "d3d11.dll", "dxgi.dll", "winemetal.dll"]),
+        ]
+        for mapping in mappings {
+            let dstDir = (prefix as NSString).appendingPathComponent(mapping.dstSubdir)
+            guard fileManager.fileExists(atPath: dstDir) else { continue }
+            let srcDir = (wineLib as NSString).appendingPathComponent(mapping.srcArch)
+            for dll in mapping.dlls {
+                let src = (srcDir as NSString).appendingPathComponent(dll)
+                let dst = (dstDir as NSString).appendingPathComponent(dll)
+                guard fileManager.fileExists(atPath: src) else { continue }
+                let srcSize = (try? fileManager.attributesOfItem(atPath: src)[.size] as? NSNumber)?.int64Value
+                let dstSize = (try? fileManager.attributesOfItem(atPath: dst)[.size] as? NSNumber)?.int64Value
+                if srcSize != nil && srcSize == dstSize { continue }
+                try? fileManager.removeItem(atPath: dst)
+                try? fileManager.copyItem(atPath: src, toPath: dst)
+            }
+        }
     }
 
     public var wineserverPath: String {
@@ -375,12 +478,34 @@ public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
         return "CrossOver"
     }
 
+    public var crossOverRootPath: String {
+        (appPath as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver")
+    }
+
+    public var wineLoaderPath: String {
+        (crossOverRootPath as NSString).appendingPathComponent("bin/wineloader")
+    }
+
+    public var wineWrapperPath: String {
+        (crossOverRootPath as NSString).appendingPathComponent("bin/wine")
+    }
+
+    /// 优先调用真正的 Mach-O `bin/wineloader` 以直接识别独立 `WINEPREFIX`，避免 `bin/wine` 包装脚本强找 CrossOver 默认瓶子。
     public var wineBinaryPath: String {
-        (appPath as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver/bin/wine")
+        resolveWineBinary()
+    }
+
+    public func resolveWineBinary(
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> String {
+        if fileExists(wineLoaderPath) {
+            return wineLoaderPath
+        }
+        return wineWrapperPath
     }
 
     public var wineserverPath: String {
-        (appPath as NSString).appendingPathComponent("Contents/SharedSupport/CrossOver/bin/wineserver")
+        (crossOverRootPath as NSString).appendingPathComponent("bin/wineserver")
     }
 
     public var dxmtLibraryPath: String? { nil }
@@ -388,7 +513,8 @@ public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
     public func isAvailable(
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Bool {
-        fileExists(wineBinaryPath) && fileExists(wineserverPath)
+        let binary = resolveWineBinary(fileExists: fileExists)
+        return fileExists(binary) && fileExists(wineserverPath)
     }
 
     public func environment(
@@ -396,8 +522,18 @@ public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
         options: WineLaunchOptions,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [String: String] {
-        _ = fileExists
-        return ManagedWineBackend.baseEnvironment(prefix: prefix, options: options)
+        var env = ManagedWineBackend.baseEnvironment(prefix: prefix, options: options)
+        env["CX_ROOT"] = crossOverRootPath
+        let libPaths = [
+            (crossOverRootPath as NSString).appendingPathComponent("lib"),
+            (crossOverRootPath as NSString).appendingPathComponent("lib64"),
+        ].filter(fileExists)
+        if !libPaths.isEmpty {
+            let joined = libPaths.joined(separator: ":")
+            env["TSUMIGEYA_WINE_FRAMEWORKS"] = joined
+            env["DYLD_FALLBACK_LIBRARY_PATH"] = "\(joined):/usr/lib"
+        }
+        return env
     }
 
     public static func defaultSearchPaths(homeDirectory: String = NSHomeDirectory()) -> [String] {

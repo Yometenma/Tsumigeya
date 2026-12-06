@@ -64,6 +64,7 @@ public enum Launcher {
             }
             do {
                 try FileManager.default.createDirectory(atPath: (prefix as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                ManagedWineBackend.syncGraphicsDLLs(forBinary: plan.binary, prefix: prefix)
                 try WineRuntime.prepareFonts(prefix: prefix)
                 if let wineOptions = plan.wineOptions {
                     try WineRuntime.prepareConfigRegistry(prefix: prefix, options: wineOptions)

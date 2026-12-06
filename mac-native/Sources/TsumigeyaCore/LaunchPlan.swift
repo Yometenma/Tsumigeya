@@ -128,7 +128,9 @@ public enum LaunchPlanner {
 
         switch WineRuntime.canonicalEngine(engine) {
         case "wine":
-            return WineRuntime.plan(ctx, fileExists: fileExists, listDir: listDir)
+            return WineRuntime.plan(
+                ctx, fileExists: fileExists, listDir: listDir,
+                performPreparation: performPreparation)
         case "nwjs", "tyrano":
             return nwjsPlan(
                 ctx, engine: engine, fileExists: fileExists,

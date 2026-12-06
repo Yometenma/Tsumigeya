@@ -753,4 +753,81 @@ struct WineRuntimeTests {
         #expect(diagnosis.items.contains { $0.id == "wine-d3d12-crossover" })
     }
 
+    @Test("DXMT 叠层 bundle 生成、按图形后端选二进制，以及已有容器图形 DLL 同步")
+    func dxmtBundleOverlayAndSyncGraphicsDLLs() throws {
+        let root = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let exe = root.appendingPathComponent("Game.exe")
+        try wineTestPE().write(to: exe)
+
+        let wsBundle = root.appendingPathComponent("modules/wine/deps/wine/wswine.bundle")
+        try FileManager.default.createDirectory(at: wsBundle.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: wsBundle.appendingPathComponent("lib/wine/x86_64-windows"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: wsBundle.appendingPathComponent("lib/wine/x86_64-unix"), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: wsBundle.appendingPathComponent("bin/wine"))
+        try Data("#!/bin/sh\n".utf8).write(to: wsBundle.appendingPathComponent("bin/wineserver"))
+        try Data("wined3d-d3d11".utf8).write(to: wsBundle.appendingPathComponent("lib/wine/x86_64-windows/d3d11.dll"))
+        try Data("wined3d-dxgi".utf8).write(to: wsBundle.appendingPathComponent("lib/wine/x86_64-windows/dxgi.dll"))
+
+        let dxmtRoot = root.appendingPathComponent("modules/wine/deps/dxmt/v0.80")
+        try FileManager.default.createDirectory(at: dxmtRoot.appendingPathComponent("x86_64-windows"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dxmtRoot.appendingPathComponent("x86_64-unix"), withIntermediateDirectories: true)
+        try Data("dxmt-d3d11-larger-payload".utf8).write(to: dxmtRoot.appendingPathComponent("x86_64-windows/d3d11.dll"))
+        try Data("dxmt-dxgi-larger-payload".utf8).write(to: dxmtRoot.appendingPathComponent("x86_64-windows/dxgi.dll"))
+        try Data("dxmt-winemetal".utf8).write(to: dxmtRoot.appendingPathComponent("x86_64-windows/winemetal.dll"))
+        try Data("winemetal-so".utf8).write(to: dxmtRoot.appendingPathComponent("x86_64-unix/winemetal.so"))
+
+        let ctx = LaunchContext(
+            folder: root.path, gamePath: exe.path, gameArgs: [:],
+            gameTitle: "UnityGame", dataDir: root.path, arch: "arm64", gameID: "u1"
+        )
+        let dxmtPlan = try WineRuntime.plan(
+            ctx,
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] },
+            performPreparation: true
+        ).get()
+        #expect(dxmtPlan.binary.hasSuffix("/wswine-dxmt.bundle/bin/wine"))
+
+        let prefix = root.appendingPathComponent("wine-prefixes/p1")
+        let sys32 = prefix.appendingPathComponent("drive_c/windows/system32")
+        try FileManager.default.createDirectory(at: sys32, withIntermediateDirectories: true)
+        try Data("wined3d-d3d11".utf8).write(to: sys32.appendingPathComponent("d3d11.dll"))
+
+        ManagedWineBackend.syncGraphicsDLLs(forBinary: dxmtPlan.binary, prefix: prefix.path)
+        #expect(try Data(contentsOf: sys32.appendingPathComponent("d3d11.dll")) == Data("dxmt-d3d11-larger-payload".utf8))
+        #expect(try Data(contentsOf: sys32.appendingPathComponent("winemetal.dll")) == Data("dxmt-winemetal".utf8))
+
+        let wined3dCtx = LaunchContext(
+            folder: root.path, gamePath: exe.path, gameArgs: ["graphicsBackend": .string("wined3d")],
+            gameTitle: "UnityGame", dataDir: root.path, arch: "arm64", gameID: "u1"
+        )
+        let wined3dPlan = try WineRuntime.plan(
+            wined3dCtx,
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] },
+            performPreparation: true
+        ).get()
+        #expect(wined3dPlan.binary.hasSuffix("/wswine.bundle/bin/wine"))
+        ManagedWineBackend.syncGraphicsDLLs(forBinary: wined3dPlan.binary, prefix: prefix.path)
+        #expect(try Data(contentsOf: sys32.appendingPathComponent("d3d11.dll")) == Data("wined3d-d3d11".utf8))
+    }
+
+    @Test("CrossOver 优先使用 bin/wineloader 并注入 CX_ROOT 与共享库路径")
+    func crossOverPrefersWineloaderAndExportsRoot() throws {
+        let root = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let cxRoot = root.appendingPathComponent("CrossOver.app/Contents/SharedSupport/CrossOver")
+        try FileManager.default.createDirectory(at: cxRoot.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cxRoot.appendingPathComponent("lib"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cxRoot.appendingPathComponent("lib64"), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: cxRoot.appendingPathComponent("bin/wine"))
+        try Data("#!/bin/sh\n".utf8).write(to: cxRoot.appendingPathComponent("bin/wineloader"))
+        try Data("#!/bin/sh\n".utf8).write(to: cxRoot.appendingPathComponent("bin/wineserver"))
+
+        let backend = CrossOverWineBackend(appPath: root.appendingPathComponent("CrossOver.app").path, version: "26.0")
+        #expect(backend.wineBinaryPath.hasSuffix("/bin/wineloader"))
+        let env = backend.environment(prefix: "/tmp/p", options: WineLaunchOptions())
+        #expect(env["CX_ROOT"] == cxRoot.path)
+        #expect(env["TSUMIGEYA_WINE_FRAMEWORKS"] == "\(cxRoot.path)/lib:\(cxRoot.path)/lib64")
+    }
+
 }

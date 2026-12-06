@@ -293,7 +293,8 @@ public enum WineRuntime {
         _ ctx: LaunchContext,
         backend: (any WineBackend)? = nil,
         fileExists: (String) -> Bool,
-        listDir: (String) -> [String]
+        listDir: (String) -> [String],
+        performPreparation: Bool = false
     ) -> Result<LaunchPlan, LaunchFailure> {
         let options: WineLaunchOptions
         switch parseOptions(from: ctx.gameArgs) {
@@ -309,7 +310,13 @@ public enum WineRuntime {
         )
         let binary: String
         if let managed = resolvedBackend as? ManagedWineBackend {
-            binary = ManagedWineBackend.resolveWineBinary(in: managed.wineDepDir, fileExists: fileExists)
+            binary = managed.resolveWineBinary(
+                for: options,
+                prepareDXMT: performPreparation,
+                fileExists: fileExists
+            )
+        } else if let crossover = resolvedBackend as? CrossOverWineBackend {
+            binary = crossover.resolveWineBinary(fileExists: fileExists)
         } else if let custom = resolvedBackend as? CustomWineBackend {
             binary = CustomWineBackend.resolveWineBinary(from: custom.configuredPath, fileExists: fileExists)
         } else {
