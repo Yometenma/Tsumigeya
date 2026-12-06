@@ -1,0 +1,156 @@
+// 原子 JSON 存储：校验旧文件 → 备份 .tsumigeya-bak → .atomic 写入；损坏原件改名为 .corrupt-* 保留。
+import Foundation
+
+/// 一次读盘的结果。
+public enum LoadResult<Value: Sendable>: Sendable {
+    /// 读到了并且能解析。
+    case loaded(Value)
+    /// 文件不存在（正常状态，不是错误：首次运行就是这样）
+    case missing
+    /// 文件存在但读不出/解析失败。`backupPath` 是改名保留的那份。
+    case corrupt(LoadFailure)
+
+    /// 是否「没有文件」。测试与调用方都用它判，不用自己 switch。
+    public var isMissing: Bool {
+        if case .missing = self { return true }
+        return false
+    }
+
+    /// 是否损坏。
+    public var isCorrupt: Bool {
+        if case .corrupt = self { return true }
+        return false
+    }
+
+    /// 取出成功值（没有就 nil）。
+    public var value: Value? {
+        if case .loaded(let v) = self { return v }
+        return nil
+    }
+}
+
+// 只在 `Value: Equatable` 时提供 `==`。
+// 不能无条件加 —— `LoadResult` 本身不要求 Equatable，否则所有调用点都要跟着受限。
+extension LoadResult: Equatable where Value: Equatable {}
+
+public struct LoadFailure: Sendable, Equatable {
+    public let path: String
+    /// 改名后的保留路径（读到坏内容时不会静默删除）。
+    public let backupPath: String?
+    public let reason: String
+}
+
+public enum JSONStore {
+
+    /// 读 JSON 文件。
+    ///
+    /// - Parameter decoder: 注入用。默认给一个宽松的 decoder。
+    public static func load<T: Decodable & Sendable>(
+        _ type: T.Type,
+        from url: URL,
+        fileManager: FileManager = .default,
+        decoder: JSONDecoder = JSONStore.defaultDecoder,
+        quarantineCorrupt: Bool = true
+    ) -> LoadResult<T> {
+        guard fileManager.fileExists(atPath: url.path) else {
+            return .missing
+        }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return .corrupt(.init(path: url.path, backupPath: nil,
+                                  reason: "unreadable: \(error.localizedDescription)"))
+        }
+
+        // 空文件按「还没有内容」处理，不算损坏。
+        // 理由：应用首次启动时可能先 create 了一个空文件（或上一次写被中断在 create 之后）。
+        // 这与「读到乱码」是两种处境：空 = 没有数据，乱码 = 有数据但坏了。
+        if data.isEmpty {
+            return .missing
+        }
+
+        do {
+            return .loaded(try decoder.decode(T.self, from: data))
+        } catch {
+            let backupPath = quarantineCorrupt
+                ? quarantine(url, fileManager: fileManager)
+                : nil
+            return .corrupt(.init(path: url.path, backupPath: backupPath,
+                                  reason: "decode failed: \(error)"))
+        }
+    }
+
+    /// 原子写：备份 `.bak` → 写 `.tmp` → rename。
+    ///
+    /// - Returns: 成功时返回 nil，失败时返回错误描述（不抛，调用方要能继续）
+    public static func save<T: Encodable>(
+        _ value: T,
+        to url: URL,
+        fileManager: FileManager = .default,
+        encoder: JSONEncoder = JSONStore.defaultEncoder
+    ) -> String? {
+        let data: Data
+        do {
+            data = try encoder.encode(value)
+        } catch {
+            return "encode failed: \(error)"
+        }
+
+        let bak = Backup.path(for: url)
+
+        if fileManager.fileExists(atPath: url.path) {
+            do {
+                let previous = try Data(contentsOf: url)
+                // 不用损坏内容覆盖备份，也不允许普通保存覆盖损坏的原件。
+                _ = try JSONDecoder().decode(JSONValue.self, from: previous)
+                try previous.write(to: bak, options: .atomic)
+            } catch {
+                // 备份失败就不继续：没有回退点的新写入，风险高于收益。
+                return "backup failed: \(error.localizedDescription)"
+            }
+        }
+
+        do {
+            // .atomic 在同目录内替换；先 remove 再 move 会留下正式文件消失的窗口。
+            try data.write(to: url, options: .atomic)
+            return nil
+        } catch {
+            return "rename failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// 把坏文件改名保留（绝不删除）。
+    /// - Returns: 改名后的路径；改名失败时返回 nil（原文件原地不动）。
+    private static func quarantine(_ url: URL, fileManager: FileManager) -> String? {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let corrupt = url.deletingPathExtension()
+            .appendingPathExtension("corrupt-\(stamp)")
+        do {
+            try fileManager.moveItem(at: url, to: corrupt)
+            return corrupt.path
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - 默认编解码器
+
+    /// 默认 Encoder：输出可读的 JSON（带缩进 + 中文不转义）。
+    ///
+    /// 这些 JSON 是用户会打开看的数据文件（`games.json` 里全是日文/中文游戏名），
+    /// `\u65e5` 那种形式人眼没法读，也让手动修一下变得不可能。
+    public static var defaultEncoder: JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return e
+    }
+
+    /// 默认 Decoder：宽容（未知字段忽略）。
+    public static var defaultDecoder: JSONDecoder {
+        let d = JSONDecoder()
+        return d
+    }
+}

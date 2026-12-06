@@ -1,0 +1,10 @@
+# 统一文本行尾；脚本必须使用 LF。
+* text=auto eol=lf
+
+# 二进制资源不做文本转换。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.icns binary
+*.zip binary
+*.dmg binary

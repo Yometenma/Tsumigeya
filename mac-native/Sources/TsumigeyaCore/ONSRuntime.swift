@@ -1,0 +1,141 @@
+// NScripter（ONS）运行时的附属判据：参数 schema、脚本编码探测、字体回落。
+//
+// 这三项都决定能否启动：编码错则满屏乱码，缺字体则一个字都画不出来。
+// ONSyuri 的 `--enc` 默认 gbk，不显式传入会把日文原版跑成乱码，因此编码必须自行探测。
+import Foundation
+
+public enum ONSRuntime {
+
+    /// manifest 里的参数 schema（安装引擎时写进 `modules/nscripter/manifest.json`）。
+    ///
+    /// `--enc` 默认 gbk，而 DLsite 上多数是日文原版（SJIS），所以 `encoding`
+    /// 默认值必须是 auto（探测），不能是任何具体编码。
+    public static let argumentSchema: [String: JSONValue] = [
+        "encoding": .object([
+            "type": .string("dropdown"),
+            "label": .string("Script Encoding"),
+            "default": .string("auto"),
+        ]),
+        "fullscreen": .object([
+            "type": .string("boolean"),
+            "label": .string("Start in Fullscreen"),
+            "default": .bool(false),
+        ]),
+    ]
+
+    /// 脚本编码选项。
+    public enum Encoding: String, Sendable, CaseIterable {
+        case auto
+        case sjis
+        case gbk
+        case utf8
+
+        /// 传给 `--enc:` 的值。
+        ///
+        /// `auto` 没有对应取值，必须在构造启动参数前解析成具体编码，
+        /// 否则 ONSyuri 用它自己的默认值（gbk），日文原版乱码。
+        public var flag: String? {
+            self == .auto ? nil : rawValue
+        }
+    }
+
+    /// 把 `gameArgs.encoding` 解析成真正要传的编码。
+    ///
+    /// - Returns: 永远返回具体编码（不会是 `.auto`）
+    public static func resolveEncoding(
+        gameArgs: [String: JSONValue],
+        folder: String,
+        readFile: (String) -> Data?
+    ) -> Encoding {
+        let raw = gameArgs["encoding"]?.stringValue ?? ""
+        if let explicit = Encoding(rawValue: raw), let flag = explicit.flag {
+            return Encoding(rawValue: flag) ?? .sjis
+        }
+        return detectEncoding(folder: folder, readFile: readFile)
+    }
+
+    /// 按明文脚本或 XOR 0x84 解密后的 `nscript.dat` 探测编码：UTF-8 → GBK 首字节区（0xB0–0xDF）→ Shift_JIS。
+    public static func detectEncoding(
+        folder: String, readFile: (String) -> Data?
+    ) -> Encoding {
+        for name in ["0.txt", "00.txt"] {
+            let path = (folder as NSString).appendingPathComponent(name)
+            guard let data = readFile(path), !data.isEmpty else { continue }
+            return judge(data)
+        }
+
+        // 没有明文脚本时看加密的 nscript.dat（解密后同样按上面的判据）
+        let locked = (folder as NSString).appendingPathComponent("nscript.dat")
+        if let data = readFile(locked), !data.isEmpty {
+            return judge(decryptNscript(data))
+        }
+        return .sjis
+    }
+
+    /// `nscript.dat` 的解密：ONS 的 encrypt_mode 1 就是每个字节 XOR 0x84。
+    ///
+    /// 只看前 64KB 就够判断编码；9MB 级的脚本不必整个搬进内存。
+    static func decryptNscript(_ data: Data, limit: Int = 64 * 1024) -> Data {
+        Data(data.prefix(limit).map { $0 ^ 0x84 })
+    }
+
+    /// 对一段脚本文本字节做编码判断（明文与解密后共用）。
+    static func judge(_ data: Data) -> Encoding {
+        let head = data.prefix(64 * 1024)
+        if hasNonASCII(head), String(data: head, encoding: .utf8) != nil {
+            return .utf8
+        }
+        if hasGBKOnlyLeadByte(head) {
+            return .gbk
+        }
+        return .sjis
+    }
+
+    static func hasNonASCII(_ data: Data) -> Bool {
+        data.contains { $0 >= 0x80 }
+    }
+
+    /// 是否出现 GBK 独有的双字节首字节（0xB0–0xDF）。
+    ///
+    /// 只看「高位字节后面还跟着一个字节」的位置，避免把行尾的孤立字节当信号。
+    static func hasGBKOnlyLeadByte(_ data: Data) -> Bool {
+        let bytes = [UInt8](data)
+        var i = 0
+        while i + 1 < bytes.count {
+            let b = bytes[i]
+            if b < 0x80 {
+                i += 1
+                continue
+            }
+            if (0xB0...0xDF).contains(b) && (0xA1...0xFE).contains(bytes[i + 1]) {
+                return true
+            }
+            i += 2
+        }
+        return false
+    }
+
+    /// 游戏的 prefer 字体文件：先看游戏目录自带的 `default.ttf`，没有则回落到系统字体。
+    ///
+    /// 不传 `-f` 时 ONScripter 在 cwd（即游戏目录）查找 `default.ttf`，自带字体的游戏无需此项。
+    ///
+    /// `.ttf` 优先于 `.ttc`：`PingFang.ttc` 会让 SDL_ttf 报 `can't open font file` 后退出，
+    /// `Supplemental/Arial Unicode.ttf` 可正常渲染日文假名与汉字。
+    ///
+    /// - Returns: `nil` = 交给运行时按 cwd 查找
+    public static func fontArgument(
+        folder: String, fileExists: (String) -> Bool
+    ) -> String? {
+        let bundled = (folder as NSString).appendingPathComponent("default.ttf")
+        if fileExists(bundled) { return nil }
+
+        for candidate in [
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+            "/System/Library/Fonts/Supplemental/Songti.ttc",
+            "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        ] where fileExists(candidate) {
+            return candidate
+        }
+        return nil
+    }
+}
