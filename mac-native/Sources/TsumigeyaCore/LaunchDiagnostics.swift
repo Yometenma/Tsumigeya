@@ -179,6 +179,12 @@ public enum LaunchDiagnostics {
         if game.gameEngine == "wine" {
             add("wine-prefix", .notice, L10n.string("独立 Windows 环境"),
                 WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity))
+            let logPath = WineRuntime.lastLaunchLogPath(
+                dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
+            if fileExists(logPath) {
+                add("wine-last-log", .notice, L10n.string("最近一次启动日志"), logPath,
+                    action: L10n.string("游戏闪退或黑屏时可查看此日志定位错误原因。"))
+            }
             add("wine-compatibility", .notice, L10n.string("Windows 兼容运行"),
                 L10n.string("支持通过 Wine 运行 Windows 程序；具体游戏兼容性取决于程序及其依赖，不支持 Windows 专用驱动。首次启动会初始化环境。"))
             if arch == "arm64" && !WineRuntime.rosettaAvailable() {

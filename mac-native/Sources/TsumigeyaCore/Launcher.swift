@@ -67,6 +67,8 @@ public enum Launcher {
                 try WineRuntime.prepareFonts(prefix: prefix)
                 let status = URL(fileURLWithPath: prefix + ".exit")
                 if FileManager.default.fileExists(atPath: status.path) { try FileManager.default.removeItem(at: status) }
+                let phase = URL(fileURLWithPath: WineRuntime.phasePath(for: prefix))
+                if FileManager.default.fileExists(atPath: phase.path) { try FileManager.default.removeItem(at: phase) }
             } catch { return .failure(.spawnFailed(message: String(format: L10n.string("无法准备 Wine 运行环境：%@"), "\(error.localizedDescription)"))) }
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
             process.arguments = [WineRuntime.supervisor, plan.binary] + plan.args

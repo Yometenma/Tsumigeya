@@ -1,6 +1,9 @@
 // 启动、停止、诊断与运行状态轮询；NW.js 版本切换建议与 Wine 环境配置也在这里。
 // 这一组都真的碰进程，与游戏库读写、设置落盘不是一回事。
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
 import TsumigeyaCore
 
 @MainActor
@@ -65,6 +68,26 @@ extension AppStore {
             if outcome.ok, let pid = outcome.pid {
                 runningGames[game.id] = pid
                 playSessionStarts[game.id] = Date()
+                if game.gameEngine == "wine" {
+                    let prefix = WineRuntime.prefix(
+                        dataDir: dataDir,
+                        folder: DetectPath.gameDirForFiles(game.gamePath),
+                        gameID: game.wineEnvironmentIdentity
+                    )
+                    if let currentPhase = WineRuntime.phase(
+                        dataDir: dataDir,
+                        folder: DetectPath.gameDirForFiles(game.gamePath),
+                        gameID: game.wineEnvironmentIdentity
+                    ) {
+                        wineLaunchPhases[game.id] = currentPhase
+                    } else if !FileManager.default.fileExists(atPath: prefix + "/system.reg") {
+                        wineLaunchPhases[game.id] = .initializing
+                    } else {
+                        wineLaunchPhases[game.id] = .running
+                    }
+                } else {
+                    wineLaunchPhases.removeValue(forKey: game.id)
+                }
                 // 记下这次用的版本与启动时间：进程若很快消失，`refreshRunning` 据此给出换版本建议。
                 if game.gameEngine == "nwjs" || game.gameEngine == "tyrano" {
                     launchAttempts[game.id] = (
@@ -103,14 +126,35 @@ extension AppStore {
             return
         }
         lastLaunchFailure.removeValue(forKey: game.id)
-        let binary = WineRuntime.binary(dataDir)
-        let prefix = WineRuntime.prefix(dataDir: dataDir, folder: DetectPath.gameDirForFiles(game.gamePath), gameID: game.wineEnvironmentIdentity)
-        let locale = game.gameArgs?["locale"]?.stringValue ?? "zh_CN.UTF-8"
-        let plan = LaunchPlan(binary: binary, args: ["winecfg"], cwd: DetectPath.gameDirForFiles(game.gamePath), engine: "wine",
-                              environment: ["WINEPREFIX": prefix, "WINEDEBUG": "-all", "LANG": locale, "LC_ALL": locale, "WINEDLLOVERRIDES": "winemenubuilder.exe=d"])
+        let backend = WineRuntime.backend(dataDir: dataDir)
+        let binary = backend.wineBinaryPath
+        let folder = DetectPath.gameDirForFiles(game.gamePath)
+        let prefix = WineRuntime.prefix(dataDir: dataDir, folder: folder, gameID: game.wineEnvironmentIdentity)
+        let options = (try? WineRuntime.parseOptions(from: game.gameArgs ?? [:]).get()) ?? WineLaunchOptions()
+        let plan = LaunchPlan(binary: binary, args: ["winecfg"], cwd: folder, engine: "wine",
+                              environment: backend.environment(prefix: prefix, options: options))
         let outcome = Launcher.launch(plan)
-        if outcome.ok, let pid = outcome.pid { runningGames[game.id] = pid; startRunningPoll() }
-        else { lastLaunchFailure[game.id] = outcome.detail }
+        if outcome.ok, let pid = outcome.pid {
+            runningGames[game.id] = pid
+            wineLaunchPhases[game.id] = FileManager.default.fileExists(atPath: prefix + "/system.reg") ? .running : .initializing
+            startRunningPoll()
+        } else { lastLaunchFailure[game.id] = outcome.detail }
+    }
+
+    func revealWineLastLaunchLog(for game: GameRecord) {
+        guard game.gameEngine == "wine" else { return }
+        let path = WineRuntime.lastLaunchLogPath(
+            dataDir: dataDir,
+            folder: DetectPath.gameDirForFiles(game.gamePath),
+            gameID: game.wineEnvironmentIdentity
+        )
+        guard FileManager.default.fileExists(atPath: path) else {
+            showToast(L("尚未生成启动日志，请先启动一次游戏。"), systemImage: "doc.text")
+            return
+        }
+        #if canImport(AppKit)
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        #endif
     }
 
     /// 只读检查游戏、引擎运行时和启动计划，不执行 mkxp-z 的准备写入。
@@ -135,6 +179,7 @@ extension AppStore {
             guard runningGames[game.id] == pid else { return }
             if stopped {
                 runningGames.removeValue(forKey: game.id)
+                wineLaunchPhases.removeValue(forKey: game.id)
                 finishPlaySession(gameID: game.id)
             } else {
                 lastLaunchFailure[game.id] = String(format: L("停止失败：进程 %@ 没退出"), "\(pid)")
@@ -150,8 +195,26 @@ extension AppStore {
         for (id, pid) in runningGames where processes.isAlive(pid: pid) {
             alive[id] = pid
         }
+        var updatedPhases: [String: WineLaunchPhase] = [:]
+        for id in alive.keys {
+            if let game = game(id: id), game.gameEngine == "wine" {
+                if let phase = WineRuntime.phase(
+                    dataDir: dataDir,
+                    folder: DetectPath.gameDirForFiles(game.gamePath),
+                    gameID: game.wineEnvironmentIdentity
+                ) {
+                    updatedPhases[id] = phase
+                } else if let existing = wineLaunchPhases[id] {
+                    updatedPhases[id] = existing
+                }
+            }
+        }
+        if updatedPhases != wineLaunchPhases {
+            wineLaunchPhases = updatedPhases
+        }
         if alive != runningGames {
             for id in runningGames.keys where alive[id] == nil {
+                wineLaunchPhases.removeValue(forKey: id)
                 finishPlaySession(gameID: id)
                 // 「刚起来就没了」= 这个运行时压根没跑起来，可以建议换版本。存活时长用启动时刻算，
                 // 不是用「现在」：玩了几小时再关不算失败。
@@ -170,7 +233,7 @@ extension AppStore {
                 if let game = game(id: id), game.gameEngine == "wine",
                    let code = WineRuntime.lastExit(dataDir: dataDir, folder: DetectPath.gameDirForFiles(game.gamePath), gameID: game.wineEnvironmentIdentity),
                    code != 0 && code != 143 {
-                    lastLaunchFailure[id] = String(format: L("Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境及游戏所需依赖。"), "\(code)")
+                    lastLaunchFailure[id] = String(format: L("Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境或查看最近启动日志排查原因。"), "\(code)")
                 }
             }
             runningGames = alive

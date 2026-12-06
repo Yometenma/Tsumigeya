@@ -66,8 +66,9 @@ public enum LibraryIntake {
             }
         }
         guard let engine else { return nil }
+        let wineEntries = engine.folder == "wine" ? WineRuntime.primaryExecutables(in: url.path) : []
         return Candidate(folder: url.path, title: DetectPath.isAppBundle(url.path) ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent,
-                         engine: engine.folder, entryPath: engine.folder == "wine" && WineRuntime.executables(in: url.path).count == 1 ? WineRuntime.executables(in: url.path)[0] : "")
+                         engine: engine.folder, entryPath: wineEntries.count == 1 ? wineEntries[0] : "")
     }
 
     /// 命中后不进入资源子目录；不跟随子目录符号链接，限制深度及目录总量。

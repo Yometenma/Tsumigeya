@@ -19,7 +19,12 @@
 "RPG Maker 2000／2003 数据库当前只读，不能写回。" = "The RPG Maker 2000／2003 database is currently read-only.";
 "Responses · 支持原生或独立搜索" = "Responses · Supports native or standalone search";
 "Windows 启动文件" = "Windows Launch File";
-"Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境及游戏所需依赖。" = "The Windows program exited (exit code %@). Check the launch file, the locale, and the dependencies the game needs.";
+"Windows 程序已退出（退出码 %@）。请检查启动文件、语言环境或查看最近启动日志排查原因。" = "The Windows program exited (code %@). Check the executable, locale, or the last launch log for details.";
+"尚未生成启动日志，请先启动一次游戏。" = "No launch log yet. Launch the game once first.";
+"查看日志" = "View Log";
+"正在初始化 Windows 环境…" = "Initializing Windows environment…";
+"正在初始化环境" = "Initializing";
+"正在首次初始化 Windows 环境，通常需要 10–30 秒，请稍候…" = "Initializing the Windows environment for the first time (usually takes 10–30 seconds)…";
 "Wine 正在安装，请等待安装结束后再启动。" = "Wine is installing; wait for it to finish before launching.";
 "Wine 正在安装，请等待安装结束后再打开环境设置。" = "Wine is installing; wait for it to finish before opening environment settings.";
 "\n不会开放端口或修改防火墙。更推荐使用 HTTPS 或安全隧道。" = "\nDoes not open ports or modify the firewall. HTTPS or a secure tunnel is recommended.";

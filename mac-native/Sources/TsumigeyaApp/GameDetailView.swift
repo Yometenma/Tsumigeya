@@ -306,15 +306,17 @@ struct GameDetailView: View {
                     }
 
                     if isRunning {
+                        let isInitializingWine = game.gameEngine == "wine" && store.wineLaunchPhases[game.id] == .initializing
+                        let pillTint: Color = isInitializingWine ? .orange : .green
                         HStack(spacing: 5) {
-                            Circle().fill(Color.green).frame(width: 6, height: 6)
-                            Text(L("正在游玩"))
+                            Circle().fill(pillTint).frame(width: 6, height: 6)
+                            Text(isInitializingWine ? L("正在初始化 Windows 环境…") : L("正在游玩"))
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(pillTint)
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.green.opacity(0.14), in: Capsule())
+                        .background(pillTint.opacity(0.14), in: Capsule())
                     }
                 }
 
@@ -650,6 +652,11 @@ struct GameDetailView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
+                        if game.gameEngine == "wine" {
+                            Button(L("查看日志")) { store.revealWineLastLaunchLog(for: game) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
                         Button(L("检查启动条件")) { showsDiagnostics = true }
                             .buttonStyle(.bordered)
                             .controlSize(.small)

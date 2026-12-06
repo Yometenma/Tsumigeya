@@ -4,16 +4,34 @@ import CoreText
 
 /// Wine 是后备启动方式；只有没有匹配到专用运行时的 Windows 程序才使用它。
 public enum WineRuntime {
+    public static let defaultLocale = "ja_JP.UTF-8"
+    public static let supportedLocales = ["ja_JP.UTF-8", "zh_CN.UTF-8", "en_US.UTF-8"]
+
+    private static let unityAuxiliaryExecutables: Set<String> = [
+        "unitycrashhandler64.exe",
+        "unitycrashhandler32.exe",
+    ]
+
     public static func canonicalEngine(_ engine: String) -> String {
         ["unity", "rpgbakin", "wolfrpg"].contains(engine) ? "wine" : engine
     }
 
-    public static func binary(_ dataDir: String) -> String {
-        BinaryPaths.depsDir(dataDir, "wine", "wine") + "/Wine Devel.app/Contents/Resources/wine/bin/wine"
+    public static func backend(dataDir: String) -> ManagedWineBackend {
+        ManagedWineBackend(dataDir: dataDir)
+    }
+
+    public static func binary(
+        _ dataDir: String,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> String {
+        ManagedWineBackend.resolveWineBinary(
+            in: BinaryPaths.depsDir(dataDir, "wine", "wine"),
+            fileExists: fileExists
+        )
     }
 
     public static func server(for binary: String) -> String {
-        (binary as NSString).deletingLastPathComponent + "/wineserver"
+        ManagedWineBackend.server(for: binary)
     }
 
     public static func prefix(dataDir: String, folder: String, gameID: String = "") -> String {
@@ -21,6 +39,20 @@ public enum WineRuntime {
         let digest = CryptoKit.SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         // 环境和存档不能放在 modules 内，否则卸载运行时会删掉用户数据。
         return dataDir + "/wine-prefixes/" + digest
+    }
+
+    public static func lastLaunchLogPath(dataDir: String, folder: String, gameID: String = "") -> String {
+        prefix(dataDir: dataDir, folder: folder, gameID: gameID) + ".last-launch.log"
+    }
+
+    public static func phasePath(for prefix: String) -> String {
+        prefix + ".phase"
+    }
+
+    public static func phase(dataDir: String, folder: String, gameID: String = "") -> WineLaunchPhase? {
+        let path = phasePath(for: prefix(dataDir: dataDir, folder: folder, gameID: gameID))
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        return WineLaunchPhase(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     public static var supervisor: String {
@@ -45,6 +77,45 @@ public enum WineRuntime {
         return entries.sorted().map { (folder as NSString).appendingPathComponent($0) }.filter(isExecutable)
     }
 
+    public static func isUnityFolder(
+        _ folder: String,
+        listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+    ) -> Bool {
+        let entries = listDir(folder)
+        let hasPlayer = entries.contains { $0.lowercased() == "unityplayer.dll" }
+        let hasDataDir = entries.contains {
+            let lower = $0.lowercased()
+            return lower.hasSuffix("_data") && lower.count > 5
+        }
+        return hasPlayer && hasDataDir
+    }
+
+    public static func hasUnityD3D12(
+        _ folder: String,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+    ) -> Bool {
+        guard isUnityFolder(folder, listDir: listDir) else { return false }
+        if fileExists((folder as NSString).appendingPathComponent("D3D12/D3D12Core.dll"))
+            || fileExists((folder as NSString).appendingPathComponent("d3d12/D3D12Core.dll")) {
+            return true
+        }
+        let d3d12Dir = (folder as NSString).appendingPathComponent("D3D12")
+        return listDir(d3d12Dir).contains { $0.lowercased() == "d3d12core.dll" }
+    }
+
+    /// 列出目录中的主程序候选；识别到 Unity 目录时排除内置崩溃上报程序。
+    public static func primaryExecutables(
+        in folder: String,
+        listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+    ) -> [String] {
+        let isUnity = isUnityFolder(folder, listDir: listDir)
+        return listDir(folder).sorted()
+            .filter { !(isUnity && unityAuxiliaryExecutables.contains($0.lowercased())) }
+            .map { (folder as NSString).appendingPathComponent($0) }
+            .filter(isExecutable)
+    }
+
     public static func resolveEntry(folder: String, selected: String?, override: String? = nil,
                                     fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
                                     listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> Result<String, LaunchFailure> {
@@ -56,7 +127,7 @@ public enum WineRuntime {
             return .success(entry)
         }
         if let selected, fileExists(selected), isExecutable(selected) { return .success(selected) }
-        let candidates = listDir(folder).map { (folder as NSString).appendingPathComponent($0) }.filter(isExecutable)
+        let candidates = primaryExecutables(in: folder, listDir: listDir)
         guard candidates.count == 1, let entry = candidates.first else {
             return .failure(.spawnFailed(message: candidates.isEmpty
                 ? L10n.string("游戏目录中没有有效的 Windows EXE，请选择游戏的启动文件。")
@@ -65,11 +136,58 @@ public enum WineRuntime {
         return .success(entry)
     }
 
-    public static func plan(_ ctx: LaunchContext, fileExists: (String) -> Bool, listDir: (String) -> [String]) -> Result<LaunchPlan, LaunchFailure> {
-        let binary = binary(ctx.dataDir)
+    public static func parseOptions(from gameArgs: [String: JSONValue]) -> Result<WineLaunchOptions, LaunchFailure> {
+        let locale = gameArgs["locale"]?.stringValue ?? defaultLocale
+        guard supportedLocales.contains(locale) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Windows 语言环境。")))
+        }
+        let graphicsRaw = gameArgs["graphicsBackend"]?.stringValue ?? WineGraphicsBackend.auto.rawValue
+        guard let graphics = WineGraphicsBackend(rawValue: graphicsRaw) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的图形后端。")))
+        }
+        let syncRaw = gameArgs["syncMode"]?.stringValue ?? WineSyncMode.msync.rawValue
+        guard let sync = WineSyncMode(rawValue: syncRaw) else {
+            return .failure(.spawnFailed(message: L10n.string("请选择受支持的线程同步模式。")))
+        }
+        let forceD3D11: WineForceD3D11
+        if let rawValue = gameArgs["forceD3D11"] {
+            if let str = rawValue.stringValue, let parsed = WineForceD3D11(rawValue: str) {
+                forceD3D11 = parsed
+            } else if let flag = rawValue.boolValue {
+                forceD3D11 = flag ? .on : .off
+            } else {
+                return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Direct3D 11 兼容模式。")))
+            }
+        } else {
+            forceD3D11 = .auto
+        }
+        let debugLog = gameArgs["debugLog"]?.boolValue ?? false
+        return .success(WineLaunchOptions(
+            graphicsBackend: graphics,
+            syncMode: sync,
+            forceD3D11: forceD3D11,
+            locale: locale,
+            debugLog: debugLog
+        ))
+    }
+
+    public static func plan(
+        _ ctx: LaunchContext,
+        backend: (any WineBackend)? = nil,
+        fileExists: (String) -> Bool,
+        listDir: (String) -> [String]
+    ) -> Result<LaunchPlan, LaunchFailure> {
+        let resolvedBackend: any WineBackend = backend ?? ManagedWineBackend(dataDir: ctx.dataDir)
+        let binary: String
+        if let managed = resolvedBackend as? ManagedWineBackend {
+            binary = ManagedWineBackend.resolveWineBinary(in: managed.wineDepDir, fileExists: fileExists)
+        } else {
+            binary = resolvedBackend.wineBinaryPath
+        }
         guard fileExists(binary), fileExists(server(for: binary)) else {
             return .failure(.engineBinaryMissing(binary: binary))
         }
+
         let entry: String
         switch resolveEntry(folder: ctx.folder, selected: ctx.gamePath,
                             override: ctx.gameArgs["executable"]?.stringValue,
@@ -77,33 +195,85 @@ public enum WineRuntime {
         case .failure(let error): return .failure(error)
         case .success(let path): entry = path
         }
-        let arguments: [String]
+
+        var arguments: [String]
         if let value = ctx.gameArgs["arguments"] {
             guard let array = value.arrayValue, array.allSatisfy({ $0.stringValue != nil }) else {
                 return .failure(.spawnFailed(message: L10n.string("Wine 启动参数必须是字符串列表，每一项单独填写。")))
             }
             arguments = array.compactMap(\.stringValue)
         } else { arguments = [] }
-        let locale = ctx.gameArgs["locale"]?.stringValue ?? "zh_CN.UTF-8"
-        guard ["zh_CN.UTF-8", "ja_JP.UTF-8", "en_US.UTF-8"].contains(locale) else {
-            return .failure(.spawnFailed(message: L10n.string("请选择受支持的 Windows 语言环境。")))
+
+        let options: WineLaunchOptions
+        switch parseOptions(from: ctx.gameArgs) {
+        case .failure(let error): return .failure(error)
+        case .success(let parsed): options = parsed
         }
+
+        let entryDir = (entry as NSString).deletingLastPathComponent
+        let shouldForceD3D11: Bool
+        switch options.forceD3D11 {
+        case .on:
+            shouldForceD3D11 = true
+        case .off:
+            shouldForceD3D11 = false
+        case .auto:
+            shouldForceD3D11 = hasUnityD3D12(entryDir, fileExists: fileExists, listDir: listDir)
+        }
+        if shouldForceD3D11 && !arguments.contains(where: { $0.lowercased().hasPrefix("-force-") }) {
+            arguments.append("-force-d3d11")
+        }
+
         let prefix = prefix(dataDir: ctx.dataDir, folder: ctx.folder, gameID: ctx.gameID)
+        let environment = resolvedBackend.environment(prefix: prefix, options: options, fileExists: fileExists)
         return .success(LaunchPlan(binary: binary, args: [entry] + arguments,
-                                   cwd: (entry as NSString).deletingLastPathComponent, engine: "wine",
-                                   environment: ["WINEPREFIX": prefix, "WINEDEBUG": "-all", "LANG": locale, "LC_ALL": locale,
-                                                 "WINEDLLOVERRIDES": "winemenubuilder.exe=d"]))
+                                   cwd: entryDir, engine: "wine",
+                                   environment: environment))
     }
 
-    /// 仅供新建环境使用；不覆盖用户后来安装的字体或 Windows 配置。
-    public static func prepareFonts(prefix: String, fileManager: FileManager = .default) throws {
-        let families = CTFontManagerCopyAvailableFontFamilyNames() as! [String]
-        guard !fileManager.fileExists(atPath: prefix + "/system.reg"),
-              let family = ["STHeiti", "Heiti SC", "Hiragino Sans GB"].first(where: families.contains) else { return }
-        let values = ["SimSun", "NSimSun", "Tahoma", "MS Sans Serif", "System", "MS Shell Dlg", "MS Shell Dlg 2"]
-            .map { "\"\($0)\"=\"\(family)\"" }.joined(separator: "\r\n")
+    /// 默认仅新建环境使用；`force: true` 时可对已有容器安全重修字体映射，不触碰存档与其他配置。
+    public static func prepareFonts(
+        prefix: String,
+        force: Bool = false,
+        availableFamilies: [String]? = nil,
+        fileManager: FileManager = .default
+    ) throws {
+        if !force && fileManager.fileExists(atPath: prefix + "/system.reg") { return }
+        let families = availableFamilies ?? ((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
+        let chineseFamily = ["STHeiti", "Heiti SC", "Hiragino Sans GB"].first(where: families.contains)
+        let japaneseGothic = ["Hiragino Kaku Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic Pro", "Osaka"].first(where: families.contains)
+        let japaneseMincho = ["Hiragino Mincho ProN", "Hiragino Mincho Pro"].first(where: families.contains) ?? japaneseGothic
+
+        var pairs: [(String, String)] = []
+        if let chineseFamily {
+            for name in ["SimSun", "NSimSun", "SimHei", "Microsoft YaHei", "Tahoma", "MS Sans Serif", "System", "MS Shell Dlg", "MS Shell Dlg 2"] {
+                pairs.append((name, chineseFamily))
+            }
+        }
+        if let japaneseGothic {
+            for name in ["MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Meiryo UI", "Yu Gothic", "Yu Gothic UI"] {
+                pairs.append((name, japaneseGothic))
+            }
+        }
+        if let japaneseMincho {
+            for name in ["MS Mincho", "MS PMincho"] {
+                pairs.append((name, japaneseMincho))
+            }
+        }
+        guard !pairs.isEmpty else { return }
+
+        let values = pairs.map { "\"\($0.0)\"=\"\($0.1)\"" }.joined(separator: "\r\n")
         let registry = "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes]\r\n" + values + "\r\n"
         try registry.write(toFile: prefix + ".fonts.reg", atomically: true, encoding: .utf16)
+    }
+
+    /// 对已有容器安全重修中日文字体映射，下次启动时仅更新 `FontSubstitutes`。
+    public static func repairFonts(
+        prefix: String,
+        availableFamilies: [String]? = nil,
+        fileManager: FileManager = .default
+    ) throws {
+        try prepareFonts(prefix: prefix, force: true, availableFamilies: availableFamilies, fileManager: fileManager)
     }
 
     public static func lastExit(dataDir: String, folder: String, gameID: String = "") -> Int? {
@@ -144,7 +314,34 @@ public enum WineRuntime {
     public static let argumentSchema: [String: JSONValue] = [
         "executable": .object(["type": .string("text"), "label": .string(L10n.string("Windows 启动文件")), "default": .string("")]),
         "arguments": .object(["type": .string("array"), "label": .string(L10n.string("启动参数（每行一项）")), "default": .array([])]),
-        "locale": .object(["type": .string("dropdown"), "label": .string(L10n.string("Windows 语言环境")), "default": .string("zh_CN.UTF-8"),
-                           "options": .array(["zh_CN.UTF-8", "ja_JP.UTF-8", "en_US.UTF-8"].map(JSONValue.string))])
+        "locale": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("Windows 语言环境")),
+            "default": .string(defaultLocale),
+            "options": .array(supportedLocales.map(JSONValue.string)),
+        ]),
+        "graphicsBackend": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("图形渲染后端")),
+            "default": .string(WineGraphicsBackend.auto.rawValue),
+            "options": .array(WineGraphicsBackend.allCases.map { .string($0.rawValue) }),
+        ]),
+        "syncMode": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("线程同步模式")),
+            "default": .string(WineSyncMode.msync.rawValue),
+            "options": .array(WineSyncMode.allCases.map { .string($0.rawValue) }),
+        ]),
+        "forceD3D11": .object([
+            "type": .string("dropdown"),
+            "label": .string(L10n.string("强制 Direct3D 11")),
+            "default": .string(WineForceD3D11.auto.rawValue),
+            "options": .array(WineForceD3D11.allCases.map { .string($0.rawValue) }),
+        ]),
+        "debugLog": .object([
+            "type": .string("boolean"),
+            "label": .string(L10n.string("详细调试日志")),
+            "default": .bool(false),
+        ]),
     ]
 }

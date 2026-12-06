@@ -144,7 +144,7 @@ public enum GameImport {
         }
 
         // 与专用运行时一样允许选择说明等普通文件；多个 EXE 仍由用户确认，不猜入口。
-        let windowsEntries = engine == nil || engine?.folder == "wine" ? WineRuntime.executables(in: folder) : []
+        let windowsEntries = engine == nil || engine?.folder == "wine" ? WineRuntime.primaryExecutables(in: folder) : []
         if engine == nil, !windowsEntries.isEmpty { engine = EngineRegistry.find(folder: "wine") }
         let entry: String
         if engine?.folder == "wine" {

@@ -35,6 +35,9 @@ struct GameRuntimeView: View {
     }
 
     private var isRunning: Bool { store.runningGames[game.id] != nil }
+    private var isInitializingWine: Bool {
+        isRunning && game.gameEngine == "wine" && store.wineLaunchPhases[game.id] == .initializing
+    }
     private var runtimeFolder: String { store.effectiveRuntimeFolder(for: game.gameEngine) }
     private var isLaunchable: Bool { EngineRegistry.find(folder: game.gameEngine)?.launchable == true }
     private var needsRuntimeInstall: Bool { isLaunchable && !store.isEngineInstalled(game.gameEngine) }
@@ -227,6 +230,9 @@ struct GameRuntimeView: View {
     }
 
     private var heroSubtitle: String {
+        if isInitializingWine {
+            return L("正在首次初始化 Windows 环境，通常需要 10–30 秒，请稍候…")
+        }
         if isRunning {
             return L("游戏正在运行中，下方修改的参数会在下次启动游戏时生效。")
         }
@@ -244,7 +250,9 @@ struct GameRuntimeView: View {
 
     @ViewBuilder
     private var heroStatusPill: some View {
-        if isRunning {
+        if isInitializingWine {
+            statusPill(text: L("正在初始化环境"), dot: .orange, tint: .orange, bg: Color.orange.opacity(0.12))
+        } else if isRunning {
             statusPill(text: L("正在游玩"), dot: .green, tint: .green, bg: Color.green.opacity(0.12))
         } else if !isLaunchable {
             statusPill(text: L("仅识别"), dot: nil, tint: .secondary, bg: Color.tsumigeyaSurface, bordered: true)
@@ -555,6 +563,11 @@ struct GameRuntimeView: View {
                 }
 
                 Spacer(minLength: 8)
+
+                Button(L("查看日志")) {
+                    store.revealWineLastLaunchLog(for: game)
+                }
+                .buttonStyle(.bordered)
 
                 Button(L("环境设置…")) {
                     store.configureWine(game: game)

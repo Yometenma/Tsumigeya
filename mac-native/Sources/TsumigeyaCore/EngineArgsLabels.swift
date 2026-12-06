@@ -56,7 +56,7 @@ public enum EngineArgsLabels {
         "mkxpz": ["fullscreen", "mouseControl", "mouseMapMove", "vsync", "defScreenW", "defScreenH"],
         "easyrpg": ["fullscreen", "scaling", "vsync", "showFps"],
         "nscripter": ["fullscreen", "encoding"],
-        "wine": ["locale", "executable"],
+        "wine": ["locale", "graphicsBackend", "executable"],
         "renpy": [],
     ]
 
@@ -100,7 +100,11 @@ public enum EngineArgsLabels {
             "encoding": "对话乱码时切换：日文原版选 Shift_JIS，汉化版通常选 GBK。",
         ],
         "wine": [
-            "locale": "日文游戏文字乱码时可改为「日文」。",
+            "locale": "默认使用日文环境以兼容大多数日文原版作品；简体中文汉化版若乱码可改选「简体中文」。",
+            "graphicsBackend": "默认优先使用 DXMT（Metal 硬件加速）；老旧 2D 游戏若出现黑屏或花屏可切回 WineD3D。",
+            "syncMode": "msync 利用 macOS 原生信号量，性能最好；少数游戏卡死时可尝试切为 esync 或关闭。",
+            "forceD3D11": "自动模式会在检测到 Unity D3D12 时追加 -force-d3d11，避免 Unity 6 在 DXMT 下崩溃。",
+            "debugLog": "开启后在最近启动日志中记录更详细的 Wine 警告信息，便于排查闪退问题。",
             "executable": "游戏的主启动程序（.exe），通常已自动识别。",
             "arguments": "启动时附加给游戏程序的命令行参数，一般留空即可。",
         ],
@@ -118,7 +122,15 @@ public enum EngineArgsLabels {
     /// `integerScalingActive` / `fixedAspectRatio` 已从参数表单砍掉，
     /// 但翻译留着——旧数据里可能还有这些值，展示时不该显示英文。
     static let table: [String: [String: String]] = [
-        "wine": ["executable": "Windows 启动文件", "arguments": "启动参数（每行一项）", "locale": "Windows 语言环境"],
+        "wine": [
+            "executable": "Windows 启动文件",
+            "arguments": "启动参数（每行一项）",
+            "locale": "Windows 语言环境",
+            "graphicsBackend": "图形渲染后端",
+            "syncMode": "线程同步模式",
+            "forceD3D11": "强制 Direct3D 11",
+            "debugLog": "详细调试日志",
+        ],
         "nwjs": [
             "version": "NW.js 版本",
             "fullscreen": "全屏启动",

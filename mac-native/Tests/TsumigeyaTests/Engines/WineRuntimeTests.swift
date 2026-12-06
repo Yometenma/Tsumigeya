@@ -111,8 +111,139 @@ struct WineRuntimeTests {
         let object = EngineDependencies.buildManifest(for: definition)
         let manifest = try JSONDecoder().decode(Manifest.self, from: JSONStore.defaultEncoder.encode(JSONValue.object(object)))
         #expect(manifest.dependencies["wine"]?.builds["universal"]?.sha256?.count == 64)
-        #expect(Set(manifest.gameArgs.keys) == ["executable", "arguments", "locale"])
-        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 3)
+        #expect(manifest.dependencies["frameworks"]?.builds["universal"]?.sha256?.count == 64)
+        #expect(manifest.dependencies["dxmt"]?.builds["universal"]?.sha256?.count == 64)
+        #expect(Set(manifest.gameArgs.keys) == ["executable", "arguments", "locale", "graphicsBackend", "syncMode", "forceD3D11", "debugLog"])
+        #expect(ManifestStore.load(dataDir: "/missing", engine: "wine")?.gameArgs.count == 7)
+    }
+
+    @Test("后端环境变量：DXMT / WineD3D、msync / esync / off、默认日文与调试日志")
+    func backendAndOptions() throws {
+        let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
+        let exe = folder.appendingPathComponent("Game.exe")
+        try wineTestPE().write(to: exe)
+        let wineBin = folder.appendingPathComponent("modules/wine/deps/wine/wswine.bundle/bin/wine")
+        let wineServer = folder.appendingPathComponent("modules/wine/deps/wine/wswine.bundle/bin/wineserver")
+        let wineLib = folder.appendingPathComponent("modules/wine/deps/wine/wswine.bundle/lib/wine")
+        let dxmtRoot = folder.appendingPathComponent("modules/wine/deps/dxmt/dxmt-v0.80")
+        try FileManager.default.createDirectory(at: wineBin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: wineLib, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dxmtRoot.appendingPathComponent("x86_64-unix"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dxmtRoot.appendingPathComponent("x86_64-windows"), withIntermediateDirectories: true)
+        try Data().write(to: wineBin)
+        try Data().write(to: wineServer)
+        try Data().write(to: dxmtRoot.appendingPathComponent("x86_64-unix/winemetal.so"))
+        try Data().write(to: dxmtRoot.appendingPathComponent("x86_64-windows/d3d11.dll"))
+        try Data().write(to: dxmtRoot.appendingPathComponent("x86_64-windows/dxgi.dll"))
+
+        let base = LaunchContext(folder: folder.path, gamePath: exe.path, gameArgs: [:],
+                                 gameTitle: "测试", dataDir: folder.path, arch: "arm64", gameID: "game:1")
+        let defaultPlan = try WineRuntime.plan(base, fileExists: { FileManager.default.fileExists(atPath: $0) },
+                                               listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(defaultPlan.binary == wineBin.path)
+        #expect(defaultPlan.environment["LANG"] == "ja_JP.UTF-8")
+        #expect(defaultPlan.environment["WINEDEBUG"] == "err+all,fixme-all")
+        #expect(defaultPlan.environment["WINEMSYNC"] == "1")
+        #expect(defaultPlan.environment["WINEESYNC"] == nil)
+        #expect(defaultPlan.environment["WINEDLLPATH"] == "\(dxmtRoot.path):\(wineLib.path)")
+
+        let wined3dCtx = LaunchContext(folder: folder.path, gamePath: exe.path,
+            gameArgs: ["graphicsBackend": .string("wined3d"), "syncMode": .string("esync"),
+                       "locale": .string("zh_CN.UTF-8"), "debugLog": .bool(true)],
+            gameTitle: "测试", dataDir: folder.path, arch: "arm64", gameID: "game:1")
+        let wined3dPlan = try WineRuntime.plan(wined3dCtx, fileExists: { FileManager.default.fileExists(atPath: $0) },
+                                               listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(wined3dPlan.environment["WINEDLLPATH"] == nil)
+        #expect(wined3dPlan.environment["WINEMSYNC"] == nil)
+        #expect(wined3dPlan.environment["WINEESYNC"] == "1")
+        #expect(wined3dPlan.environment["LANG"] == "zh_CN.UTF-8")
+        #expect(wined3dPlan.environment["WINEDEBUG"] == "warn+all,err+all")
+
+        let offCtx = LaunchContext(folder: folder.path, gamePath: exe.path,
+            gameArgs: ["syncMode": .string("off")],
+            gameTitle: "测试", dataDir: folder.path, arch: "arm64", gameID: "game:1")
+        let offPlan = try WineRuntime.plan(offCtx, fileExists: { FileManager.default.fileExists(atPath: $0) },
+                                           listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(offPlan.environment["WINEMSYNC"] == nil)
+        #expect(offPlan.environment["WINEESYNC"] == nil)
+    }
+
+    @Test("Unity 目录自动排除 CrashHandler 并按需追加 -force-d3d11；陌生多 EXE 仍不猜选")
+    func unityDetectionAndForceD3D11() throws {
+        let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
+        let gameExe = folder.appendingPathComponent("MyUnityGame.exe")
+        let crash64 = folder.appendingPathComponent("UnityCrashHandler64.exe")
+        let crash32 = folder.appendingPathComponent("UnityCrashHandler32.exe")
+        try wineTestPE().write(to: gameExe)
+        try wineTestPE().write(to: crash64)
+        try wineTestPE().write(to: crash32)
+
+        // 缺少 Unity 特征时不自动排除 CrashHandler
+        #expect(WineRuntime.primaryExecutables(in: folder.path).count == 3)
+
+        // 补齐 UnityPlayer.dll 与 *_Data 目录后自动排除 CrashHandler
+        try Data().write(to: folder.appendingPathComponent("UnityPlayer.dll"))
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("MyUnityGame_Data"), withIntermediateDirectories: true)
+        #expect(WineRuntime.isUnityFolder(folder.path))
+        #expect(WineRuntime.primaryExecutables(in: folder.path) == [gameExe.path])
+        #expect(try WineRuntime.resolveEntry(folder: folder.path, selected: nil).get() == gameExe.path)
+        #expect(GameImport.inspect(selectedPath: folder.appendingPathComponent("UnityPlayer.dll").path).entryPath == gameExe.path)
+
+        // 存在 D3D12Core.dll 时 auto 自动追加 -force-d3d11
+        let d3d12Dir = folder.appendingPathComponent("D3D12")
+        try FileManager.default.createDirectory(at: d3d12Dir, withIntermediateDirectories: true)
+        try Data().write(to: d3d12Dir.appendingPathComponent("D3D12Core.dll"))
+        let autoCtx = LaunchContext(folder: folder.path, gamePath: "", gameArgs: [:],
+                                    gameTitle: "Unity", dataDir: folder.path, arch: "arm64", gameID: "u1")
+        let autoPlan = try WineRuntime.plan(autoCtx, fileExists: { _ in true },
+                                            listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(autoPlan.args == [gameExe.path, "-force-d3d11"])
+
+        // 用户已显式传 -force-vulkan 或关闭 forceD3D11 时不重复追加
+        let customCtx = LaunchContext(folder: folder.path, gamePath: gameExe.path,
+                                      gameArgs: ["arguments": .array([.string("-force-vulkan")])],
+                                      gameTitle: "Unity", dataDir: folder.path, arch: "arm64", gameID: "u1")
+        let customPlan = try WineRuntime.plan(customCtx, fileExists: { _ in true },
+                                              listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(customPlan.args == [gameExe.path, "-force-vulkan"])
+
+        let offCtx = LaunchContext(folder: folder.path, gamePath: gameExe.path,
+                                   gameArgs: ["forceD3D11": .string("off")],
+                                   gameTitle: "Unity", dataDir: folder.path, arch: "arm64", gameID: "u1")
+        let offPlan = try WineRuntime.plan(offCtx, fileExists: { _ in true },
+                                           listDir: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).get()
+        #expect(offPlan.args == [gameExe.path])
+
+        // 存在其他陌生 EXE 时仍拒绝猜测
+        try wineTestPE().write(to: folder.appendingPathComponent("Launcher.exe"))
+        #expect(WineRuntime.primaryExecutables(in: folder.path).count == 2)
+        #expect(throws: (any Error).self) { try WineRuntime.resolveEntry(folder: folder.path, selected: nil).get() }
+    }
+
+    @Test("中日文字体映射完整，已有容器支持安全重修而不破坏 system.reg")
+    func cjkFontsAndRepair() throws {
+        let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
+        let prefix = folder.appendingPathComponent("prefix").path
+        let families = ["STHeiti", "Hiragino Kaku Gothic ProN", "Hiragino Mincho ProN"]
+        try WineRuntime.prepareFonts(prefix: prefix, availableFamilies: families)
+        let registry = try String(contentsOfFile: prefix + ".fonts.reg", encoding: .utf16)
+        #expect(registry.contains("\"SimSun\"=\"STHeiti\""))
+        #expect(registry.contains("\"MS Gothic\"=\"Hiragino Kaku Gothic ProN\""))
+        #expect(registry.contains("\"MS PGothic\"=\"Hiragino Kaku Gothic ProN\""))
+        #expect(registry.contains("\"Meiryo\"=\"Hiragino Kaku Gothic ProN\""))
+        #expect(registry.contains("\"Yu Gothic\"=\"Hiragino Kaku Gothic ProN\""))
+        #expect(registry.contains("\"MS Mincho\"=\"Hiragino Mincho ProN\""))
+        #expect(registry.contains("\"MS PMincho\"=\"Hiragino Mincho ProN\""))
+        try FileManager.default.removeItem(atPath: prefix + ".fonts.reg")
+
+        try FileManager.default.createDirectory(atPath: prefix, withIntermediateDirectories: true)
+        try Data("user config".utf8).write(to: URL(fileURLWithPath: prefix + "/system.reg"))
+        try WineRuntime.prepareFonts(prefix: prefix, availableFamilies: families)
+        #expect(!FileManager.default.fileExists(atPath: prefix + ".fonts.reg"))
+
+        try WineRuntime.repairFonts(prefix: prefix, availableFamilies: families)
+        #expect(FileManager.default.fileExists(atPath: prefix + ".fonts.reg"))
+        #expect(try String(contentsOfFile: prefix + "/system.reg", encoding: .utf8) == "user config")
     }
 
     @Test("下载校验失败不解压，不覆盖已有运行时")
@@ -165,31 +296,37 @@ struct WineRuntimeTests {
     @Test("真实 Wine 包校验、安装及 32／64 位程序运行", .enabled(if: ProcessInfo.processInfo.environment["TSUMIGEYA_WINE_TEST_ARCHIVE"] != nil))
     func realPackage() async throws {
         guard let archive = ProcessInfo.processInfo.environment["TSUMIGEYA_WINE_TEST_ARCHIVE"] else { return }
+        let dxmtArchive = ProcessInfo.processInfo.environment["TSUMIGEYA_DXMT_TEST_ARCHIVE"]
         let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
         let module = folder.appendingPathComponent("modules/wine")
-        let env = InstallEnvironment(download: { _, destination, _ in
-            try FileManager.default.copyItem(atPath: archive, toPath: destination)
+        let deps = EngineDependencies.dependencies(for: "wine").filter { $0.name == "wine" || dxmtArchive != nil }
+        let env = InstallEnvironment(download: { url, destination, _ in
+            let source = url.contains("dxmt") ? (dxmtArchive ?? archive) : archive
+            try FileManager.default.copyItem(atPath: source, toPath: destination)
             return (try FileManager.default.attributesOfItem(atPath: destination)[.size] as? NSNumber)?.int64Value ?? 0
         }, extract: { archive, destination in try Extract.extractArchive(archive: archive, to: destination) })
-        _ = try await EngineInstaller.install(root: module.path, dependencies: EngineDependencies.dependencies(for: "wine"), env: env, arch: Arch.current().rawValue)
-        #expect(FileManager.default.isExecutableFile(atPath: WineRuntime.binary(folder.path)))
+        _ = try await EngineInstaller.install(root: module.path, dependencies: deps, env: env, arch: Arch.current().rawValue)
+        let wineBinary = WineRuntime.binary(folder.path)
+        #expect(FileManager.default.isExecutableFile(atPath: wineBinary))
         #expect(EngineStatus.scan(dataDir: folder.path).first { $0.id == "wine" }?.installed == true)
+        let wineRoot = ((wineBinary as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent
         for architecture in ["x86_64-windows", "i386-windows"] {
             let gameFolder = folder.appendingPathComponent(architecture)
             try FileManager.default.createDirectory(at: gameFolder, withIntermediateDirectories: true)
             let cmd = gameFolder.appendingPathComponent("命令行.exe")
-            let source = module.appendingPathComponent("deps/wine/Wine Devel.app/Contents/Resources/wine/lib/wine/" + architecture + "/cmd.exe")
+            let source = URL(fileURLWithPath: wineRoot).appendingPathComponent("lib/wine/" + architecture + "/cmd.exe")
             try FileManager.default.copyItem(at: source, to: cmd)
             let context = LaunchContext(folder: gameFolder.path, gamePath: cmd.path,
                 gameArgs: ["arguments": .array([.string("/c"), .string("echo wine-" + architecture + ">result.txt")])],
                 gameTitle: "Windows 控制台", dataDir: folder.path, arch: Arch.current().rawValue, gameID: architecture)
             let plan = try LaunchPlanner.plan(engine: "wine", context: context).get()
-            let outcome = Launcher.launch(plan, captureStdio: gameFolder.appendingPathComponent("wine.log").path)
+            let outcome = Launcher.launch(plan)
             let pid = try #require(outcome.pid)
             defer { if RunningProcesses().isAlive(pid: pid) { RunningProcesses().terminate(pid: pid) } }
             let deadline = Date().addingTimeInterval(90)
             while RunningProcesses().isAlive(pid: pid), Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
-            let log = (try? String(contentsOf: gameFolder.appendingPathComponent("wine.log"), encoding: .utf8)) ?? "无日志"
+            let logPath = WineRuntime.lastLaunchLogPath(dataDir: folder.path, folder: gameFolder.path, gameID: architecture)
+            let log = (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "无日志"
             try #require(!RunningProcesses().isAlive(pid: pid), "Windows 程序未正常退出：\(log)")
             #expect(WineRuntime.lastExit(dataDir: folder.path, folder: gameFolder.path, gameID: architecture) == 0)
             #expect(try String(contentsOf: gameFolder.appendingPathComponent("result.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "wine-" + architecture)
@@ -239,11 +376,56 @@ struct WineRuntimeTests {
         #expect(RunningProcesses().isAlive(pid: pid))
         let args = try String(contentsOfFile: prefix + ".args", encoding: .utf8)
         #expect(args == "a b\n$(touch nope)\n")
+        #expect(try String(contentsOfFile: WineRuntime.phasePath(for: prefix), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "running")
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("nope").path))
         #expect(RunningProcesses().terminate(pid: pid, graceSeconds: 3))
         #expect(!RunningProcesses().isAlive(pid: waiterPid))
         #expect(FileManager.default.fileExists(atPath: prefix + ".stopped"))
+        #expect(!FileManager.default.fileExists(atPath: WineRuntime.phasePath(for: prefix)))
         #expect(try String(contentsOfFile: prefix + ".exit", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "143")
+    }
+
+    @Test("监护首次初始化写入 initializing 阶段并将输出覆写到 last-launch.log")
+    func supervisorPhaseAndLog() throws {
+        let folder = try fixture(); defer { try? FileManager.default.removeItem(at: folder) }
+        let wine = folder.appendingPathComponent("wine")
+        let server = folder.appendingPathComponent("wineserver")
+        let fakeWine = """
+        #!/bin/sh
+        if [ "$1" = "wineboot" ]; then
+            cat "$WINEPREFIX.phase" > "$WINEPREFIX.boot.phase"
+            mkdir -p "$WINEPREFIX"
+            echo "boot-output" >&2
+            touch "$WINEPREFIX/system.reg"
+            exit 0
+        fi
+        if [ "$1" = "regedit" ]; then
+            echo "regedit-output" >&2
+            exit 0
+        fi
+        cat "$WINEPREFIX.phase" > "$WINEPREFIX.run.phase"
+        echo "game-output" >&2
+        exit 0
+        """
+        try (fakeWine + "\n").write(to: wine, atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nexit 0\n".write(to: server, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wine.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server.path)
+        let prefix = folder.appendingPathComponent("fresh-prefix").path
+        let plan = LaunchPlan(binary: wine.path, args: ["Game.exe"], cwd: folder.path, engine: "wine", environment: ["WINEPREFIX": prefix])
+        let outcome = Launcher.launch(plan)
+        let pid = try #require(outcome.pid)
+        let deadline = Date().addingTimeInterval(5)
+        while RunningProcesses().isAlive(pid: pid), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        #expect(!RunningProcesses().isAlive(pid: pid))
+        #expect(try String(contentsOfFile: prefix + ".boot.phase", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "initializing")
+        #expect(try String(contentsOfFile: prefix + ".run.phase", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "running")
+        #expect(!FileManager.default.fileExists(atPath: WineRuntime.phasePath(for: prefix)))
+        let log = try String(contentsOfFile: prefix + ".last-launch.log", encoding: .utf8)
+        #expect(log.contains("boot-output"))
+        #expect(log.contains("game-output"))
     }
 
 }

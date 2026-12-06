@@ -4,9 +4,17 @@ wine=$1
 shift
 server="$(dirname "$wine")/wineserver"
 status="$WINEPREFIX.exit"
+phase="$WINEPREFIX.phase"
+log="$WINEPREFIX.last-launch.log"
 waiter=""
 write_status() {
     printf '%s\n' "$1" > "$status.tmp.$$" && mv -f "$status.tmp.$$" "$status"
+}
+write_phase() {
+    printf '%s\n' "$1" > "$phase.tmp.$$" && mv -f "$phase.tmp.$$" "$phase"
+}
+clear_phase() {
+    rm -f "$phase" "$phase.tmp.$$"
 }
 stop() {
     trap '' TERM INT
@@ -16,21 +24,32 @@ stop() {
         kill "$waiter" 2>/dev/null || true
         wait "$waiter" 2>/dev/null || true
     fi
+    clear_phase
     write_status 143
     exit 143
 }
 trap stop TERM INT
-# 首次初始化后补充 Mac 自带中文字体替代；已有环境绝不覆盖。
-if [ -f "$WINEPREFIX.fonts.reg" ]; then
-    if [ ! -f "$WINEPREFIX/system.reg" ]; then
-        "$wine" wineboot -u &
-        wait $! || { write_status 1; exit 1; }
-    fi
-    "$wine" regedit /S "$WINEPREFIX.fonts.reg" &
-    wait $! || { write_status 1; exit 1; }
+# /bin/sh 受 SIP 保护会在入口剥离 DYLD_*，由非 DYLD 变量在子进程前重新导出。
+if [ -n "$TSUMIGEYA_WINE_FRAMEWORKS" ]; then
+    export DYLD_FALLBACK_LIBRARY_PATH="$TSUMIGEYA_WINE_FRAMEWORKS:/usr/lib"
+    export DYLD_FALLBACK_FRAMEWORK_PATH="$TSUMIGEYA_WINE_FRAMEWORKS"
 fi
-rm -f "$WINEPREFIX.fonts.reg"
-"$wine" "$@" &
+: > "$log"
+# 首次初始化或重修字体映射时标记 initializing，便于界面区分环境准备与正式运行。
+if [ ! -f "$WINEPREFIX/system.reg" ] || [ -f "$WINEPREFIX.fonts.reg" ]; then
+    write_phase initializing
+    if [ ! -f "$WINEPREFIX/system.reg" ]; then
+        "$wine" wineboot -u >> "$log" 2>&1 &
+        wait $! || { clear_phase; write_status 1; exit 1; }
+    fi
+    if [ -f "$WINEPREFIX.fonts.reg" ]; then
+        "$wine" regedit /S "$WINEPREFIX.fonts.reg" >> "$log" 2>&1 &
+        wait $! || { clear_phase; write_status 1; exit 1; }
+        rm -f "$WINEPREFIX.fonts.reg"
+    fi
+fi
+write_phase running
+"$wine" "$@" >> "$log" 2>&1 &
 child=$!
 wait "$child"
 result=$?
@@ -38,5 +57,6 @@ result=$?
 "$server" -w &
 waiter=$!
 wait "$waiter"
+clear_phase
 write_status "$result"
 exit "$result"

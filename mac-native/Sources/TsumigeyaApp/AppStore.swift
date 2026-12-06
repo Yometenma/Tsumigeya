@@ -100,6 +100,9 @@ final class AppStore {
     /// 正在运行的游戏（id → pid），只在内存。落盘会产生「显示在跑其实早没了」。
     var runningGames: [String: Int32] = [:]
 
+    /// Wine 游戏的运行阶段（id → initializing / running），由监护脚本写入并轮询更新。
+    var wineLaunchPhases: [String: WineLaunchPhase] = [:]
+
     /// 游玩统计（id → 总时长 / 次数 / 上次游玩时间），由 `play-stats.json` 读取并在退出时更新。
     var playStats: [String: PlayStatsRecord] = [:]
 

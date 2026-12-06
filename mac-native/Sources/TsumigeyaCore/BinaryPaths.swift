@@ -303,7 +303,7 @@ public enum BinaryPaths {
     ) -> String? {
         switch WineRuntime.canonicalEngine(engine) {
         case "wine":
-            let p = WineRuntime.binary(dataDir)
+            let p = WineRuntime.binary(dataDir, fileExists: fileExists)
             return fileExists(p) && fileExists(WineRuntime.server(for: p)) ? p : nil
         case "nwjs", "tyrano":
             let p = nwjsBinary(dataDir, version: version, arch: arch)

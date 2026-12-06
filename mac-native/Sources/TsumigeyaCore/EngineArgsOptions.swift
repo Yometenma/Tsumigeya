@@ -24,11 +24,28 @@ public enum EngineArgsOptions {
     /// manifest 的 `default` 是 `"0"`，所以「自动」必须是下拉的默认选中项；否则一进来就是「XP」，
     /// 用户不改就等于替所有游戏强制选了 XP（对 VX Ace 游戏是错的）。
     public static let builtin: [String: [String: [Option]]] = [
-        "wine": ["locale": [
-            Option(value: "zh_CN.UTF-8", label: L10n.string("简体中文")),
-            Option(value: "ja_JP.UTF-8", label: L10n.string("日文")),
-            Option(value: "en_US.UTF-8", label: L10n.string("英文")),
-        ]],
+        "wine": [
+            "locale": [
+                Option(value: "ja_JP.UTF-8", label: L10n.string("日文")),
+                Option(value: "zh_CN.UTF-8", label: L10n.string("简体中文")),
+                Option(value: "en_US.UTF-8", label: L10n.string("英文")),
+            ],
+            "graphicsBackend": [
+                Option(value: "auto", label: L10n.string("自动（优先 DXMT）")),
+                Option(value: "dxmt", label: "DXMT (Metal)"),
+                Option(value: "wined3d", label: L10n.string("WineD3D（老游戏回退）")),
+            ],
+            "syncMode": [
+                Option(value: "msync", label: L10n.string("msync（推荐）")),
+                Option(value: "esync", label: "esync"),
+                Option(value: "off", label: L10n.string("关闭")),
+            ],
+            "forceD3D11": [
+                Option(value: "auto", label: L10n.string("自动（Unity D3D12 时启用）")),
+                Option(value: "on", label: L10n.string("开启")),
+                Option(value: "off", label: L10n.string("关闭")),
+            ],
+        ],
         "mkxpz": [
             "rgssVersion": [
                 Option(value: "0", label: L10n.string("自动（按游戏文件判断）")),

@@ -83,6 +83,15 @@ struct LaunchDiagnosticsView: View {
             Spacer()
 
             if let diagnosis,
+               game.gameEngine == "wine",
+               diagnosis.items.contains(where: { $0.id == "wine-last-log" }) {
+                Button(L("查看日志")) {
+                    store.revealWineLastLaunchLog(for: game)
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if let diagnosis,
                diagnosis.items.contains(where: { $0.id == "runtime-binary" && $0.level == .blocking }),
                let onManageEngines {
                 Button(L("管理引擎")) {

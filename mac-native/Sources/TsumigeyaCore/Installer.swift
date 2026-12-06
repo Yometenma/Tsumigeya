@@ -184,9 +184,13 @@ public enum EngineInstaller {
                 throw error
             }
             let finalDir = (depsRoot as NSString).appendingPathComponent(depRelative)
-            let managedWine = (root as NSString).lastPathComponent == "wine" && name == "wine"
-            let depDir = managedWine ? depsRoot + "/.wine-install-" + UUID().uuidString : finalDir
-            defer { if managedWine { try? env.fileManager.removeItem(atPath: depDir) } }
+            let isWineModule = (root as NSString).lastPathComponent == "wine"
+            let managedWine = isWineModule && name == "wine"
+            let managedFrameworks = isWineModule && name == "frameworks"
+            let managedDXMT = isWineModule && name == "dxmt"
+            let stagedSwap = managedWine || managedFrameworks || managedDXMT
+            let depDir = stagedSwap ? depsRoot + "/.\(name)-install-" + UUID().uuidString : finalDir
+            defer { if stagedSwap { try? env.fileManager.removeItem(atPath: depDir) } }
 
             // 建目录
             do {
@@ -245,7 +249,8 @@ public enum EngineInstaller {
 
             if managedWine {
                 try Task.checkCancellation()
-                let wine = depDir + "/Wine Devel.app/Contents/Resources/wine/bin/wine"
+                let wine = ManagedWineBackend.resolveWineBinary(
+                    in: depDir, fileExists: { env.fileManager.fileExists(atPath: $0) })
                 let server = WineRuntime.server(for: wine)
                 guard env.fileManager.isExecutableFile(atPath: wine), env.fileManager.isExecutableFile(atPath: server) else {
                     throw InstallError.extract(dependency: name, reason: L10n.string("Wine 包缺少可执行的 wine 或 wineserver，原有运行时未替换。"))
@@ -263,8 +268,35 @@ public enum EngineInstaller {
                         throw InstallError.extract(dependency: "wine", reason: L10n.string("Wine 无法运行，请检查系统许可或 Rosetta 2。原有运行时未替换。"))
                     }
                 }.value
+            }
+
+            if managedFrameworks {
                 try Task.checkCancellation()
-                let backup = depsRoot + "/.wine-previous-" + UUID().uuidString
+                let frameworksReady = ManagedWineBackend.resolveFrameworksPath(
+                    in: depDir,
+                    fileExists: { env.fileManager.fileExists(atPath: $0) },
+                    listDir: { (try? env.fileManager.contentsOfDirectory(atPath: $0)) ?? [] }
+                ) != nil
+                guard frameworksReady else {
+                    throw InstallError.extract(dependency: name, reason: L10n.string("Wine 共享框架包缺少必要的运行库文件，原有运行时未替换。"))
+                }
+            }
+
+            if managedDXMT {
+                try Task.checkCancellation()
+                let dxmtReady = ManagedWineBackend.resolveDXMTPath(
+                    in: depDir,
+                    fileExists: { env.fileManager.fileExists(atPath: $0) },
+                    listDir: { (try? env.fileManager.contentsOfDirectory(atPath: $0)) ?? [] }
+                ) != nil
+                guard dxmtReady else {
+                    throw InstallError.extract(dependency: name, reason: L10n.string("DXMT 包缺少必要的图形库文件，原有运行时未替换。"))
+                }
+            }
+
+            if stagedSwap {
+                try Task.checkCancellation()
+                let backup = depsRoot + "/.\(name)-previous-" + UUID().uuidString
                 let existed = env.fileManager.fileExists(atPath: finalDir)
                 if existed { try env.fileManager.moveItem(atPath: finalDir, toPath: backup) }
                 do { try env.fileManager.moveItem(atPath: depDir, toPath: finalDir) }

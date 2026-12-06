@@ -9,9 +9,20 @@ public enum EngineDependencies {
     public static func dependencies(for engine: String) -> [(name: String, spec: DependencySpec)] {
         switch WineRuntime.canonicalEngine(engine) {
         case "wine":
-            return [("wine", DependencySpec(builds: ["universal": DependencyBuild(
-                link: "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.21/wine-devel-11.21-osx64.tar.xz",
-                unzip: true, sha256: "9909b486657e10ab66c7279371ae1f990345b596b3b1b3a0cf21f28af24fa0ce")]))]
+            return [
+                ("wine", DependencySpec(builds: ["universal": DependencyBuild(
+                    link: "https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_8.tar.xz",
+                    unzip: true,
+                    sha256: "2a6bcf2a3bf13cddf825599b6bc1e3659cbf71e1282c6d77141a92f6ac8d4c68")])),
+                ("frameworks", DependencySpec(builds: ["universal": DependencyBuild(
+                    link: "https://github.com/Sikarugir-App/Template/releases/download/v1.0/Template-1.0.29.tar.xz",
+                    unzip: true,
+                    sha256: "3604e2b9cecca69d8251d4e6104bff509e754b39e3b9d0bfb6b8c96294f505f4")])),
+                ("dxmt", DependencySpec(builds: ["universal": DependencyBuild(
+                    link: "https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz",
+                    unzip: true,
+                    sha256: "8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d")])),
+            ]
         // NW.js（MV / MZ）。分架构包：arm64 与 x86_64 是两个完全不同的下载。
         // 版本目录名带 v（`version/v0.106.1`），落成 `deps/version/v0.106.1/`。
         case "nwjs":
@@ -181,10 +192,10 @@ public enum EngineDependencies {
 
         return [
             "name": .string(definition.name),
-            "version": .string(definition.folder == "wine" ? "11.21" : "1.0.0"),
+            "version": .string(definition.folder == "wine" ? "10.0-sikarugir+dxmt-0.80" : "1.0.0"),
             "description": .string("Managed by Tsumigeya."),
-            "author": .string(definition.folder == "wine" ? "Wine 项目／Gcenx" : "Tsumigeya"),
-            "license": .string(definition.folder == "wine" ? "LGPL-2.1-or-later" : "GPL-3.0"),
+            "author": .string(definition.folder == "wine" ? "Wine / Sikarugir / DXMT" : "Tsumigeya"),
+            "license": .string(definition.folder == "wine" ? "LGPL-2.1-or-later / MIT" : "GPL-3.0"),
             "autodetect": autodetect,
             "gameArgs": .object(argumentSchema(for: definition.folder)),
             "dependencies": .object(deps),
