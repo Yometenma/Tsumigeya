@@ -100,9 +100,11 @@
 ### iOS / iPadOS
 
 > [!IMPORTANT]
-> **iOS / iPadOS 26** 以降が必要です。有料の Apple Developer 登録は不要で、無料 Apple ID で署名（7 日ごとに更新）して導入するか、Xcode から直接ビルドして実機にインストールできます。
+> **iOS / iPadOS 26** 以降が必要です。有料の Apple Developer 登録は不要で、通常の無料 Apple ID でインストールできます。
+>
+> 👉 **`.ipa` の導入が初めての方はこちら：[iOS / iPadOS インストール＆ゲーム取り込みガイド](docs/ja/ios-install.md)**（Sideloadly / SideStore / AltStore の手順、証明書の信頼、デベロッパモード、7 日ごとの更新をわかりやすく解説しています）。
 
-1. **[最新版](https://github.com/Yometenma/Tsumigeya/releases/latest)** から `Tsumigeya-<バージョン>-unsigned.ipa` をダウンロードし、**SideStore / AltStore / Sideloadly** で端末にインストールします（Mac の Xcode で `ios-app/TsumigeyaIOS.xcodeproj` を開いて実機ビルドすることも可能です）。
+1. **[最新版](https://github.com/Yometenma/Tsumigeya/releases/latest)** から `Tsumigeya-<バージョン>-unsigned.ipa` をダウンロードし、**Sideloadly / SideStore / AltStore** で端末にインストールします（Mac の Xcode で `ios-app/TsumigeyaIOS.xcodeproj` を開いて実機ビルドすることも可能です）。
 2. アプリ内でゲームフォルダまたは `.zip` を取り込むか、iOS の「ファイル」アプリ／Finder から **この iPhone/iPad 内 → Tsumigeya → Games**（`Documents/Games/`）にフォルダを配置してスキャンします。
 3. RPG Maker MV / MZ のセーブデータは各ゲームの `save/` フォルダへ直接橋渡しされるため macOS / Windows と互換性があり、7 日ごとの再署名や再インストールに伴うサンドボックスパスの変化も自動で修復されます。
 

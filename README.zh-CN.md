@@ -100,9 +100,11 @@
 ### iOS / iPadOS
 
 > [!IMPORTANT]
-> 需要 **iOS / iPadOS 26** 或更新版本。无需付费开发者账号，可使用免费 Apple ID 自签安装（每 7 天续签一次）或直接通过 Xcode 编译到真机。
+> 需要 **iOS / iPadOS 26** 或更新版本。无需付费开发者账号，用普通免费 Apple ID 即可安装。
+>
+> 👉 **没装过 `.ipa`？直接看零基础图文步骤：[iOS / iPadOS 安装与导入游戏指南](docs/iOS安装与使用指南.md)**（含 Sideloadly / SideStore / AltStore 安装、信任证书、开启开发者模式与 7 天续签说明）。
 
-1. 前往 **[最新版本](https://github.com/Yometenma/Tsumigeya/releases/latest)** 下载 `Tsumigeya-<版本号>-unsigned.ipa`，使用 **SideStore / AltStore / Sideloadly** 安装到手机或 iPad（也可在 Mac 上用 Xcode 打开 `ios-app/TsumigeyaIOS.xcodeproj` 直装真机）。
+1. 前往 **[最新版本](https://github.com/Yometenma/Tsumigeya/releases/latest)** 下载 `Tsumigeya-<版本号>-unsigned.ipa`，使用 **Sideloadly / SideStore / AltStore** 安装到手机或 iPad（也可在 Mac 上用 Xcode 打开 `ios-app/TsumigeyaIOS.xcodeproj` 直装真机）。
 2. 在应用内选择游戏文件夹或 `.zip` 压缩包导入，也可直接通过 iOS「文件」App 或 Finder 将游戏目录拷贝到 **我的 iPhone/iPad → Tsumigeya → Games**（`Documents/Games/`）后点击扫描入库。
 3. RPG Maker MV/MZ 存档会自动桥接落盘至游戏 `save/` 目录（可与 macOS / Windows 互通），免费续签或重装导致沙盒路径变化时会自动修复。
 

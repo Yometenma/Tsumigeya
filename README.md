@@ -100,9 +100,11 @@ Add a game you have already downloaded and extracted to your library, and it ide
 ### iOS / iPadOS
 
 > [!IMPORTANT]
-> Requires **iOS / iPadOS 26** or later. No paid Apple Developer account is required — you can sideload the unsigned IPA with a free Apple ID (refreshed every 7 days) or build directly from Xcode.
+> Requires **iOS / iPadOS 26** or later. No paid Apple Developer account is required — any free Apple ID works.
+>
+> 👉 **New to `.ipa` sideloading? Follow the step-by-step beginner guide: [iOS / iPadOS Installation & Game Import Guide](docs/en/ios-install.md)** (covers Sideloadly / SideStore / AltStore, trusting certificates, Developer Mode, and 7-day refresh).
 
-1. Download `Tsumigeya-<version>-unsigned.ipa` from the **[latest release](https://github.com/Yometenma/Tsumigeya/releases/latest)** and install it via **SideStore / AltStore / Sideloadly** (or open `ios-app/TsumigeyaIOS.xcodeproj` in Xcode on a Mac and run directly on your device).
+1. Download `Tsumigeya-<version>-unsigned.ipa` from the **[latest release](https://github.com/Yometenma/Tsumigeya/releases/latest)** and install it via **Sideloadly / SideStore / AltStore** (or open `ios-app/TsumigeyaIOS.xcodeproj` in Xcode on a Mac and run directly on your device).
 2. Import game folders or `.zip` archives inside the app, or drop extracted folders into **Files → On My iPhone/iPad → Tsumigeya → Games** (`Documents/Games/`) and tap Scan.
 3. RPG Maker MV/MZ saves sync directly to each game's `save/` folder (compatible with macOS/Windows), and sandbox paths auto-repair after 7-day re-signing or reinstalls.
 
