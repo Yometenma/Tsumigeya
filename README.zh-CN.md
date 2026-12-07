@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/Yometenma/Tsumigeya/releases/latest"><img src="https://img.shields.io/github/v/release/Yometenma/Tsumigeya?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&labelColor=3b2f3f&color=d4899b" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/macOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/iOS_%2F_iPadOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="iOS / iPadOS 26+">
   <img src="https://img.shields.io/badge/Apple_Silicon-only-9ccfc2?style=flat-square&labelColor=3b2f3f" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/SwiftUI-native-f0d49b?style=flat-square&logo=swift&logoColor=white&labelColor=3b2f3f" alt="SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-d4899b?style=flat-square&labelColor=3b2f3f" alt="GPL-3.0"></a>
@@ -34,7 +35,7 @@
 
 <img src=".github/assets/readme/mascot-play.gif" align="right" width="175" alt="Tsumigeya 像素看板娘手拿游戏手柄">
 
-**Tsumigeya** 是一款面向 DLsite 同人游戏的**原生 macOS 启动器**。
+**Tsumigeya** 是一款面向 DLsite 同人游戏的**原生 macOS 与 iOS / iPadOS 启动器**。
 
 把已经下载、解压的游戏加入游戏库，它会帮你识别引擎、安装对应运行时，再从同一个地方启动和管理。作品信息、分类和存档备份也放在一起，不必在文件夹之间来回寻找。
 
@@ -87,12 +88,23 @@
 
 ## ✦ 下载与安装
 
+### macOS
+
 > [!IMPORTANT]
 > 需要 **macOS 26** 或更新版本，以及 **Apple Silicon** 芯片。当前不提供 Intel 安装包。
 
 1. 前往 **[最新版本](https://github.com/Yometenma/Tsumigeya/releases/latest)**，在附件中下载 `Tsumigeya-<版本号>.dmg`。
 2. 打开 DMG，将 `Tsumigeya.app` 拖入「应用程序」。更新旧版前，请先退出应用。
 3. 打开 Tsumigeya，按下方步骤添加游戏。
+
+### iOS / iPadOS
+
+> [!IMPORTANT]
+> 需要 **iOS / iPadOS 26** 或更新版本。无需付费开发者账号，可使用免费 Apple ID 自签安装（每 7 天续签一次）或直接通过 Xcode 编译到真机。
+
+1. 前往 **[最新版本](https://github.com/Yometenma/Tsumigeya/releases/latest)** 下载 `Tsumigeya-<版本号>-unsigned.ipa`，使用 **SideStore / AltStore / Sideloadly** 安装到手机或 iPad（也可在 Mac 上用 Xcode 打开 `ios-app/TsumigeyaIOS.xcodeproj` 直装真机）。
+2. 在应用内选择游戏文件夹或 `.zip` 压缩包导入，也可直接通过 iOS「文件」App 或 Finder 将游戏目录拷贝到 **我的 iPhone/iPad → Tsumigeya → Games**（`Documents/Games/`）后点击扫描入库。
+3. RPG Maker MV/MZ 存档会自动桥接落盘至游戏 `save/` 目录（可与 macOS / Windows 互通），免费续签或重装导致沙盒路径变化时会自动修复。
 
 版本更新、安装要求与已知限制见 [发布记录](https://github.com/Yometenma/Tsumigeya/releases)。发布附件中的 `SHA256SUMS.txt` 可用于检查下载是否完整。
 
@@ -186,6 +198,18 @@ xattr -dr com.apple.quarantine /Applications/Tsumigeya.app
 
 Windows 程序通过 Wine 在独立环境中运行。它不是安全沙盒，也不保证所有程序兼容；驱动、反作弊、DRM、特殊图形接口和缺失依赖可能失败。每个游戏的 Windows 环境与运行时分开保存，卸载 Wine 不会删除这些环境。Unity、RPG Developer Bakin、WOLF RPG Editor 的旧记录会按 Wine 读取，不再作为单独的“仅识别”引擎展示。
 
+#### iOS / iPadOS 兼容性
+
+由于 iOS 系统禁止启动外部运行时子进程与未签名 JIT 二进制，iOS / iPadOS 端仅在应用进程内运行受支持的引擎：
+
+| 游戏引擎 | iOS 运行方式 | 说明 |
+|---|---|---|
+| RPG Maker MV / MZ | 内置本地服务 + `WKWebView` | 开箱即用；含 `save/` 存档桥接、触屏虚拟按键、翻译与修改器 |
+| TyranoScript / HTML5 | 内置本地服务 + `WKWebView` | 支持标准解包后的 HTML5 目录（Electron / ASAR 原包需先解包） |
+| RPG Maker 2000 / 2003 | EasyRPG（WebAssembly） | 在「运行库」页一键下载 WASM 运行时即可游玩 |
+| RPG Maker XP/VX/VA、NScripter | 可选原生 `XCFramework` | 需在 Mac 上另行构建原生运行库（默认未签名 IPA 不内置） |
+| Windows（`.exe` / Wine）、吉里吉里、Ren'Py 桌面包 | 暂不支持在 iOS 运行 | 仍可在游戏库中整理作品信息、分类与存档备份 |
+
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya 像素看板娘趴着推眼镜看笔记本">
 
 另外请留意：
@@ -211,7 +235,12 @@ Windows 程序通过 Wine 在独立环境中运行。它不是安全沙盒，也
 游戏库、分类、设置、作品信息缓存及运行时保存在：
 
 ```text
+# macOS
 ~/Library/Application Support/Tsumigeya/
+
+# iOS / iPadOS（应用沙盒）
+Application Support/Tsumigeya/   # 游戏库、设置、作品信息与运行时
+Documents/Games/                 # 已导入游戏（可在「文件」App 直接访问）
 ```
 
 封面和预览图的可重建缓存单独保存在 `~/Library/Caches/Tsumigeya/Artwork/`；系统清理缓存后，未在内存中的图片需要重新下载。图片和文字资料不会写入游戏目录。
@@ -237,12 +266,17 @@ Windows 程序通过 Wine 在独立环境中运行。它不是安全沙盒，也
 
 欢迎提交问题、文档改进、兼容性记录和代码。较大功能或架构调整，建议先开 Issue 讨论。
 
-使用 Swift 6.2+ 及匹配的 macOS SDK，在仓库根目录执行：
+使用 Swift 6.2+ 及匹配的 macOS / iOS SDK，在仓库根目录执行：
 
 ```bash
+# macOS
 cd mac-native
 swift build
 swift test --no-parallel
+
+# iOS / iPadOS
+cd ios-app
+xcodebuild -project TsumigeyaIOS.xcodeproj -scheme TsumigeyaIOS -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
 ```
 
 运行应用前，建议按 [贡献指南](CONTRIBUTING.md#搭建开发环境) 设置独立开发数据目录，避免调试改写日常游戏库。

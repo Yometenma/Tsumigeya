@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # 构建并打包未签名 Tsumigeya iOS .ipa（无需付费开发者账号，可用于自签工具或 Xcode 真机重签）。
-# 用法：TSUMIGEYA_VERSION=1.1.0 ./scripts/package-ios-unsigned.sh
+# 用法：TSUMIGEYA_VERSION=1.2.0 ./scripts/package-ios-unsigned.sh
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 IOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="${TSUMIGEYA_VERSION:-1.1.0}"
+VERSION="${TSUMIGEYA_VERSION:-1.2.0}"
 DERIVED_DATA="/tmp/tsmg-ios-derived"
 STAGE_DIR="/tmp/tsmg-ios-ipa-stage"
 DIST_DIR="$IOS_ROOT/dist"

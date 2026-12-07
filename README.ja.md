@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/Yometenma/Tsumigeya/releases/latest"><img src="https://img.shields.io/github/v/release/Yometenma/Tsumigeya?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88&labelColor=3b2f3f&color=d4899b" alt="最新版"></a>
   <img src="https://img.shields.io/badge/macOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/iOS_%2F_iPadOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="iOS / iPadOS 26+">
   <img src="https://img.shields.io/badge/Apple_Silicon-only-9ccfc2?style=flat-square&labelColor=3b2f3f" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/SwiftUI-native-f0d49b?style=flat-square&logo=swift&logoColor=white&labelColor=3b2f3f" alt="SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-d4899b?style=flat-square&labelColor=3b2f3f" alt="GPL-3.0"></a>
@@ -34,7 +35,7 @@
 
 <img src=".github/assets/readme/mascot-play.gif" align="right" width="175" alt="コントローラーを持つ Tsumigeya のドット絵マスコット">
 
-**Tsumigeya** は、DLsite の同人ゲームのための**macOS ネイティブランチャー**です。
+**Tsumigeya** は、DLsite の同人ゲームのための **macOS・iOS / iPadOS ネイティブランチャー**です。
 
 すでにダウンロードして解凍したゲームをライブラリに追加すると、エンジンを判別して対応するランタイムを導入し、同じ場所から起動・管理できるようになります。作品情報、分類、セーブデータのバックアップもここにまとまるので、フォルダを行き来する必要はありません。
 
@@ -87,12 +88,23 @@
 
 ## ✦ ダウンロードとインストール
 
+### macOS
+
 > [!IMPORTANT]
 > **macOS 26** 以降と **Apple Silicon** が必要です。Intel 向けのパッケージは提供していません。
 
 1. **[最新版](https://github.com/Yometenma/Tsumigeya/releases/latest)** を開き、添付ファイルから `Tsumigeya-<バージョン>.dmg` をダウンロードします。
 2. DMG を開き、`Tsumigeya.app` を「アプリケーション」へドラッグします。旧バージョンを更新する場合は、先にアプリを終了してください。
 3. Tsumigeya を開き、以下の手順でゲームを追加します。
+
+### iOS / iPadOS
+
+> [!IMPORTANT]
+> **iOS / iPadOS 26** 以降が必要です。有料の Apple Developer 登録は不要で、無料 Apple ID で署名（7 日ごとに更新）して導入するか、Xcode から直接ビルドして実機にインストールできます。
+
+1. **[最新版](https://github.com/Yometenma/Tsumigeya/releases/latest)** から `Tsumigeya-<バージョン>-unsigned.ipa` をダウンロードし、**SideStore / AltStore / Sideloadly** で端末にインストールします（Mac の Xcode で `ios-app/TsumigeyaIOS.xcodeproj` を開いて実機ビルドすることも可能です）。
+2. アプリ内でゲームフォルダまたは `.zip` を取り込むか、iOS の「ファイル」アプリ／Finder から **この iPhone/iPad 内 → Tsumigeya → Games**（`Documents/Games/`）にフォルダを配置してスキャンします。
+3. RPG Maker MV / MZ のセーブデータは各ゲームの `save/` フォルダへ直接橋渡しされるため macOS / Windows と互換性があり、7 日ごとの再署名や再インストールに伴うサンドボックスパスの変化も自動で修復されます。
 
 バージョンごとの更新内容、インストール要件、既知の制限は[リリース](https://github.com/Yometenma/Tsumigeya/releases)にあります。リリースの添付ファイル `SHA256SUMS.txt` で、ダウンロードが壊れていないか確認できます。
 
@@ -186,6 +198,18 @@ xattr -dr com.apple.quarantine /Applications/Tsumigeya.app
 
 Windows のプログラムは Wine によって独立した環境で実行されます。セキュリティサンドボックスではなく、すべてのプログラムの互換性も保証しません。ドライバー、アンチチート、DRM、特殊なグラフィックス API、不足した依存関係によって失敗することがあります。ゲームごとの Windows 環境とランタイムは別々に保存され、Wine をアンインストールしてもこれらの環境は削除されません。Unity、RPG Developer Bakin、WOLF RPG Editor の古い記録は Wine 経由で読み込まれ、「判別のみ」のエンジンとしては表示されなくなりました。
 
+#### iOS / iPadOS の互換性
+
+iOS では外部ランタイムの子プロセス起動や未署名 JIT バイナリの実行が制限されるため、対応エンジンのみをアプリ内プロセスで実行します。
+
+| ゲームエンジン | iOS での実行方式 | 備考 |
+|---|---|---|
+| RPG Maker MV / MZ | 内蔵ローカルサーバー + `WKWebView` | そのまま起動可能。`save/` 橋渡し・タッチ操作・翻訳・トレーナーに対応 |
+| TyranoScript / HTML5 | 内蔵ローカルサーバー + `WKWebView` | 解凍済みの HTML5 構成に対応（Electron / ASAR パッケージは要展開） |
+| RPG Maker 2000 / 2003 | EasyRPG（WebAssembly） | アプリ内の「ランタイム」画面からワンタップで導入可能 |
+| RPG Maker XP/VX/VA・NScripter | 任意のネイティブ `XCFramework` | Mac 側での別途ビルドが必要（既定の未署名 IPA には未同梱） |
+| Windows（`.exe` / Wine）・吉里吉里・Ren'Py デスクトップ版 | iOS では起動非対応 | ライブラリ管理・作品情報取得・セーブデータのバックアップは利用可能 |
+
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="ノートを開いて眼鏡を直す Tsumigeya のドット絵マスコット">
 
 あわせてご注意ください。
@@ -211,7 +235,12 @@ Windows のプログラムは Wine によって独立した環境で実行され
 ゲームライブラリ、分類、設定、作品情報のキャッシュ、ランタイムは次の場所に保存されます。
 
 ```text
+# macOS
 ~/Library/Application Support/Tsumigeya/
+
+# iOS / iPadOS（アプリサンドボックス）
+Application Support/Tsumigeya/   # ライブラリ・設定・作品情報・ランタイム
+Documents/Games/                 # 取り込んだゲーム（「ファイル」アプリからアクセス可能）
 ```
 
 再生成できるカバーとプレビュー画像のキャッシュは `~/Library/Caches/Tsumigeya/Artwork/` に別途保存されます。システムがキャッシュを削除した後は、メモリ上にない画像は再ダウンロードされます。画像とテキスト情報がゲームのフォルダに書き込まれることはありません。
@@ -237,12 +266,17 @@ Windows のプログラムは Wine によって独立した環境で実行され
 
 Issue、ドキュメントの改善、互換性の記録、コードのいずれも歓迎します。大きな機能追加やアーキテクチャの変更は、先に Issue で相談してください。
 
-アプリは Swift 6.2 以降と対応する macOS SDK を使用します。リポジトリのルートで次を実行します。
+アプリは Swift 6.2 以降と対応する macOS / iOS SDK を使用します。リポジトリのルートで次を実行します。
 
 ```bash
+# macOS
 cd mac-native
 swift build
 swift test --no-parallel
+
+# iOS / iPadOS
+cd ios-app
+xcodebuild -project TsumigeyaIOS.xcodeproj -scheme TsumigeyaIOS -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
 ```
 
 アプリを実行する前に、[コントリビューションガイド](CONTRIBUTING.md#搭建开发环境)の手順で開発用のデータフォルダを分けておくことをおすすめします。デバッグが日常のゲームライブラリを書き換えないようにするためです。

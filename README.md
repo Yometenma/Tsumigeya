@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/Yometenma/Tsumigeya/releases/latest"><img src="https://img.shields.io/github/v/release/Yometenma/Tsumigeya?style=flat-square&label=latest&labelColor=3b2f3f&color=d4899b" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="macOS 26+">
+  <img src="https://img.shields.io/badge/iOS_%2F_iPadOS-26%2B-b7aed6?style=flat-square&logo=apple&logoColor=white&labelColor=3b2f3f" alt="iOS / iPadOS 26+">
   <img src="https://img.shields.io/badge/Apple_Silicon-only-9ccfc2?style=flat-square&labelColor=3b2f3f" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/SwiftUI-native-f0d49b?style=flat-square&logo=swift&logoColor=white&labelColor=3b2f3f" alt="SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-d4899b?style=flat-square&labelColor=3b2f3f" alt="GPL-3.0"></a>
@@ -34,7 +35,7 @@
 
 <img src=".github/assets/readme/mascot-play.gif" align="right" width="175" alt="Tsumigeya pixel mascot holding a game controller">
 
-**Tsumigeya** is a **native macOS launcher** for DLsite doujin games.
+**Tsumigeya** is a **native macOS & iOS / iPadOS launcher** for DLsite doujin games.
 
 Add a game you have already downloaded and extracted to your library, and it identifies the engine, installs the matching runtime, then launches and manages everything from one place. Work info, categories, and save backups live there too, so you stop hunting through folders.
 
@@ -87,12 +88,23 @@ Add a game you have already downloaded and extracted to your library, and it ide
 
 ## ✦ Download and install
 
+### macOS
+
 > [!IMPORTANT]
 > Requires **macOS 26** or later and an **Apple Silicon** chip. No Intel build is available.
 
 1. Open the **[latest release](https://github.com/Yometenma/Tsumigeya/releases/latest)** and download `Tsumigeya-<version>.dmg` from the assets.
 2. Open the DMG and drag `Tsumigeya.app` into Applications. Quit the old version before updating.
 3. Open Tsumigeya and follow the steps below to add a game.
+
+### iOS / iPadOS
+
+> [!IMPORTANT]
+> Requires **iOS / iPadOS 26** or later. No paid Apple Developer account is required — you can sideload the unsigned IPA with a free Apple ID (refreshed every 7 days) or build directly from Xcode.
+
+1. Download `Tsumigeya-<version>-unsigned.ipa` from the **[latest release](https://github.com/Yometenma/Tsumigeya/releases/latest)** and install it via **SideStore / AltStore / Sideloadly** (or open `ios-app/TsumigeyaIOS.xcodeproj` in Xcode on a Mac and run directly on your device).
+2. Import game folders or `.zip` archives inside the app, or drop extracted folders into **Files → On My iPhone/iPad → Tsumigeya → Games** (`Documents/Games/`) and tap Scan.
+3. RPG Maker MV/MZ saves sync directly to each game's `save/` folder (compatible with macOS/Windows), and sandbox paths auto-repair after 7-day re-signing or reinstalls.
 
 For release notes, installation requirements, and known limitations, see the [releases](https://github.com/Yometenma/Tsumigeya/releases). `SHA256SUMS.txt` in the release assets verifies that your download is intact.
 
@@ -186,6 +198,18 @@ The table below shows the launch paths available today. Real tests only cover th
 
 Windows programs run in a separate environment through Wine. It is not a security sandbox and does not make every program compatible; drivers, anti-cheat, DRM, unusual graphics APIs, and missing dependencies can all fail. Each game's Windows environment and runtime are stored separately, and uninstalling Wine does not delete those environments. Old records for Unity, RPG Developer Bakin, and WOLF RPG Editor are read through Wine and no longer appear as separate "detection only" engines.
 
+#### iOS / iPadOS compatibility
+
+Because iOS forbids spawning external runtime processes and unsigned JIT binaries, the iOS/iPadOS app runs supported engines in-process:
+
+| Engine | iOS runtime | Notes |
+|---|---|---|
+| RPG Maker MV / MZ | Built-in local server + `WKWebView` | Out of the box; includes `save/` bridge, touch controls, translation & trainer |
+| TyranoScript / HTML5 | Built-in local server + `WKWebView` | Unpacked HTML5 builds (Electron/ASAR packages must be unpacked first) |
+| RPG Maker 2000 / 2003 | EasyRPG (WebAssembly) | Downloadable in-app from the Runtimes tab |
+| RPG Maker XP/VX/VA, NScripter | Optional native `XCFramework` | Requires building optional native frameworks on Mac (not bundled in default unsigned IPA) |
+| Windows (`.exe` / Wine), KiriKiri, Ren'Py desktop | Not runnable on iOS | Still supported for library organization, metadata lookup, and save backups |
+
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya pixel mascot adjusting her glasses with a notebook">
 
 Also note:
@@ -211,7 +235,12 @@ Also note:
 The library, categories, settings, cached work info, and runtimes live in:
 
 ```text
+# macOS
 ~/Library/Application Support/Tsumigeya/
+
+# iOS / iPadOS (App Sandbox)
+Application Support/Tsumigeya/   # Library, settings, metadata, runtimes
+Documents/Games/                 # Imported games (visible in the Files app)
 ```
 
 Rebuildable cover and preview image caches live separately in `~/Library/Caches/Tsumigeya/Artwork/`; after the system clears its caches, images that are no longer in memory are downloaded again. Images and text info are never written into game folders.
@@ -237,12 +266,17 @@ For more on installation, backups, networking, and launching, see the **[FAQ](do
 
 Issues, documentation improvements, compatibility reports, and code are all welcome. For larger features or architectural changes, please open an Issue first.
 
-The app uses Swift 6.2+ with the matching macOS SDK. From the repository root:
+The app uses Swift 6.2+ with the matching macOS / iOS SDKs. From the repository root:
 
 ```bash
+# macOS
 cd mac-native
 swift build
 swift test --no-parallel
+
+# iOS / iPadOS
+cd ios-app
+xcodebuild -project TsumigeyaIOS.xcodeproj -scheme TsumigeyaIOS -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
 ```
 
 Before running the app, set up a separate development data folder as described in the [contributing guide](CONTRIBUTING.md#搭建开发环境), so debugging does not rewrite your everyday game library.
