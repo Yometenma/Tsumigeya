@@ -502,6 +502,7 @@ public enum WineRuntimePackages {
         ))
     }
 
+    #if os(macOS)
     private final class ProcessHandle: @unchecked Sendable {
         let process: Process
         init(_ process: Process) { self.process = process }
@@ -574,4 +575,9 @@ public enum WineRuntimePackages {
             }
         }
     }
+    #else
+    public static let defaultSupervisorRunner: CommandRunner = { _ in
+        throw WineRuntimeInstallError.ioFailed(L10n.string("当前平台不支持 Wine 运行时。"))
+    }
+    #endif
 }

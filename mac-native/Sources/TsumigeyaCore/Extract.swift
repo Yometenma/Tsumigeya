@@ -157,6 +157,7 @@ public enum Extract {
     /// （约 64KB）时死锁，`tar -tf` 对大包很容易超。stderr 用 Pipe 而不是空设备：失败时 tar 的原话是唯一线索。
     private static func runTar(_ args: [String], env: [String: String])
         -> (stdout: String, stderr: String, status: Int32) {
+        #if os(macOS)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tarPath)
         process.arguments = args
@@ -179,6 +180,9 @@ public enum Extract {
         let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
 
         return (decode(outData), decode(errData), process.terminationStatus)
+        #else
+        return ("", L10n.string("当前平台不支持调用系统 tar"), 127)
+        #endif
     }
 
     /// 先试 UTF-8，失败回落 latin1。回落不是为了凑合能读，是为了不因为解码失败就放行：

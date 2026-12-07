@@ -1,0 +1,135 @@
+import Foundation
+import TsumigeyaCore
+
+enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
+    case mkxpz
+    case onscripter
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .mkxpz: return "mkxp-z (RPG Maker XP/VX/VA)"
+        case .onscripter: return "ONScripter (NScripter)"
+        }
+    }
+
+    var frameworkName: String {
+        switch self {
+        case .mkxpz: return "MkxpzIOS.xcframework"
+        case .onscripter: return "ONScripterIOS.xcframework"
+        }
+    }
+}
+
+enum IOSPlayMode: Sendable, Equatable {
+    case webRPGMaker(edition: String, contentDir: URL, entryHTML: String)
+    case webTyrano(contentDir: URL, entryHTML: String)
+    case webGenericHTML(contentDir: URL, entryHTML: String)
+    case easyRPGWasm(gameDir: URL)
+    case native(NativeEngineKind, gameDir: URL)
+    case unavailable(reason: String)
+
+    var isLaunchable: Bool {
+        if case .unavailable = self { return false }
+        return true
+    }
+
+    var badgeText: String {
+        switch self {
+        case .webRPGMaker(let edition, _, _): return "RPG Maker \(edition)"
+        case .webTyrano: return "TyranoScript"
+        case .webGenericHTML: return "Web / HTML5"
+        case .easyRPGWasm: return "EasyRPG (WASM)"
+        case .native(let kind, _): return kind.displayName
+        case .unavailable: return L("暂不支持运行")
+        }
+    }
+}
+
+enum IOSRuntimeRegistry {
+
+    static func resolvePlayMode(for game: GameRecord) -> IOSPlayMode {
+        let engine = WineRuntime.canonicalEngine(game.gameEngine)
+        let folderPath = DetectPath.gameDirForFiles(game.gamePath)
+        let folderURL = URL(fileURLWithPath: folderPath, isDirectory: true)
+
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folderURL.path, isDirectory: &isDir), isDir.boolValue else {
+            return .unavailable(reason: L("游戏目录不存在，可能已被移走或删除。"))
+        }
+
+        // 先尝试通过 Core 的 Web 项目探测（RPG Maker MV/MZ、Tyrano）
+        if let project = try? AssistanceProject.detect(folder: folderURL.path) {
+            let entryName = project.page.lastPathComponent
+            switch project.engine {
+            case .rpgMaker:
+                return .webRPGMaker(edition: project.edition, contentDir: project.content, entryHTML: entryName)
+            case .tyrano:
+                return .webTyrano(contentDir: project.content, entryHTML: entryName)
+            default:
+                break
+            }
+        }
+
+        switch engine {
+        case "nwjs":
+            if let entry = findHTMLIndex(in: folderURL) {
+                return .webRPGMaker(edition: "MV/MZ", contentDir: entry.dir, entryHTML: entry.file)
+            }
+            return .unavailable(reason: L("未在目录中找到 index.html，无法以 Web 方式启动 RPG Maker MV/MZ。"))
+
+        case "tyrano":
+            if let entry = findHTMLIndex(in: folderURL) {
+                return .webTyrano(contentDir: entry.dir, entryHTML: entry.file)
+            }
+            return .unavailable(reason: L("未找到 Tyrano 的 index.html（Electron/ASAR 原包需先解包）。"))
+
+        case "easyrpg":
+            return .easyRPGWasm(gameDir: folderURL)
+
+        case "mkxpz":
+            if NativeRuntimeBridge.isLinked(.mkxpz) {
+                return .native(.mkxpz, gameDir: folderURL)
+            }
+            return .unavailable(reason: L("需要链接 mkxp-z iOS 原生运行库（MkxpzIOS.xcframework）。请在 Mac 执行 ios-app/scripts/build-native-runtimes.sh 编译后重新打包。"))
+
+        case "nscripter":
+            if NativeRuntimeBridge.isLinked(.onscripter) {
+                return .native(.onscripter, gameDir: folderURL)
+            }
+            return .unavailable(reason: L("需要链接 ONScripter iOS 原生运行库（ONScripterIOS.xcframework）。请在 Mac 执行 ios-app/scripts/build-native-runtimes.sh 编译后重新打包。"))
+
+        case "renpy", "godot":
+            if let entry = findHTMLIndex(in: folderURL) {
+                return .webGenericHTML(contentDir: entry.dir, entryHTML: entry.file)
+            }
+            return .unavailable(reason: L("iOS 仅支持运行带 Web（HTML5/WASM）导出的 %@ 作品，当前目录为桌面原包。", EngineRegistry.find(folder: engine)?.name ?? engine))
+
+        case "wine":
+            return .unavailable(reason: L("iOS 系统限制无法运行 Wine / Windows 可执行文件；仍可在游戏库管理元数据与存档备份。"))
+
+        case "kirikiri", "siglus":
+            return .unavailable(reason: L("iOS 暂不支持原生运行 %@ 引擎；仍可在游戏库管理作品信息与存档备份。", EngineRegistry.find(folder: engine)?.name ?? engine))
+
+        default:
+            if let entry = findHTMLIndex(in: folderURL) {
+                return .webGenericHTML(contentDir: entry.dir, entryHTML: entry.file)
+            }
+            return .unavailable(reason: L("未能识别为 iOS 可运行的引擎。"))
+        }
+    }
+
+    static func findHTMLIndex(in root: URL) -> (dir: URL, file: String)? {
+        let fm = FileManager.default
+        let candidates = [
+            root.appendingPathComponent("www/index.html"),
+            root.appendingPathComponent("index.html"),
+            root.appendingPathComponent("resources/app/index.html"),
+        ]
+        for url in candidates where fm.fileExists(atPath: url.path) {
+            return (url.deletingLastPathComponent(), url.lastPathComponent)
+        }
+        return nil
+    }
+}

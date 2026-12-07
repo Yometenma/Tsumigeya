@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum MetadataNetwork {
@@ -33,11 +34,50 @@ public enum MetadataNetwork {
             throw MetadataFailure(L10n.string("只允许公开的 HTTPS 页面，不读取本机、内网或文件地址。"))
         }
         let safe = await Task.detached(priority: .utility) {
-            let addresses = Host(name: host).addresses
+            let addresses = resolveAddresses(for: host)
             return !addresses.isEmpty && addresses.allSatisfy(globalAddress)
         }.value
         try Task.checkCancellation()
         guard safe else { throw MetadataFailure(L10n.string("页面域名无法解析为公开网络地址，已停止读取。")) }
+    }
+
+    private static func resolveAddresses(for host: String) -> [String] {
+        #if os(macOS)
+        return Host(name: host).addresses
+        #else
+        var hints = addrinfo(
+            ai_flags: 0,
+            ai_family: AF_UNSPEC,
+            ai_socktype: SOCK_STREAM,
+            ai_protocol: 0,
+            ai_addrlen: 0,
+            ai_canonname: nil,
+            ai_addr: nil,
+            ai_next: nil)
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return [] }
+        defer { freeaddrinfo(first) }
+        var addresses: [String] = []
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let info = cursor {
+            if let sa = info.pointee.ai_addr {
+                var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                if info.pointee.ai_family == AF_INET {
+                    var addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+                    if inet_ntop(AF_INET, &addr, &buffer, socklen_t(buffer.count)) != nil {
+                        addresses.append(String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+                    }
+                } else if info.pointee.ai_family == AF_INET6 {
+                    var addr = sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+                    if inet_ntop(AF_INET6, &addr, &buffer, socklen_t(buffer.count)) != nil {
+                        addresses.append(String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+                    }
+                }
+            }
+            cursor = info.pointee.ai_next
+        }
+        return addresses
+        #endif
     }
 
     public static func request(_ request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {

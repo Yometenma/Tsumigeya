@@ -77,7 +77,18 @@
         }
 
         setInterval(function () {
-            if (!fileSystem || !directory) return;
+            if (!fileSystem || !directory) {
+                if (dirty && window.TsumigeyaIOSBridge && typeof window.TsumigeyaIOSBridge.syncMissing === 'function') {
+                    var batch = Object.keys(missing);
+                    if (batch.length) {
+                        dirty = false;
+                        window.TsumigeyaIOSBridge.syncMissing(batch, function (next) {
+                            if (next && !Array.isArray(next) && typeof next === 'object') addDictionary(next);
+                        });
+                    }
+                }
+                return;
+            }
             try {
                 if (fileSystem.lstatSync(require('path').resolve(directory)).isSymbolicLink()) return;
                 var dictionaryFile = directory + 'translations.json';

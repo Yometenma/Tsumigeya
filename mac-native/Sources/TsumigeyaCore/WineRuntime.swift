@@ -446,7 +446,11 @@ public enum WineRuntime {
         fileManager: FileManager = .default
     ) throws {
         if !force && fileManager.fileExists(atPath: prefix + "/system.reg") { return }
+        #if os(macOS)
         let families = availableFamilies ?? ((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
+        #else
+        let families = availableFamilies ?? []
+        #endif
         let chineseFamily = ["STHeiti", "Heiti SC", "Hiragino Sans GB"].first(where: families.contains)
         let japaneseGothic = ["Hiragino Kaku Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic Pro", "Osaka"].first(where: families.contains)
         let japaneseMincho = ["Hiragino Mincho ProN", "Hiragino Mincho Pro"].first(where: families.contains) ?? japaneseGothic
@@ -495,6 +499,7 @@ public enum WineRuntime {
     }
 
     public static func rosettaAvailable() -> Bool {
+        #if os(macOS)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/arch")
         process.arguments = ["-x86_64", "/usr/bin/true"]
@@ -503,9 +508,13 @@ public enum WineRuntime {
         process.standardInput = FileHandle.nullDevice
         do { try process.run(); process.waitUntilExit(); return process.terminationStatus == 0 }
         catch { return false }
+        #else
+        return false
+        #endif
     }
 
     public static func prepareHost(arch: String, acceptRosettaLicense: Bool) throws {
+        #if os(macOS)
         guard arch == "arm64", !rosettaAvailable() else { return }
         guard acceptRosettaLicense else {
             throw InstallError.invalidManifest(module: "Wine", reason: L10n.string("需要 Rosetta 2。请在应用中确认 Apple 许可后安装，或为命令行安装添加 --accept-rosetta-license。"))
@@ -521,6 +530,9 @@ public enum WineRuntime {
         guard process.terminationStatus == 0, rosettaAvailable() else {
             throw InstallError.invalidManifest(module: "Wine", reason: L10n.string("Rosetta 2 安装未完成，请检查网络或系统权限后重试。"))
         }
+        #else
+        throw InstallError.invalidManifest(module: "Wine", reason: L10n.string("当前平台不支持 Wine 运行时。"))
+        #endif
     }
 
     public static let argumentSchema: [String: JSONValue] = [

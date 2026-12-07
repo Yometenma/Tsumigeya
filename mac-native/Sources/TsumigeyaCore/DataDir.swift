@@ -28,6 +28,15 @@ public enum DataDir {
     /// 应用目录名。显式常量，不从 Bundle 名推导。
     public static let appFolderName = "Tsumigeya"
 
+    /// 当前平台的默认主目录。macOS 用 `homeDirectoryForCurrentUser`，iOS 用沙盒 `NSHomeDirectory()`。
+    public static var defaultHomeDirectory: URL {
+        #if os(macOS)
+        return FileManager.default.homeDirectoryForCurrentUser
+        #else
+        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        #endif
+    }
+
     /// 解析数据目录，并按需创建。
     ///
     /// - Parameters:
@@ -35,7 +44,7 @@ public enum DataDir {
     ///   - homeDirectory: 注入用（测试传临时目录）
     public static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        homeDirectory: URL = DataDir.defaultHomeDirectory,
         fileManager: FileManager = .default
     ) -> DataDirResolution {
 

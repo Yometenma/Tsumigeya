@@ -60,6 +60,7 @@ public struct AssistanceOptions: Sendable, Equatable {
 
 public enum AssistanceProcesses {
     public static func isRunning(_ project: RPGMakerProject) throws -> Bool {
+        #if os(macOS)
         let process = Process(); process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-axo", "pid=,command="]
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
@@ -72,6 +73,9 @@ public enum AssistanceProcesses {
             let command = String(parts[1])
             return AssistanceModules.module(for: project.engine).matchesProcess(command, project: project)
         }
+        #else
+        return false
+        #endif
     }
 }
 

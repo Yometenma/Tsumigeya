@@ -37,12 +37,14 @@ public enum Arch: String, Sendable, CaseIterable {
 
     /// 当前运行架构。Rosetta 下 `#if arch(arm64)` 仍为真，须用 `sysctl.proc_translated` 判定。
     public static func current() -> Arch {
+        #if os(macOS)
         var translated: Int32 = 0
         var size = MemoryLayout<Int32>.size
         let ok = sysctlbyname("sysctl.proc_translated", &translated, &size, nil, 0)
         if ok == 0 && translated == 1 {
             return .x64
         }
+        #endif
         #if arch(arm64)
         return .arm64
         #else

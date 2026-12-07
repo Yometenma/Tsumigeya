@@ -70,7 +70,17 @@
     var poll = setInterval(hook, 100);
     hook();
     setInterval(function () {
-        if (!fs || !directory) return;
+        if (!fs || !directory) {
+            if (missing.length && window.TsumigeyaIOSBridge && typeof window.TsumigeyaIOSBridge.syncMissing === 'function') {
+                window.TsumigeyaIOSBridge.syncMissing(missing.slice(), function (next) {
+                    if (next && !Array.isArray(next) && typeof next === 'object') {
+                        dictionary = next;
+                        missing = missing.filter(function (s) { return !Object.prototype.hasOwnProperty.call(dictionary, s); });
+                    }
+                });
+            }
+            return;
+        }
         try {
             var path = require('path'), names = ['translations.json', 'missing.json', 'missing.tmp'];
             if (fs.lstatSync(directory).isSymbolicLink()) return;

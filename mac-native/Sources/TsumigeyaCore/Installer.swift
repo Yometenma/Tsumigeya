@@ -255,6 +255,7 @@ public enum EngineInstaller {
                 guard env.fileManager.isExecutableFile(atPath: wine), env.fileManager.isExecutableFile(atPath: server) else {
                     throw InstallError.extract(dependency: name, reason: L10n.string("Wine 包缺少可执行的 wine 或 wineserver，原有运行时未替换。"))
                 }
+                #if os(macOS)
                 try await Task.detached {
                     let process = Process()
                     process.executableURL = URL(fileURLWithPath: wine)
@@ -268,6 +269,7 @@ public enum EngineInstaller {
                         throw InstallError.extract(dependency: "wine", reason: L10n.string("Wine 无法运行，请检查系统许可或 Rosetta 2。原有运行时未替换。"))
                     }
                 }.value
+                #endif
             }
 
             if managedFrameworks {

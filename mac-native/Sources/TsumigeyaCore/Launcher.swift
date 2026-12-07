@@ -56,6 +56,9 @@ public enum Launcher {
             return .failure(.notExecutable(binary: plan.binary))
         }
 
+        #if !os(macOS)
+        return .failure(.unsupportedEngine(engine: plan.engine))
+        #else
         // 组装 Process
         let process = Process()
         if plan.engine == "wine" {
@@ -152,6 +155,7 @@ public enum Launcher {
         // 也不持强引用，`Process` 对象释放不影响子进程存活。
 
         return .success(pid: pid, engine: plan.engine, capturePath: capturePath)
+        #endif
     }
 
     #if canImport(AppKit)

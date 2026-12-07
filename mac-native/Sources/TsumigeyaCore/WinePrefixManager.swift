@@ -162,6 +162,7 @@ public enum WinePrefixManager {
         timeoutSeconds: TimeInterval = 5.0,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
+        #if os(macOS)
         let serverPath = backend.wineserverPath
         guard fileExists(serverPath) else { return }
 
@@ -190,6 +191,7 @@ public enum WinePrefixManager {
         if process.isRunning {
             process.terminate()
         }
+        #endif
     }
 
     /// 删除指定游戏的 Wine 容器目录及全部附属文件。

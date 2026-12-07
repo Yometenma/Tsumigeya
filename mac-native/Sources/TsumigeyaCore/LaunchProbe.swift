@@ -85,6 +85,7 @@ public enum LaunchProbe {
     ///
     /// 用 `ps -o time=` 的输出解析 —— 比直接调 libproc 简单且不依赖私有 API。
     public static func cpuTimeNanos(pid: Int32) -> UInt64? {
+        #if os(macOS)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/ps")
         proc.arguments = ["-p", String(pid), "-o", "time="]
@@ -99,6 +100,9 @@ public enum LaunchProbe {
             return nil
         }
         return parsePsTime(raw)
+        #else
+        return nil
+        #endif
     }
 
     /// 解析 `ps -o time=` 的格式：`MM:SS.ss` / `HH:MM:SS` / `DD-HH:MM:SS`。
@@ -152,6 +156,7 @@ public enum LaunchProbe {
     /// （`System Events` 的 AppleScript 在 SSH 里会报 assistive access 拒绝）。
     /// 无图形会话里列表可能为空，那是环境限制，窗口数 0 不能直接判失败。
     public static func countWindows(ofPID pid: Int32) -> Int {
+        #if os(macOS)
         guard let list = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: AnyObject]] else {
@@ -167,6 +172,9 @@ public enum LaunchProbe {
             }
         }
         return count
+        #else
+        return 0
+        #endif
     }
 
     // MARK: - 日志分析

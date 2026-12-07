@@ -14,7 +14,7 @@ public enum MkxpzConfig {
         folder: String,
         rgssVersion: Int?,
         rtpDirs: [String],
-        homedir: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homedir: String = DataDir.defaultHomeDirectory.path
     ) -> MkxpConfig {
         var config: MkxpConfig = [:]
         config["gameFolder"] = .string(folder)

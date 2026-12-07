@@ -7,9 +7,11 @@ let package = Package(
     // 简体中文是源语言：没写进 en/ja 表的文案原样显示中文，不会变成空串。
     defaultLocalization: "zh-Hans",
     platforms: [
-        .macOS(.v26)
+        .macOS(.v26),
+        .iOS(.v26)
     ],
     products: [
+        .library(name: "TsumigeyaCore", targets: ["TsumigeyaCore"]),
         .executable(name: "tsumigeya-cli", targets: ["TsumigeyaCLI"]),
         .executable(name: "Tsumigeya", targets: ["TsumigeyaApp"]),
     ],

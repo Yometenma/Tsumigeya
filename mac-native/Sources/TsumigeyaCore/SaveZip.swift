@@ -22,6 +22,7 @@ public enum SaveZip {
             }
         }
 
+        #if os(macOS)
         let result = run("/usr/bin/ditto", [
             "-x", "-k",
             "--noextattr",
@@ -32,10 +33,14 @@ public enum SaveZip {
             return String(format: L10n.string("ditto 解包失败：%@"), "\(error.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
         return result.exitCode == 0 ? nil : String(format: L10n.string("ditto 返回 %@"), "\(result.exitCode)")
+        #else
+        return ZipReader.extract(archive: archive, to: destination, fileManager: fileManager)
+        #endif
     }
 
     // MARK: - 执行
 
+    #if os(macOS)
     struct RunResult {
         let exitCode: Int32
         let stdout: String?
@@ -83,4 +88,5 @@ public enum SaveZip {
             stdout: String(data: outData, encoding: .utf8),
             stderr: String(data: errData, encoding: .utf8))
     }
+    #endif
 }

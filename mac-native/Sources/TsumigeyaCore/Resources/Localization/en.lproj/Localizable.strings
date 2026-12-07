@@ -619,3 +619,15 @@
 "检测到 Direct3D 12 重度 3D 特征" = "Direct3D 12 Detected";
 "游戏目录包含 D3D12Core.dll，且本机已安装 CrossOver。" = "The game folder contains D3D12Core.dll and CrossOver is installed on this Mac.";
 "如内置 Wine 运行掉帧或画面异常，可在「启动配置 → Wine 后端」尝试切换到本机 CrossOver（独立容器，互不影响）。" = "If the built-in Wine stutters or has rendering issues, try switching to Local CrossOver under Launch Config → Wine Backend (uses a separate container).";
+
+"当前平台不支持调用系统 tar" = "System tar is not available on this platform.";
+"当前平台不支持 Wine 运行时。" = "Wine runtime is not supported on this platform.";
+"无效的 ZIP 归档（找不到中央目录结束标记）" = "Invalid ZIP archive (End of Central Directory record not found).";
+"ZIP 中央目录越界" = "ZIP central directory is out of bounds.";
+"ZIP 中央目录记录损坏" = "ZIP central directory record is corrupted.";
+"ZIP 条目越界" = "ZIP entry is out of bounds.";
+"ZIP 本地文件头损坏" = "ZIP local file header is corrupted.";
+"ZIP 文件数据越界" = "ZIP file payload is out of bounds.";
+"不支持的 ZIP 压缩方式：%@" = "Unsupported ZIP compression method: %@";
+"ZIP 校验和不一致：%@" = "ZIP CRC32 mismatch: %@";
+"Deflate 解压失败" = "Deflate decompression failed.";
