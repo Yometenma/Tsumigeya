@@ -6,9 +6,10 @@ import TsumigeyaCore
 actor EasyRPGWebRuntimeManager {
     static let shared = EasyRPGWebRuntimeManager()
 
-    /// 官方 EasyRPG Web Player 静态产物地址（Emscripten 构建）。
-    static let defaultJSURL = URL(string: "https://easyrpg.org/play/pr/index.js")!
-    static let defaultWasmURL = URL(string: "https://easyrpg.org/play/pr/index.wasm")!
+    static let defaultJSURL = URL(string: "https://easyrpg.org/play/index.js")!
+    static let defaultWasmURL = URL(string: "https://easyrpg.org/play/index.wasm")!
+
+    private static let wasmMagic: [UInt8] = [0x00, 0x61, 0x73, 0x6D]
 
     func runtimeDirectory(dataDir: String) -> URL {
         URL(fileURLWithPath: dataDir, isDirectory: true)
@@ -27,21 +28,34 @@ actor EasyRPGWebRuntimeManager {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         onProgress(0.1)
-        let (jsData, jsResp) = try await URLSession.shared.data(from: Self.defaultJSURL)
-        guard let httpJS = jsResp as? HTTPURLResponse, (200..<300).contains(httpJS.statusCode), !jsData.isEmpty else {
-            throw NSError(domain: "EasyRPG", code: 1, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG index.js 失败，请检查网络或改用手动导入。")])
+        let jsData = try await fetchAsset(url: Self.defaultJSURL, filename: "index.js")
+        guard !jsData.isEmpty, jsData.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }) != 0x3C else {
+            throw NSError(domain: "EasyRPG", code: 1, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG %@ 内容异常，请稍后重试。", "index.js")])
         }
         onProgress(0.45)
 
-        let (wasmData, wasmResp) = try await URLSession.shared.data(from: Self.defaultWasmURL)
-        guard let httpWasm = wasmResp as? HTTPURLResponse, (200..<300).contains(httpWasm.statusCode), wasmData.count > 1024 else {
-            throw NSError(domain: "EasyRPG", code: 2, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG index.wasm 失败，请检查网络或改用手动导入。")])
+        let wasmData = try await fetchAsset(url: Self.defaultWasmURL, filename: "index.wasm")
+        guard wasmData.count > 1024, wasmData.starts(with: Self.wasmMagic) else {
+            throw NSError(domain: "EasyRPG", code: 2, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG %@ 内容异常，请稍后重试。", "index.wasm")])
         }
         onProgress(0.85)
 
         try jsData.write(to: dir.appendingPathComponent("index.js"), options: .atomic)
         try wasmData.write(to: dir.appendingPathComponent("index.wasm"), options: .atomic)
         onProgress(1.0)
+    }
+
+    private func fetchAsset(url: URL, filename: String) async throws -> Data {
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, resp) = try await URLSession.shared.data(for: request)
+        guard let http = resp as? HTTPURLResponse else {
+            throw NSError(domain: "EasyRPG", code: 3, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG %@ 失败，请检查网络后重试。", filename)])
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "EasyRPG", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: L("下载 EasyRPG %@ 失败（HTTP %lld），请检查网络后重试。", filename, http.statusCode)])
+        }
+        return data
     }
 
     func remove(dataDir: String) throws {

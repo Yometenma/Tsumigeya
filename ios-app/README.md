@@ -10,8 +10,8 @@
   - **Web / HTML5**：包含 `index.html` 的 Ren'Py Web / Godot Web 作品可直接运行。
 - **按需下载（WebAssembly）**
   - **EasyRPG（RPG Maker 2000/2003）**：在 App「运行库」页一键下载官方 EasyRPG Player WASM 运行时即可启动。
-- **原生 C++ 运行库（可选链接 XCFramework）**
-  - **mkxp-z（RPG Maker XP/VX/VX Ace）**、**ONScripter（NScripter）**：在 Mac 运行 `scripts/build-native-runtimes.sh` 编译并链接对应 `.xcframework` 后自动激活。
+- **原生 C++ 运行库（内置 XCFramework）**
+  - **mkxp-z（RPG Maker XP/VX/VX Ace）**、**ONScripter（NScripter）**：发版打包时内置 `MkxpzIOS.xcframework`、`ONScripterIOS.xcframework` 与 `SDL2RuntimeDeps.xcframework`，安装 IPA 后即自动就绪。
 - **仅游戏库管理与存档备份**
   - Wine / KiriKiri / Siglus / 桌面原包 Ren'Py & Godot：支持入库、刮削元数据、分类与存档备份，界面会明确标注暂不支持在 iOS 直接运行。
 

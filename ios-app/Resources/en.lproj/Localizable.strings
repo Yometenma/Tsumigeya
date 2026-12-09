@@ -84,7 +84,13 @@
 "按需下载 WebAssembly 引擎" = "On-Demand WebAssembly Engine";
 "清理 EasyRPG 缓存" = "Remove EasyRPG Cache";
 "下载 EasyRPG WebAssembly 运行时" = "Download EasyRPG WebAssembly Runtime";
+"下载 EasyRPG %@ 失败，请检查网络后重试。" = "Failed to download EasyRPG %@. Please check your network and try again.";
+"下载 EasyRPG %@ 失败（HTTP %lld），请检查网络后重试。" = "Failed to download EasyRPG %@ (HTTP %lld). Please check your network and try again.";
+"下载 EasyRPG %@ 内容异常，请稍后重试。" = "Downloaded EasyRPG %@ is invalid. Please try again later.";
 "原生 C++ iOS 运行库（XCFramework）" = "Native C++ iOS Runtimes (XCFramework)";
+"已内置，可直接启动对应游戏。" = "Built-in and ready to launch supported games.";
+"当前版本暂未内置，后续版本将直接集成。" = "Not included in this build; planned for a future release.";
+"当前安装包暂未内置 %@ 运行时。" = "This build does not include the %@ runtime yet.";
 "iOS 暂不支持运行的引擎（支持入库与备份）" = "Non-Runnable on iOS (Library & Save Backup Supported)";
 "就绪" = "Ready";
 "未激活" = "Inactive";

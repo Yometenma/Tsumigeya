@@ -74,7 +74,7 @@ private final class NativeRuntimeUnavailableViewController: UIViewController {
         let label = UILabel()
         label.numberOfLines = 0
         label.textAlignment = .center
-        label.text = L("当前安装包未链接 %@。\n请在 Mac 运行 ios-app/scripts/build-native-runtimes.sh 编译并链接后重新安装。", kind.frameworkName)
+        label.text = L("当前安装包暂未内置 %@ 运行时。", kind.frameworkName)
         label.translatesAutoresizingMaskIntoConstraints = false
 
         var config = UIButton.Configuration.filled()

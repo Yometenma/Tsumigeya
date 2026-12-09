@@ -25,6 +25,12 @@ targets:
     dependencies:
       - package: Tsumigeya
         product: TsumigeyaCore
+      - framework: Frameworks/ONScripterIOS.xcframework
+        embed: false
+      - framework: Frameworks/MkxpzIOS.xcframework
+        embed: false
+      - framework: Frameworks/SDL2RuntimeDeps.xcframework
+        embed: false
     info:
       path: Info.plist
     settings:

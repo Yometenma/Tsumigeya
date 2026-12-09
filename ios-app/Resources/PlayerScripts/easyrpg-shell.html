@@ -24,26 +24,29 @@
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
 <div id="status">Loading EasyRPG…</div>
+<script src="/__tsumigeya__/easyrpg/index.js"></script>
 <script>
-  window.Module = {
-    canvas: document.getElementById('canvas'),
-    arguments: ['--project-path', '/game'],
-    easyrpgPlayer: {
-      gameUrl: '/',
-      indexUrl: '/__tsumigeya__/easyrpg/index.json'
-    },
-    setStatus: function (text) {
-      var el = document.getElementById('status');
-      if (!el) return;
-      if (!text) { el.style.display = 'none'; }
-      else { el.textContent = text; }
-    },
-    onRuntimeInitialized: function () {
-      var el = document.getElementById('status');
-      if (el) el.style.display = 'none';
+  window.addEventListener('load', function () {
+    var canvas = document.getElementById('canvas');
+    var statusEl = document.getElementById('status');
+    if (typeof createEasyRpgPlayer !== 'function') {
+      if (statusEl) statusEl.textContent = 'EasyRPG runtime failed to load.';
+      return;
     }
-  };
+    createEasyRpgPlayer({
+      game: 'default',
+      saveFs: undefined
+    }).then(function (Module) {
+      window.easyrpgPlayer = Module;
+      if (typeof Module.initApi === 'function') {
+        Module.initApi();
+      }
+      if (statusEl) statusEl.style.display = 'none';
+      if (canvas) canvas.focus();
+    }).catch(function (err) {
+      if (statusEl) statusEl.textContent = 'EasyRPG error: ' + (err && err.message ? err.message : err);
+    });
+  });
 </script>
-<script async src="/__tsumigeya__/easyrpg/index.js"></script>
 </body>
 </html>

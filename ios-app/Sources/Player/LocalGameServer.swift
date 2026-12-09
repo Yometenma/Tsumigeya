@@ -179,7 +179,7 @@ final class LocalGameServer: @unchecked Sendable {
     ) {
         // EasyRPG 静态宿主资源
         if path.hasPrefix("/__tsumigeya__/easyrpg/") {
-            handleEasyRPGRoute(path: path, on: connection)
+            handleEasyRPGRoute(path: path, headOnly: method == "HEAD", rangeHeader: headers["range"], on: connection)
             return
         }
 
@@ -249,49 +249,75 @@ final class LocalGameServer: @unchecked Sendable {
         sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
     }
 
-    private func handleEasyRPGRoute(path: String, on connection: NWConnection) {
+    private func handleEasyRPGRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
         let suffix = String(path.dropFirst("/__tsumigeya__/easyrpg/".count))
         if suffix == "index.html" {
             if let url = Bundle.main.url(forResource: "easyrpg-shell", withExtension: "html"),
                let data = try? Data(contentsOf: url) {
-                sendResponse(status: "200 OK", contentType: "text/html; charset=utf-8", body: data, on: connection)
+                sendResponse(status: "200 OK", contentType: "text/html; charset=utf-8", body: headOnly ? Data() : data, on: connection)
                 return
             }
         }
-        if suffix == "index.json" {
+        if suffix == "index.json" || suffix == "games/default/index.json" {
             let manifest = buildEasyRPGIndexJSON()
-            sendResponse(status: "200 OK", contentType: "application/json; charset=utf-8", body: manifest, on: connection)
+            sendResponse(status: "200 OK", contentType: "application/json; charset=utf-8", body: headOnly ? Data() : manifest, on: connection)
+            return
+        }
+        if suffix.hasPrefix("games/default/") {
+            let relPath = String(suffix.dropFirst("games/default/".count))
+            serveStaticFile(path: "/\(relPath)", headOnly: headOnly, rangeHeader: rangeHeader, on: connection)
             return
         }
         if let dir = easyRPGRuntimeDir, (suffix == "index.js" || suffix == "index.wasm") {
             let fileURL = dir.appendingPathComponent(suffix)
             if let data = try? Data(contentsOf: fileURL) {
                 let mime = suffix.hasSuffix(".wasm") ? "application/wasm" : "application/javascript; charset=utf-8"
-                sendResponse(status: "200 OK", contentType: mime, body: data, on: connection)
+                sendResponse(status: "200 OK", contentType: mime, body: headOnly ? Data() : data, on: connection)
                 return
             }
         }
         sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
     }
 
+    private static let easyRPGMediaExtensions: Set<String> = [
+        "png", "bmp", "xyz",
+        "wav", "mid", "midi", "mp3", "ogg", "opus", "flac",
+        "mpg", "avi"
+    ]
+
     private func buildEasyRPGIndexJSON() -> Data {
-        let fm = FileManager.default
-        var cache: [String: String] = [:]
-        if let enumerator = fm.enumerator(
-            at: contentRoot,
-            includingPropertiesForKeys: [.isRegularFileKey],
+        let rootCache = buildEasyRPGDirNode(at: contentRoot, isRoot: true)
+        let payload: [String: Any] = [
+            "cache": rootCache,
+            "metadata": ["version": 2]
+        ]
+        return (try? JSONSerialization.data(withJSONObject: payload))
+            ?? Data("{\"cache\":{},\"metadata\":{\"version\":2}}".utf8)
+    }
+
+    private func buildEasyRPGDirNode(at directory: URL, isRoot: Bool) -> [String: Any] {
+        var node: [String: Any] = isRoot ? [:] : ["_dirname": directory.lastPathComponent]
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]
-        ) {
-            let prefix = contentRoot.path + "/"
-            for case let url as URL in enumerator {
-                let isFile = (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? false
-                guard isFile, url.path.hasPrefix(prefix) else { continue }
-                let rel = String(url.path.dropFirst(prefix.count))
-                cache[rel.lowercased()] = rel
+        ) else {
+            return node
+        }
+        for url in entries {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+            let name = url.lastPathComponent
+            if values?.isDirectory == true {
+                node[name.lowercased()] = buildEasyRPGDirNode(at: url, isRoot: false)
+            } else if values?.isRegularFile == true {
+                let ext = url.pathExtension.lowercased()
+                let key = Self.easyRPGMediaExtensions.contains(ext)
+                    ? url.deletingPathExtension().lastPathComponent.lowercased()
+                    : name.lowercased()
+                node[key] = name
             }
         }
-        let payload: [String: Any] = ["cache": cache]
-        return (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{\"cache\":{}}".utf8)
+        return node
     }
 
     // MARK: - 静态文件服务

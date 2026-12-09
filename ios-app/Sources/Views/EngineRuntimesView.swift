@@ -57,8 +57,8 @@ struct EngineRuntimesView: View {
                         runtimeRow(
                             name: kind.displayName,
                             detail: linked
-                                ? L("已链接 %@，可直接启动对应游戏。", kind.frameworkName)
-                                : L("未链接 %@。在 Mac 执行 ios-app/scripts/build-native-runtimes.sh 编译并拖入 Xcode 后即自动激活。", kind.frameworkName),
+                                ? L("已内置，可直接启动对应游戏。")
+                                : L("当前版本暂未内置，后续版本将直接集成。"),
                             ready: linked)
                     }
                 }

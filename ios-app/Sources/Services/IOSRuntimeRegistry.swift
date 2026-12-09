@@ -92,13 +92,13 @@ enum IOSRuntimeRegistry {
             if NativeRuntimeBridge.isLinked(.mkxpz) {
                 return .native(.mkxpz, gameDir: folderURL)
             }
-            return .unavailable(reason: L("需要链接 mkxp-z iOS 原生运行库（MkxpzIOS.xcframework）。请在 Mac 执行 ios-app/scripts/build-native-runtimes.sh 编译后重新打包。"))
+            return .unavailable(reason: L("当前安装包暂未内置 %@ 运行时。", NativeEngineKind.mkxpz.frameworkName))
 
         case "nscripter":
             if NativeRuntimeBridge.isLinked(.onscripter) {
                 return .native(.onscripter, gameDir: folderURL)
             }
-            return .unavailable(reason: L("需要链接 ONScripter iOS 原生运行库（ONScripterIOS.xcframework）。请在 Mac 执行 ios-app/scripts/build-native-runtimes.sh 编译后重新打包。"))
+            return .unavailable(reason: L("当前安装包暂未内置 %@ 运行时。", NativeEngineKind.onscripter.frameworkName))
 
         case "renpy", "godot":
             if let entry = findHTMLIndex(in: folderURL) {

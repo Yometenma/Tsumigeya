@@ -8,11 +8,17 @@
 
 /* Begin PBXBuildFile section */
 		A10000010000000000000001 /* TsumigeyaCore in Frameworks */ = {isa = PBXBuildFile; productRef = A20000010000000000000001 /* TsumigeyaCore */; };
+		A10000020000000000000001 /* ONScripterIOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A30000030000000000000001 /* ONScripterIOS.xcframework */; };
+		A10000030000000000000001 /* MkxpzIOS.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A30000040000000000000001 /* MkxpzIOS.xcframework */; };
+		A10000040000000000000001 /* SDL2RuntimeDeps.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A30000050000000000000001 /* SDL2RuntimeDeps.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A30000010000000000000001 /* Tsumigeya.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tsumigeya.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A30000020000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A30000030000000000000001 /* ONScripterIOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = ONScripterIOS.xcframework; path = Frameworks/ONScripterIOS.xcframework; sourceTree = "<group>"; };
+		A30000040000000000000001 /* MkxpzIOS.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MkxpzIOS.xcframework; path = Frameworks/MkxpzIOS.xcframework; sourceTree = "<group>"; };
+		A30000050000000000000001 /* SDL2RuntimeDeps.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = SDL2RuntimeDeps.xcframework; path = Frameworks/SDL2RuntimeDeps.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +40,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000010000000000000001 /* TsumigeyaCore in Frameworks */,
+				A10000020000000000000001 /* ONScripterIOS.xcframework in Frameworks */,
+				A10000030000000000000001 /* MkxpzIOS.xcframework in Frameworks */,
+				A10000040000000000000001 /* SDL2RuntimeDeps.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -46,6 +55,9 @@
 				A40000010000000000000001 /* Sources */,
 				A40000020000000000000001 /* Resources */,
 				A30000020000000000000001 /* Info.plist */,
+				A30000030000000000000001 /* ONScripterIOS.xcframework */,
+				A30000040000000000000001 /* MkxpzIOS.xcframework */,
+				A30000050000000000000001 /* SDL2RuntimeDeps.xcframework */,
 				A60000020000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -193,6 +205,41 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-lz",
+					"-lbz2",
+					"-liconv",
+					"-framework",
+					OpenGLES,
+					"-framework",
+					AudioToolbox,
+					"-framework",
+					AVFoundation,
+					"-framework",
+					CoreAudio,
+					"-framework",
+					CoreBluetooth,
+					"-framework",
+					CoreGraphics,
+					"-framework",
+					CoreHaptics,
+					"-framework",
+					CoreMotion,
+					"-framework",
+					CoreVideo,
+					"-framework",
+					GameController,
+					"-framework",
+					ImageIO,
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					MobileCoreServices,
+				);
 				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yomex.tsumigeya.ios;
 				PRODUCT_NAME = Tsumigeya;
@@ -216,6 +263,41 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+					"-lz",
+					"-lbz2",
+					"-liconv",
+					"-framework",
+					OpenGLES,
+					"-framework",
+					AudioToolbox,
+					"-framework",
+					AVFoundation,
+					"-framework",
+					CoreAudio,
+					"-framework",
+					CoreBluetooth,
+					"-framework",
+					CoreGraphics,
+					"-framework",
+					CoreHaptics,
+					"-framework",
+					CoreMotion,
+					"-framework",
+					CoreVideo,
+					"-framework",
+					GameController,
+					"-framework",
+					ImageIO,
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					MobileCoreServices,
 				);
 				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yomex.tsumigeya.ios;
