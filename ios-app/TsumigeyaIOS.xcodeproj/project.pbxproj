@@ -240,7 +240,7 @@
 					"-framework",
 					MobileCoreServices,
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yomex.tsumigeya.ios;
 				PRODUCT_NAME = Tsumigeya;
 				SUPPORTS_MACCATALYST = NO;
@@ -299,7 +299,7 @@
 					"-framework",
 					MobileCoreServices,
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yomex.tsumigeya.ios;
 				PRODUCT_NAME = Tsumigeya;
 				SUPPORTS_MACCATALYST = NO;
