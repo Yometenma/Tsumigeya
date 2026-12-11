@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS) && canImport(AppKit)
+import AppKit
+#endif
 
 public enum WineBackendKind: String, CaseIterable, Sendable, Equatable {
     case managed
@@ -463,19 +466,45 @@ public struct ManagedWineBackend: WineBackend, Sendable, Equatable {
 public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
     public let appPath: String
     public let version: String?
+    public let appName: String?
     public let kind: WineBackendKind = .crossover
     public let id = "crossover"
 
-    public init(appPath: String = "/Applications/CrossOver.app", version: String? = nil) {
+    public static let bundleIdentifiers: [String] = [
+        "com.codeweavers.CrossOver",
+        "com.codeweavers.CrossOverPreview",
+        "com.codeweavers.CrossOver.Preview",
+    ]
+
+    public init(
+        appPath: String = "/Applications/CrossOver.app",
+        version: String? = nil,
+        appName: String? = nil
+    ) {
         self.appPath = appPath
         self.version = version
+        self.appName = appName
     }
 
     public var displayName: String {
+        let baseName: String = {
+            if let appName {
+                let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            let bundleBase = ((appPath as NSString).lastPathComponent as NSString).deletingPathExtension
+            if !bundleBase.isEmpty, bundleBase.lowercased().contains("crossover") {
+                return bundleBase
+            }
+            return "CrossOver"
+        }()
         if let version, !version.isEmpty {
-            return "CrossOver \(version)"
+            if baseName.localizedCaseInsensitiveContains(version) {
+                return baseName
+            }
+            return "\(baseName) \(version)"
         }
-        return "CrossOver"
+        return baseName
     }
 
     public var crossOverRootPath: String {
@@ -536,11 +565,71 @@ public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
         return env
     }
 
-    public static func defaultSearchPaths(homeDirectory: String = NSHomeDirectory()) -> [String] {
-        [
+    public static func defaultLaunchServicesPaths() -> [String] {
+        #if os(macOS) && canImport(AppKit)
+        var urls: [URL] = []
+        for bundleID in bundleIdentifiers {
+            urls.append(contentsOf: NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID))
+        }
+        return urls
+            .filter(\.isFileURL)
+            .map { $0.standardizedFileURL.path }
+            .filter { !isTrashedPath($0) }
+            .sorted { lhs, rhs in
+                let lInApps = lhs.hasPrefix("/Applications/") || lhs.contains("/Applications/")
+                let rInApps = rhs.hasPrefix("/Applications/") || rhs.contains("/Applications/")
+                if lInApps != rInApps { return lInApps }
+                return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+            }
+        #else
+        return []
+        #endif
+    }
+
+    private static func isTrashedPath(_ path: String) -> Bool {
+        let components = URL(fileURLWithPath: path).pathComponents
+        return components.contains(".Trash") || components.contains(".Trashes")
+    }
+
+    public static func defaultSearchPaths(
+        homeDirectory: String = NSHomeDirectory(),
+        listDir: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] },
+        launchServicesPaths: () -> [String] = defaultLaunchServicesPaths
+    ) -> [String] {
+        let userApps = (homeDirectory as NSString).appendingPathComponent("Applications")
+        let appDirs = ["/Applications", userApps]
+        var ordered: [String] = [
             "/Applications/CrossOver.app",
-            (homeDirectory as NSString).appendingPathComponent("Applications/CrossOver.app"),
+            (userApps as NSString).appendingPathComponent("CrossOver.app"),
+            "/Applications/CrossOver Preview.app",
+            (userApps as NSString).appendingPathComponent("CrossOver Preview.app"),
         ]
+
+        // 扫描 /Applications 与 ~/Applications 下的 CrossOver 变体（Preview / Beta / 带版本号等）。
+        for dir in appDirs {
+            let matches = listDir(dir)
+                .filter { entry in
+                    let lower = entry.lowercased()
+                    return lower.hasSuffix(".app") && lower.contains("crossover")
+                }
+                .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            for name in matches {
+                ordered.append((dir as NSString).appendingPathComponent(name))
+            }
+        }
+
+        // Launch Services 兜底：识别放在子目录、外置盘或改过名的 CrossOver / CrossOver Preview。
+        ordered.append(contentsOf: launchServicesPaths().filter { !isTrashedPath($0) })
+
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in ordered {
+            let normalized = URL(fileURLWithPath: raw).standardizedFileURL.path
+            if seen.insert(normalized).inserted {
+                result.append(normalized)
+            }
+        }
+        return result
     }
 
     public static func detect(
@@ -555,7 +644,25 @@ public struct CrossOverWineBackend: WineBackend, Sendable, Equatable {
             let info = readPlist(plistPath)
             let version = (info?["CFBundleShortVersionString"] as? String)
                 ?? (info?["CFBundleVersion"] as? String)
-            return CrossOverWineBackend(appPath: appPath, version: version)
+            let bundleBase = ((appPath as NSString).lastPathComponent as NSString).deletingPathExtension
+            let plistName = ((info?["CFBundleDisplayName"] as? String) ?? (info?["CFBundleName"] as? String))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            // Preview 等变体的 Info.plist 可能仍写通用 "CrossOver"，优先保留更具体的 .app 名称。
+            let resolvedAppName: String? = {
+                if !bundleBase.isEmpty,
+                   bundleBase.lowercased().contains("crossover"),
+                   bundleBase.caseInsensitiveCompare("CrossOver") != .orderedSame {
+                    return bundleBase
+                }
+                if let plistName, !plistName.isEmpty {
+                    return plistName
+                }
+                if !bundleBase.isEmpty, bundleBase.lowercased().contains("crossover") {
+                    return bundleBase
+                }
+                return nil
+            }()
+            return CrossOverWineBackend(appPath: appPath, version: version, appName: resolvedAppName)
         }
         return nil
     }

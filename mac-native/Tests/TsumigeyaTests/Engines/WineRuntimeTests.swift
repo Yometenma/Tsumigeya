@@ -830,4 +830,66 @@ struct WineRuntimeTests {
         #expect(env["TSUMIGEYA_WINE_FRAMEWORKS"] == "\(cxRoot.path)/lib:\(cxRoot.path)/lib64")
     }
 
+    @Test("CrossOver 自动探测支持 CrossOver Preview、变体扫描与 Launch Services 兜底")
+    func crossOverDetectsPreviewVariantsAndLaunchServices() throws {
+        let root = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let userApps = root.appendingPathComponent("Applications")
+        let previewApp = userApps.appendingPathComponent("CrossOver Preview.app")
+        let previewBin = previewApp.appendingPathComponent("Contents/SharedSupport/CrossOver/bin")
+        try FileManager.default.createDirectory(at: previewBin, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: previewBin.appendingPathComponent("wineloader"))
+        try Data("#!/bin/sh\n".utf8).write(to: previewBin.appendingPathComponent("wineserver"))
+        let previewPlist: NSDictionary = [
+            "CFBundleName": "CrossOver",
+            "CFBundleShortVersionString": "20260401",
+        ]
+        previewPlist.write(to: previewApp.appendingPathComponent("Contents/Info.plist"), atomically: true)
+
+        let searchPaths = CrossOverWineBackend.defaultSearchPaths(
+            homeDirectory: root.path,
+            listDir: { dir in
+                if dir == "/Applications" { return ["Safari.app", "CrossOver Beta.app"] }
+                return (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            },
+            launchServicesPaths: {
+                [
+                    "/Users/test/.Trash/CrossOver.app",
+                    "/Volumes/Games/Apps/CX.app",
+                    previewApp.path,
+                ]
+            }
+        )
+
+        #expect(searchPaths.contains("/Applications/CrossOver.app"))
+        #expect(searchPaths.contains("/Applications/CrossOver Preview.app"))
+        #expect(searchPaths.contains(previewApp.path))
+        #expect(searchPaths.contains("/Applications/CrossOver Beta.app"))
+        #expect(searchPaths.contains("/Volumes/Games/Apps/CX.app"))
+        #expect(!searchPaths.contains { $0.contains(".Trash") })
+        #expect(searchPaths.filter { $0 == previewApp.path }.count == 1)
+
+        let detected = CrossOverWineBackend.detect(
+            searchPaths: searchPaths,
+            fileExists: { $0.hasPrefix(root.path) && FileManager.default.fileExists(atPath: $0) }
+        )
+        #expect(detected?.appPath == previewApp.path)
+        #expect(detected?.version == "20260401")
+        #expect(detected?.displayName == "CrossOver Preview 20260401")
+
+        // Launch Services 兜底：自定义位置且改名的 .app 仍能读出 Info.plist 名称
+        let customApp = root.appendingPathComponent("CustomDir/CX.app")
+        let customBin = customApp.appendingPathComponent("Contents/SharedSupport/CrossOver/bin")
+        try FileManager.default.createDirectory(at: customBin, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: customBin.appendingPathComponent("wineloader"))
+        try Data("#!/bin/sh\n".utf8).write(to: customBin.appendingPathComponent("wineserver"))
+        let customPlist: NSDictionary = [
+            "CFBundleDisplayName": "CrossOver Preview",
+            "CFBundleShortVersionString": "26.1",
+        ]
+        customPlist.write(to: customApp.appendingPathComponent("Contents/Info.plist"), atomically: true)
+
+        let customDetected = CrossOverWineBackend.detect(searchPaths: [customApp.path])
+        #expect(customDetected?.displayName == "CrossOver Preview 26.1")
+    }
+
 }
