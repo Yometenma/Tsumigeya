@@ -244,6 +244,9 @@ public struct TranslationService: Sendable {
     }
 
     public func translate(_ source: String, context: String? = nil, glossary: [GlossaryTerm] = []) async throws -> String {
+        if TranslationTokens.shouldSkipTranslation(source) {
+            return source
+        }
         switch settings.backend {
         case .apple:
             throw AssistanceError.invalid(L10n.string("Apple 离线机翻由系统翻译会话直接驱动，请在翻译窗口启动。"))
@@ -320,13 +323,8 @@ public struct TranslationService: Sendable {
         }
         var results: [String] = []
         for (line, raw) in array.enumerated() {
-            var restored = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            for (index, token) in tokens[line].enumerated() {
-                let marker = "⟦TSMG_\(line)_\(index)⟧"
-                guard restored.components(separatedBy: marker).count == 2 else { throw AssistanceError.invalid(L10n.string("翻译服务改变了受保护的占位符。")) }
-                restored = restored.replacingOccurrences(of: marker, with: token)
-            }
-            guard !restored.contains("⟦TSMG_") else { throw AssistanceError.invalid(L10n.string("翻译服务返回未知占位符。")) }
+            let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let restored = try TranslationTokens.restoreBatchItem(cleaned, line: line, tokens: tokens[line])
             try TranslationTokens.validate(source: items[line].source, target: restored)
             results.append(restored)
         }

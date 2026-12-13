@@ -32,7 +32,41 @@ struct TyranoAssistanceModule: AssistanceEngineModule {
         return AssistanceProject(root: root, page: page, content: content, edition: "TyranoScript", identity: SHA256.hex(Array((root.path + "\0" + page.path + "\0" + signature + "\0TyranoScript").utf8)), engine: .tyrano)
     }
     func extract(_ project: AssistanceProject) throws -> [TranslationEntry] {
-        try AdditionalTextExtractor.scripts(project, root: project.content.appendingPathComponent("data/scenario"), extension: "ks", parse: Self.parse)
+        let scenario = project.content.appendingPathComponent("data/scenario")
+        if FileManager.default.fileExists(atPath: scenario.path),
+           let loose = try? AdditionalTextExtractor.scripts(project, root: scenario, extension: "ks", parse: Self.parse),
+           !loose.isEmpty {
+            return loose
+        }
+        if let asarURL = AsarArchive.locateAppAsar(in: project.root),
+           let entries = try? Self.extractFromAsar(project, asarURL: asarURL),
+           !entries.isEmpty {
+            return entries
+        }
+        return try AdditionalTextExtractor.scripts(project, root: scenario, extension: "ks", parse: Self.parse)
+    }
+
+    static func extractFromAsar(_ project: AssistanceProject, asarURL: URL) throws -> [TranslationEntry] {
+        let data = try Data(contentsOf: asarURL, options: .mappedIfSafe)
+        let archive = try AsarArchive.inspect(data)
+        var catalog = TranslationCatalog(identity: project.identity)
+        var visited = 0
+        for entry in archive.entries where !entry.isDirectory && !entry.isSymlink && !entry.isUnpacked {
+            let lower = entry.path.lowercased()
+            guard lower.hasPrefix("data/scenario/"), lower.hasSuffix(".ks") else { continue }
+            visited += 1
+            guard visited <= 5000, entry.size <= 8 * 1024 * 1024 else {
+                throw AssistanceError.invalid(L10n.string("剧本数量或文件大小超出提取限制，未保存部分结果。"))
+            }
+            let payload = try archive.readEntry(entry, from: data)
+            guard let source = String(data: payload, encoding: .utf8) ?? String(data: payload, encoding: .shiftJIS) else { continue }
+            let fileName = (entry.path as NSString).lastPathComponent
+            let strings = Self.parse(source)
+            catalog.merge(strings.filter {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096
+            }.map { .init(source: $0, contexts: [fileName]) })
+        }
+        return catalog.entries
     }
     static func parse(_ source: String) -> [String] {
         var result: [String] = [], script = false, comment = false

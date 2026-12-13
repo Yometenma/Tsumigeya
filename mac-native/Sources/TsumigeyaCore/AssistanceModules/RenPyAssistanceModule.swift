@@ -52,6 +52,9 @@ struct RenPyAssistanceModule: AssistanceEngineModule {
         if let staticEntries = try? AdditionalTextExtractor.scripts(project, root: project.content, extension: "rpy", parse: Self.parse) {
             catalog.merge(staticEntries)
         }
+        if let rpaEntries = try? Self.extractFromRPAArchives(project) {
+            catalog.merge(rpaEntries)
+        }
         let runtimeFile = AssistanceInstaller.location(project).appendingPathComponent("extracted.json")
         if FileManager.default.fileExists(atPath: runtimeFile.path),
            runtimeFile.path == runtimeFile.resolvingSymlinksInPath().path,
@@ -66,6 +69,48 @@ struct RenPyAssistanceModule: AssistanceEngineModule {
         if catalog.entries.isEmpty {
             if let captured = try? AssistanceInstaller.capturedText(project), !captured.isEmpty { return captured }
             throw AssistanceError.invalid(L10n.string("未找到可直接读取的剧本台词。若游戏已打包为 .rpyc/.rpa，请先启用翻译并启动游戏一次后再点击提取。"))
+        }
+        return catalog.entries
+    }
+
+    static func extractFromRPAArchives(_ project: AssistanceProject) throws -> [TranslationEntry] {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: project.content,
+            includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        var rpaURLs: [URL] = []
+        for case let url as URL in enumerator {
+            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            if values.isSymbolicLink == true || ["cache", "saves"].contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+                continue
+            }
+            if values.isRegularFile == true, url.pathExtension.lowercased() == "rpa" {
+                rpaURLs.append(url)
+            }
+        }
+        guard !rpaURLs.isEmpty else { return [] }
+
+        var catalog = TranslationCatalog(identity: project.identity)
+        var visited = 0
+        for rpaURL in rpaURLs.sorted(by: { $0.path < $1.path }) {
+            guard let raw = try? Data(contentsOf: rpaURL, options: .mappedIfSafe),
+                  let archive = try? RenPyArchive.inspect(raw) else { continue }
+            for entry in archive.entries where entry.path.lowercased().hasSuffix(".rpy") {
+                let stem = ((entry.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                if stem == "zz_tsumigeya_assist" { continue }
+                visited += 1
+                guard visited <= 5000, entry.length <= 8 * 1024 * 1024 else { break }
+                guard let payload = try? archive.readEntry(entry, from: raw),
+                      let source = String(data: payload, encoding: .utf8) else { continue }
+                let context = "\(rpaURL.lastPathComponent):\((entry.path as NSString).lastPathComponent)"
+                let strings = Self.parse(source)
+                catalog.merge(strings.filter {
+                    !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096
+                }.map { .init(source: $0, contexts: [context]) })
+            }
         }
         return catalog.entries
     }

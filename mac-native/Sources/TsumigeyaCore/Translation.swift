@@ -280,12 +280,28 @@ public enum TranslationFiles {
 public enum TranslationTokens {
     // 控制符、格式占位和 HTML 标签必须原样保留，不能交给模型自行重建。
     private static let tokenRegex = try! NSRegularExpression(
-        pattern: #"\\(?:[A-Za-z]+(?:\[[^\]\r\n]*\])?|[{}.!|><^$\\])|%(?:\d+\$)?[-+0 #]*\d*(?:\.\d+)?[sdif]|%\d+|\[[A-Za-z_][^\]\r\n]*\]|\{\{[^}\r\n]*\}\}|\{[^{}\r\n]*\}|<[^>\r\n]+>"#
+        pattern: #"\\(?:[A-Za-z]+(?:\[[^\]\r\n]*\])?|#\[[^\]\r\n]*\]|[{}.!|><^$\\])|%\([^)\r\n]+\)[-+#0 ]*\d*(?:\.\d+)?[sdifxXo]|%(?:\d+\$)?[-+0 #]*\d*(?:\.\d+)?[sdif]|%\d+|%%|#[0-9A-Fa-f]{6}\b|\[[A-Za-z_][^\]\r\n]*\]|\{\{[^}\r\n]*\}\}|\{[^{}\r\n]*\}|<[^>\r\n]+>"#
+    )
+
+    private static let unknownPlaceholderRegex = try! NSRegularExpression(
+        pattern: #"[⟦\[【⟨]\s*TSMG_[0-9_]+\s*[⟧\]】⟩]"#,
+        options: [.caseInsensitive]
     )
 
     public static func tokens(_ text: String) -> [String] {
         let ns = text as NSString
         return tokenRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+    }
+
+    /// 剥离控制符后若只剩空白、数字或标点（无任何文字字母/假名/汉字），无需送去翻译，避免模型胡言乱语。
+    public static func shouldSkipTranslation(_ text: String) -> Bool {
+        let ns = text as NSString
+        let stripped = tokenRegex.stringByReplacingMatches(
+            in: text,
+            range: NSRange(location: 0, length: ns.length),
+            withTemplate: ""
+        )
+        return !stripped.unicodeScalars.contains { CharacterSet.letters.contains($0) }
     }
 
     /// 允许中日文语序调整导致的控制符顺序变化，只要求控制符多重集完全一致，防止丢失或篡改。
@@ -311,13 +327,45 @@ public enum TranslationTokens {
     }
 
     public static func restore(_ text: String, tokens: [String]) throws -> String {
+        try restorePlaceholders(text, tokens: tokens, keyForIndex: { "TSMG_\($0)" })
+    }
+
+    /// 还原批内带行号占位符 `⟦TSMG_<line>_<index>⟧`，容忍模型轻微改写括号或插入空格。
+    public static func restoreBatchItem(_ text: String, line: Int, tokens: [String]) throws -> String {
+        try restorePlaceholders(text, tokens: tokens, keyForIndex: { "TSMG_\(line)_\($0)" })
+    }
+
+    private static func restorePlaceholders(
+        _ text: String,
+        tokens: [String],
+        keyForIndex: (Int) -> String
+    ) throws -> String {
         var result = text
         for (i, token) in tokens.enumerated() {
-            let marker = "⟦TSMG_\(i)⟧"
-            guard result.components(separatedBy: marker).count == 2 else { throw AssistanceError.invalid(L10n.string("翻译服务改变了受保护的占位符。")) }
-            result = result.replacingOccurrences(of: marker, with: token)
+            let key = keyForIndex(i)
+            let exact = "⟦\(key)⟧"
+            if result.components(separatedBy: exact).count == 2 {
+                result = result.replacingOccurrences(of: exact, with: token)
+                continue
+            }
+            // 模型偶尔把 `⟦...⟧` 改成 `[...]` / `【...】` 或加入空格，仅在唯一匹配时容错还原。
+            let escapedKey = NSRegularExpression.escapedPattern(for: key)
+            let tolerant = try! NSRegularExpression(
+                pattern: #"[⟦\[【⟨]\s*"# + escapedKey + #"\s*[⟧\]】⟩]"#,
+                options: [.caseInsensitive]
+            )
+            let ns = result as NSString
+            let matches = tolerant.matches(in: result, range: NSRange(location: 0, length: ns.length))
+            guard matches.count == 1, let range = Range(matches[0].range, in: result) else {
+                throw AssistanceError.invalid(L10n.string("翻译服务改变了受保护的占位符。"))
+            }
+            result.replaceSubrange(range, with: token)
         }
-        guard !result.contains("⟦TSMG_") else { throw AssistanceError.invalid(L10n.string("翻译服务返回未知占位符。")) }
+        let ns = result as NSString
+        if result.contains("⟦TSMG_") ||
+            unknownPlaceholderRegex.firstMatch(in: result, range: NSRange(location: 0, length: ns.length)) != nil {
+            throw AssistanceError.invalid(L10n.string("翻译服务返回未知占位符。"))
+        }
         return result
     }
 

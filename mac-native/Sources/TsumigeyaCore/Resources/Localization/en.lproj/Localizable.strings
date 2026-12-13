@@ -660,3 +660,17 @@
 "无法识别的 gloval.sav 格式，已中止解析以保护存档。" = "Unrecognized gloval.sav format; aborted to protect the save file.";
 "未在 gloval.sav 中找到可编辑的全局变量。" = "No editable global variables found in gloval.sav.";
 "变量 $%lld 的值不能包含英文双引号。" = "Value of variable $%lld cannot contain double quotes.";
+
+"无效的 ASAR 归档：%@" = "Invalid ASAR archive: %@";
+"ASAR 归档包含不安全路径：%@" = "ASAR archive contains an unsafe path: %@";
+"ASAR 归档中找不到文件：%@" = "File not found in ASAR archive: %@";
+"ASAR 归档超出安全限制：%@" = "ASAR archive exceeds safety limits: %@";
+"ASAR 文件读写失败：%@" = "ASAR I/O failed: %@";
+"无效的 RPA 归档：%@" = "Invalid RPA archive: %@";
+"RPA 归档中找不到文件：%@" = "File not found in RPA archive: %@";
+"RPA 归档超出安全限制：%@" = "RPA archive exceeds safety limits: %@";
+"RPA 归档读取失败：%@" = "Failed to read RPA archive: %@";
+"无效的 RGSS 归档：%@" = "Invalid RGSS archive: %@";
+"RGSS 归档中找不到文件：%@" = "File not found in RGSS archive: %@";
+"RGSS 归档超出安全限制：%@" = "RGSS archive exceeds safety limits: %@";
+"RGSS 归档读取失败：%@" = "Failed to read RGSS archive: %@";
