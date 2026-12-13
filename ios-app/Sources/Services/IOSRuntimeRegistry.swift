@@ -4,6 +4,7 @@ import TsumigeyaCore
 enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
     case mkxpz
     case onscripter
+    case krkrsdl2
 
     var id: String { rawValue }
 
@@ -11,6 +12,7 @@ enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .mkxpz: return "mkxp-z (RPG Maker XP/VX/VA)"
         case .onscripter: return "ONScripter (NScripter)"
+        case .krkrsdl2: return "krkrsdl2 (KiriKiri / KAG)"
         }
     }
 
@@ -18,6 +20,7 @@ enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .mkxpz: return "MkxpzIOS.xcframework"
         case .onscripter: return "ONScripterIOS.xcframework"
+        case .krkrsdl2: return "Krkrsdl2IOS.xcframework"
         }
     }
 }
@@ -111,7 +114,13 @@ enum IOSRuntimeRegistry {
         case "wine":
             return .unavailable(reason: L("iOS 系统限制无法运行 Wine / Windows 可执行文件；仍可在游戏库管理元数据与存档备份。"))
 
-        case "kirikiri", "siglus":
+        case "kirikiri":
+            if NativeRuntimeBridge.isLinked(.krkrsdl2) {
+                return .native(.krkrsdl2, gameDir: folderURL)
+            }
+            return .unavailable(reason: L("当前安装包暂未内置 %@ 运行时。", NativeEngineKind.krkrsdl2.frameworkName))
+
+        case "siglus":
             return .unavailable(reason: L("iOS 暂不支持原生运行 %@ 引擎；仍可在游戏库管理作品信息与存档备份。", EngineRegistry.find(folder: engine)?.name ?? engine))
 
         default:

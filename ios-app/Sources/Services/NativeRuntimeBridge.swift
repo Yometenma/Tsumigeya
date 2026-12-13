@@ -9,7 +9,11 @@ import MkxpzIOS
 import ONScripterIOS
 #endif
 
-/// 原生 C++ 引擎（mkxp-z / ONScripter）的统一宿主桥接层。
+#if canImport(Krkrsdl2IOS)
+import Krkrsdl2IOS
+#endif
+
+/// 原生 C++ 引擎（mkxp-z / ONScripter / krkrsdl2）的统一宿主桥接层。
 /// 当对应的 `.xcframework` 通过 `ios-app/scripts/build-native-runtimes.sh` 编译并链接进工程后，
 /// `isLinked` 自动返回 true 并由宿主视图直接拉起原生渲染器。
 enum NativeRuntimeBridge {
@@ -24,6 +28,12 @@ enum NativeRuntimeBridge {
             #endif
         case .onscripter:
             #if canImport(ONScripterIOS)
+            return true
+            #else
+            return false
+            #endif
+        case .krkrsdl2:
+            #if canImport(Krkrsdl2IOS)
             return true
             #else
             return false
@@ -47,6 +57,12 @@ enum NativeRuntimeBridge {
         case .onscripter:
             #if canImport(ONScripterIOS)
             return ONScripterHostViewController(gameDirectory: gameDir, onExit: onExit)
+            #else
+            return NativeRuntimeUnavailableViewController(kind: kind, onExit: onExit)
+            #endif
+        case .krkrsdl2:
+            #if canImport(Krkrsdl2IOS)
+            return Krkrsdl2HostViewController(gameDirectory: gameDir, onExit: onExit)
             #else
             return NativeRuntimeUnavailableViewController(kind: kind, onExit: onExit)
             #endif
