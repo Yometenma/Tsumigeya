@@ -7,6 +7,7 @@ import TsumigeyaCore
 struct TsumigeyaApp: App {
     /// 全局 store（一次创建，整个 app 生命周期共用）。
     @State private var store = AppStore()
+    @Environment(\.openWindow) private var openWindow
 
     init() {
         DevLocalizationBridge.installIfNeeded()
@@ -72,6 +73,11 @@ struct TsumigeyaApp: App {
                     store.toggleCoverBlur()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
+
+                Button(L("屏幕 OCR 翻译…")) {
+                    openWindow(id: OCROverlayWindow.windowID)
+                }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             }
         }
 
@@ -109,6 +115,17 @@ struct TsumigeyaApp: App {
             store.games.first?.id ?? ""
         }
         .defaultSize(width: 580, height: 660)
+        .windowResizability(.contentMinSize)
+
+        // 独立「屏幕 OCR 翻译」悬浮窗：面向 Wine / Unity / WolfRPG 等非注入作品。
+        Window(L("屏幕 OCR 翻译"), id: OCROverlayWindow.windowID) {
+            OCROverlayWindow()
+                .environment(store)
+                .environment(\.locale, store.interfaceLocale)
+                .id("\(store.interfaceLanguage.settingValue)-ocr")
+                .containerBackground(Color.tsumigeyaCanvas, for: .window)
+        }
+        .defaultSize(width: 540, height: 240)
         .windowResizability(.contentMinSize)
     }
 }

@@ -1233,3 +1233,27 @@
 "已是最新版本（v%@）" = "Up to date (v%@)";
 "发现新版本 v%@" = "Update available: v%@";
 "前往下载" = "Download";
+
+"屏幕 OCR 翻译" = "Screen OCR Translation";
+"屏幕 OCR 翻译…" = "Screen OCR Translation…";
+"日语" = "Japanese";
+"英语" = "English";
+"自动（日/中/英）" = "Auto (JA/ZH/EN)";
+"尚未授予「屏幕录制」权限。请在系统设置 → 隐私与安全性 → 录屏与系统录音中允许 Tsumigeya 后重试。" = "Screen Recording permission is required. Allow Tsumigeya in System Settings → Privacy & Security → Screen & System Audio Recording, then retry.";
+"找不到选区所在的显示器。" = "Could not find the display containing the capture region.";
+"识别区域过小，请调大选区框后重试。" = "Capture region is too small. Resize the frame and try again.";
+"捕获游戏画面失败：%@" = "Failed to capture screen region: %@";
+"本地文字识别失败：%@" = "Local OCR failed: %@";
+"暂停监控" = "Pause";
+"开始监控" = "Start";
+"单次识别" = "Capture Once";
+"显示或隐藏识别选区框" = "Show or hide capture frame";
+"锁定选区框（鼠标穿透不挡点击）" = "Lock capture frame (click-through)";
+"字幕窗口置顶" = "Keep subtitle window on top";
+"查看历史识别记录" = "Toggle OCR history";
+"需要「屏幕录制」权限才能读取游戏画面文字（全部本地识别，不上传截图）。" = "Screen Recording permission is needed to read game text (processed locally on-device; screenshots are never uploaded).";
+"去授权" = "Grant Access";
+"把透明虚线框拖到游戏对话框上方，点击「开始监控」或「单次识别」即可实时翻译。" = "Drag the dashed frame over the game's dialogue box, then click Start or Capture Once.";
+"请先在任意游戏的「游戏翻译」窗口配置并保存翻译服务（或切换为免费 Google / Apple 离线翻译）。" = "Configure and save a translation service in any game's Translation window first (or choose free Google / Apple Offline Translation).";
+"最近记录" = "Recent History";
+"清空" = "Clear";
