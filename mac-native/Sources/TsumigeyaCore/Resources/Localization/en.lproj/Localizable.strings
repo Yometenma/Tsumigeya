@@ -631,3 +631,24 @@
 "不支持的 ZIP 压缩方式：%@" = "Unsupported ZIP compression method: %@";
 "ZIP 校验和不一致：%@" = "ZIP CRC32 mismatch: %@";
 "Deflate 解压失败" = "Deflate decompression failed.";
+
+"4 字节整数 (Int32)" = "4-Byte Integer (Int32)";
+"2 字节整数 (Int16)" = "2-Byte Integer (Int16)";
+"1 字节整数 (Int8)" = "1-Byte Integer (Int8)";
+"8 字节整数 (Int64)" = "8-Byte Integer (Int64)";
+"无符号 4 字节 (UInt32)" = "Unsigned 4-Byte (UInt32)";
+"无符号 2 字节 (UInt16)" = "Unsigned 2-Byte (UInt16)";
+"无符号 1 字节 (UInt8)" = "Unsigned 1-Byte (UInt8)";
+"无符号 8 字节 (UInt64)" = "Unsigned 8-Byte (UInt64)";
+"单精度浮点 (Float)" = "Single Float (Float)";
+"双精度浮点 (Double)" = "Double Float (Double)";
+"文本 (UTF-8)" = "Text (UTF-8)";
+"文本 (UTF-16)" = "Text (UTF-16)";
+"字节数组 (AOB)" = "Array of Bytes (AOB)";
+"应用缺少 Windows 内存修改助手组件（tsmg-memhelper.exe）。" = "The app is missing the Windows memory helper component (tsmg-memhelper.exe).";
+"地址表文件格式无效。" = "Invalid cheat table file format.";
+"无法连接 Windows 内存助手。" = "Could not connect to the Windows memory helper.";
+"内存助手返回错误（HTTP %lld）。" = "Memory helper returned an error (HTTP %lld).";
+"当前 Wine 运行环境未就绪，无法启动内存修改助手。" = "Wine runtime is not ready; cannot start the memory helper.";
+"无法在 Wine 容器内启动内存修改助手：%@" = "Failed to launch the memory helper inside the Wine container: %@";
+"Windows 内存修改助手启动超时，请确认游戏已通过 Wine 正常启动。" = "Timed out starting the Windows memory helper. Make sure the game is running normally under Wine.";

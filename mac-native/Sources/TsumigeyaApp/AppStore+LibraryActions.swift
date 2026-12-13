@@ -66,6 +66,7 @@ extension AppStore {
             lastLaunchFailure.removeValue(forKey: id)
             playStats.removeValue(forKey: id)
             playSessionStarts.removeValue(forKey: id)
+            WineCheatTableStore.remove(dataDir: dataDir, gameID: id)
         }
     }
 

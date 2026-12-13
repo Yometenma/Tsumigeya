@@ -315,4 +315,19 @@ extension AppStore {
         wineRuntimeInstallTasks.removeValue(forKey: gameID)?.task.cancel()
         wineRuntimeProgress.removeValue(forKey: gameID)
     }
+
+    func wineMemorySession(for game: GameRecord) -> WineMemorySession {
+        guard self.game(id: game.id) == game else {
+            let stale = WineMemorySession(game: game, store: self)
+            stale.invalidate()
+            return stale
+        }
+        if let existing = wineMemorySessions[game.id], existing.game == game {
+            return existing
+        }
+        wineMemorySessions.removeValue(forKey: game.id)?.invalidate()
+        let created = WineMemorySession(game: game, store: self)
+        wineMemorySessions[game.id] = created
+        return created
+    }
 }

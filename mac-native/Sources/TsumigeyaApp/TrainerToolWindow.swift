@@ -38,7 +38,7 @@ struct TrainerToolWindow: View {
                 }
                 .background(Color.tsumigeyaCanvas)
                 .task(id: "\(store.dataDir)\0\(game.id)\0\(game.gamePath)") {
-                    if OfflineTarget.supports(game.gameEngine) {
+                    if game.gameEngine == "wine" || OfflineTarget.supports(game.gameEngine) {
                         session = nil
                     } else {
                         session = store.assistanceSession(for: game)
@@ -142,7 +142,28 @@ struct TrainerToolWindow: View {
                 .help(L("半透明显示，鼠标移入自动清晰"))
             }
 
-            if let activeSession, activeSession.project?.module.cheats != nil {
+            if game.gameEngine == "wine" {
+                let memSession = store.wineMemorySession(for: game)
+                if memSession.isAttached {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.green).frame(width: 6, height: 6)
+                        Text(L("已连接"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.green)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color.green.opacity(0.12), in: Capsule())
+                } else {
+                    Text(L("未连接"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.tsumigeyaSurface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.tsumigeyaBorder))
+                }
+            } else if let activeSession, activeSession.project?.module.cheats != nil {
                 if activeSession.isCheatsActive {
                     HStack(spacing: 5) {
                         Circle().fill(Color.green).frame(width: 6, height: 6)
@@ -171,7 +192,9 @@ struct TrainerToolWindow: View {
 
     @ViewBuilder
     private func content(for game: GameRecord) -> some View {
-        if OfflineTarget.supports(game.gameEngine) {
+        if game.gameEngine == "wine" {
+            WineMemoryTrainerView(session: store.wineMemorySession(for: game))
+        } else if OfflineTarget.supports(game.gameEngine) {
             ContentUnavailableView(
                 L("此引擎暂不支持实时修改器"),
                 systemImage: "slider.horizontal.3",
