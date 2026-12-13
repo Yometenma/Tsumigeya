@@ -128,8 +128,21 @@ public enum ZipReader {
         }
 
         var cursor = Int(cdOffset)
-        var entries: [EntryInfo] = []
-        entries.reserveCapacity(Int(min(totalEntries, 65536)))
+        struct RawEntry {
+            let nameData: Data
+            let extraStart: Int
+            let extraLen: Int
+            let versionMadeBy: UInt16
+            let flags: UInt16
+            let method: UInt16
+            let crc: UInt32
+            let compSize: UInt64
+            let uncompSize: UInt64
+            let externalAttrs: UInt32
+            let localOffset: UInt64
+        }
+        var rawEntries: [RawEntry] = []
+        rawEntries.reserveCapacity(Int(min(totalEntries, 65536)))
 
         for _ in 0..<totalEntries {
             guard cursor + 46 <= Int(cdEnd), readUInt32(data, at: cursor) == 0x02014B50 else {
@@ -154,32 +167,67 @@ public enum ZipReader {
                 throw ExtractError.extractFailed(message: L10n.string("ZIP 条目越界"))
             }
 
-            let nameData = data.subdata(in: nameStart..<extraStart)
-            let name = decodeFileName(nameData, utf8Flag: (flags & 0x0800) != 0)
-
-            // 拒绝 UNIX 符号链接条目，防止软链逃逸。
-            let isUnix = (versionMadeBy >> 8) == 3
-            let unixMode = (externalAttrs >> 16) & 0o170000
-            if isUnix && unixMode == 0o120000 {
-                throw ExtractError.unsafeArchive(entry: name)
-            }
-
             if compSize == 0xFFFFFFFF || uncompSize == 0xFFFFFFFF || localOffset == 0xFFFFFFFF {
                 parseZip64Extra(
                     data, start: extraStart, length: extraLen,
                     uncompSize: &uncompSize, compSize: &compSize, localOffset: &localOffset)
             }
 
+            rawEntries.append(RawEntry(
+                nameData: data.subdata(in: nameStart..<extraStart),
+                extraStart: extraStart,
+                extraLen: extraLen,
+                versionMadeBy: versionMadeBy,
+                flags: flags,
+                method: method,
+                crc: crc,
+                compSize: compSize,
+                uncompSize: uncompSize,
+                externalAttrs: externalAttrs,
+                localOffset: localOffset
+            ))
+            cursor = nextCursor
+        }
+
+        // 整包投票决定非 UTF-8 标志条目的默认编码（CP932 / GB18030 / UTF-8），避免单文件孤立误判。
+        let nonUTF8Names = rawEntries
+            .filter { ($0.flags & 0x0800) == 0 }
+            .map(\.nameData)
+        let preferredLegacyEncoding = detectArchiveLegacyEncoding(nonUTF8Names)
+
+        var entries: [EntryInfo] = []
+        entries.reserveCapacity(rawEntries.count)
+        for raw in rawEntries {
+            let unicodeExtra = parseInfoZipUnicodePath(
+                data,
+                start: raw.extraStart,
+                length: raw.extraLen,
+                rawNameData: raw.nameData
+            )
+            let decodedName = unicodeExtra ?? decodeFileName(
+                raw.nameData,
+                utf8Flag: (raw.flags & 0x0800) != 0,
+                legacyEncoding: preferredLegacyEncoding
+            )
+            // 多字节解码完成后再把 Windows 路径分隔符 `\` 归一化为 `/`，避免破坏 CP932/GBK 第二字节含 0x5C 的汉字（如「表」「ソ」）。
+            let name = decodedName.replacingOccurrences(of: "\\", with: "/")
+
+            // 拒绝 UNIX 符号链接条目，防止软链逃逸。
+            let isUnix = (raw.versionMadeBy >> 8) == 3
+            let unixMode = (raw.externalAttrs >> 16) & 0o170000
+            if isUnix && unixMode == 0o120000 {
+                throw ExtractError.unsafeArchive(entry: name)
+            }
+
             let isDir = name.hasSuffix("/") || (isUnix && unixMode == 0o040000)
             entries.append(EntryInfo(
                 path: name,
                 isDirectory: isDir,
-                method: method,
-                crc32: crc,
-                compressedSize: compSize,
-                uncompressedSize: uncompSize,
-                localHeaderOffset: localOffset))
-            cursor = nextCursor
+                method: raw.method,
+                crc32: raw.crc,
+                compressedSize: raw.compSize,
+                uncompressedSize: raw.uncompSize,
+                localHeaderOffset: raw.localOffset))
         }
         return entries
     }
@@ -289,10 +337,93 @@ public enum ZipReader {
         }
     }
 
-    private static func decodeFileName(_ data: Data, utf8Flag: Bool) -> String {
+    private static let cp932Encoding = String.Encoding(
+        rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue))
+    )
+    private static let gb18030Encoding = String.Encoding(
+        rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+    )
+
+    /// 解析 Info-ZIP Unicode Path Extra Field (`0x7075`)，校验原名字节 CRC32 一致后返回精确 UTF-8 路径。
+    private static func parseInfoZipUnicodePath(
+        _ data: Data,
+        start: Int,
+        length: Int,
+        rawNameData: Data
+    ) -> String? {
+        var pos = start
+        let end = start + length
+        while pos + 4 <= end {
+            let headerID = readUInt16(data, at: pos)
+            let fieldSize = Int(readUInt16(data, at: pos + 2))
+            pos += 4
+            guard pos + fieldSize <= end else { break }
+            if headerID == 0x7075, fieldSize >= 5 {
+                let version = data[pos]
+                let nameCRC = readUInt32(data, at: pos + 1)
+                if version == 1, nameCRC == CRC32.compute([UInt8](rawNameData)) {
+                    let utf8Data = data.subdata(in: (pos + 5)..<(pos + fieldSize))
+                    if let decoded = String(data: utf8Data, encoding: .utf8), !decoded.isEmpty {
+                        return decoded
+                    }
+                }
+            }
+            pos += fieldSize
+        }
+        return nil
+    }
+
+    /// 整包投票探测无 UTF-8 标志的遗留文件名编码：优先识别合法 UTF-8，否则在 CP932（日文）与 GB18030（中文）间择优。
+    static func detectArchiveLegacyEncoding(_ nameBuffers: [Data]) -> String.Encoding {
+        let nonASCII = nameBuffers.filter { buf in buf.contains(where: { $0 >= 0x80 }) }
+        guard !nonASCII.isEmpty else { return .utf8 }
+
+        if nonASCII.allSatisfy({ String(data: $0, encoding: .utf8) != nil }) {
+            return .utf8
+        }
+
+        let cp932Score = scoreEncoding(cp932Encoding, on: nonASCII, preferJapanese: true)
+        let gbScore = scoreEncoding(gb18030Encoding, on: nonASCII, preferJapanese: false)
+
+        if cp932Score > 0 || gbScore > 0 {
+            return cp932Score >= gbScore ? cp932Encoding : gb18030Encoding
+        }
+        return cp932Encoding
+    }
+
+    private static func scoreEncoding(_ encoding: String.Encoding, on buffers: [Data], preferJapanese: Bool) -> Int {
+        var score = 0
+        for buf in buffers {
+            guard let decoded = String(data: buf, encoding: encoding) else {
+                score -= 20
+                continue
+            }
+            score += 4
+            for scalar in decoded.unicodeScalars {
+                let v = scalar.value
+                if (0x3040...0x30FF).contains(v) {
+                    // 平假名 / 片假名强烈指向日文 CP932
+                    score += preferJapanese ? 8 : -2
+                } else if (0x4E00...0x9FFF).contains(v) {
+                    score += 3
+                } else if (0xFF61...0xFF9F).contains(v) {
+                    // 半角片假名在中文 GBK 误解为 CP932 时极常出现，扣分防误判
+                    score -= 3
+                } else if v == 0xFFFD || v < 0x20 {
+                    score -= 10
+                }
+            }
+        }
+        return score
+    }
+
+    static func decodeFileName(_ data: Data, utf8Flag: Bool, legacyEncoding: String.Encoding = cp932Encoding) -> String {
         if utf8Flag, let s = String(data: data, encoding: .utf8) { return s }
+        if legacyEncoding == .utf8, let s = String(data: data, encoding: .utf8) { return s }
+        if let s = String(data: data, encoding: legacyEncoding) { return s }
         if let s = String(data: data, encoding: .utf8) { return s }
-        if let s = String(data: data, encoding: .shiftJIS) { return s }
+        if let s = String(data: data, encoding: cp932Encoding) { return s }
+        if let s = String(data: data, encoding: gb18030Encoding) { return s }
         return String(data: data, encoding: .isoLatin1) ?? ""
     }
 

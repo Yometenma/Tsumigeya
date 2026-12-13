@@ -128,4 +128,144 @@ struct ZipReaderTests {
         let restored = try Data(contentsOf: URL(fileURLWithPath: dest).appendingPathComponent("saves/file1.rpgsave"))
         #expect([UInt8](restored) == raw)
     }
+
+    @Test("自动识别日文 CP932 编码（含 0x5C 尾字节与 Windows 扩展符）且不乱码")
+    func extractsJapaneseCP932ZipWithoutMojibake() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tsmg-zipreader-cp932-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        let cp932 = String.Encoding(
+            rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosJapanese.rawValue))
+        )
+        // 「表」「ソ」在 CP932 中第二字节为 0x5C（反斜杠），「①」为 Windows CP932 扩展字符
+        let expectedPath = "ゲーム①/表示テスト/ソード.txt"
+        let rawName = Array(expectedPath.data(using: cp932)!)
+        let payload = Array("cp932-ok".utf8)
+        let zip = Self.makeStoredZip(entries: [(nameBytes: rawName, extra: [], flags: 0, payload: payload)])
+
+        let archive = root.appendingPathComponent("jp.zip").path
+        let dest = root.appendingPathComponent("out").path
+        try zip.write(to: URL(fileURLWithPath: archive))
+
+        #expect(ZipReader.extract(archive: archive, to: dest) == nil)
+        let restored = try Data(contentsOf: URL(fileURLWithPath: dest).appendingPathComponent(expectedPath))
+        #expect([UInt8](restored) == payload)
+    }
+
+    @Test("自动识别中文 GB18030/GBK 编码 ZIP 文件名")
+    func extractsChineseGBKZipWithoutMojibake() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tsmg-zipreader-gbk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        let gbk = String.Encoding(
+            rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+        )
+        let path1 = "汉化补丁/剧情文本/第一章.txt"
+        let path2 = "汉化补丁/系统说明.txt"
+        let payload = Array("gbk-ok".utf8)
+        let zip = Self.makeStoredZip(entries: [
+            (nameBytes: Array(path1.data(using: gbk)!), extra: [], flags: 0, payload: payload),
+            (nameBytes: Array(path2.data(using: gbk)!), extra: [], flags: 0, payload: payload),
+        ])
+
+        let archive = root.appendingPathComponent("cn.zip").path
+        let dest = root.appendingPathComponent("out").path
+        try zip.write(to: URL(fileURLWithPath: archive))
+
+        #expect(ZipReader.extract(archive: archive, to: dest) == nil)
+        let restored = try Data(contentsOf: URL(fileURLWithPath: dest).appendingPathComponent(path1))
+        #expect([UInt8](restored) == payload)
+    }
+
+    @Test("优先读取 Info-ZIP Unicode Path (0x7075) 扩展字段")
+    func prefersInfoZipUnicodeExtraField() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tsmg-zipreader-upath-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        let rawName = Array("fallback/file.txt".utf8)
+        let unicodeName = "精确路径/日本語ファイル.txt"
+        let unicodeBytes = Array(unicodeName.utf8)
+        var extra: [UInt8] = []
+        extra.append(contentsOf: ZipWriter.le16(0x7075))
+        extra.append(contentsOf: ZipWriter.le16(UInt16(5 + unicodeBytes.count)))
+        extra.append(1) // version
+        extra.append(contentsOf: ZipWriter.le32(CRC32.compute(rawName)))
+        extra.append(contentsOf: unicodeBytes)
+
+        let payload = Array("upath-ok".utf8)
+        let zip = Self.makeStoredZip(entries: [(nameBytes: rawName, extra: extra, flags: 0, payload: payload)])
+
+        let archive = root.appendingPathComponent("upath.zip").path
+        let dest = root.appendingPathComponent("out").path
+        try zip.write(to: URL(fileURLWithPath: archive))
+
+        #expect(ZipReader.extract(archive: archive, to: dest) == nil)
+        let restored = try Data(contentsOf: URL(fileURLWithPath: dest).appendingPathComponent(unicodeName))
+        #expect([UInt8](restored) == payload)
+    }
+
+    private static func makeStoredZip(
+        entries: [(nameBytes: [UInt8], extra: [UInt8], flags: UInt16, payload: [UInt8])]
+    ) -> Data {
+        var zip = Data()
+        var locals: [(offset: UInt32, crc: UInt32, entry: (nameBytes: [UInt8], extra: [UInt8], flags: UInt16, payload: [UInt8]))] = []
+        for entry in entries {
+            let offset = UInt32(zip.count)
+            let crc = CRC32.compute(entry.payload)
+            locals.append((offset, crc, entry))
+            zip.append(contentsOf: [0x50, 0x4B, 0x03, 0x04])
+            zip.append(contentsOf: ZipWriter.le16(20))
+            zip.append(contentsOf: ZipWriter.le16(entry.flags))
+            zip.append(contentsOf: ZipWriter.le16(0)) // stored
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le32(crc))
+            zip.append(contentsOf: ZipWriter.le32(UInt32(entry.payload.count)))
+            zip.append(contentsOf: ZipWriter.le32(UInt32(entry.payload.count)))
+            zip.append(contentsOf: ZipWriter.le16(UInt16(entry.nameBytes.count)))
+            zip.append(contentsOf: ZipWriter.le16(UInt16(entry.extra.count)))
+            zip.append(contentsOf: entry.nameBytes)
+            zip.append(contentsOf: entry.extra)
+            zip.append(contentsOf: entry.payload)
+        }
+        let cdStart = UInt32(zip.count)
+        for item in locals {
+            let e = item.entry
+            zip.append(contentsOf: [0x50, 0x4B, 0x01, 0x02])
+            zip.append(contentsOf: ZipWriter.le16(20))
+            zip.append(contentsOf: ZipWriter.le16(20))
+            zip.append(contentsOf: ZipWriter.le16(e.flags))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le32(item.crc))
+            zip.append(contentsOf: ZipWriter.le32(UInt32(e.payload.count)))
+            zip.append(contentsOf: ZipWriter.le32(UInt32(e.payload.count)))
+            zip.append(contentsOf: ZipWriter.le16(UInt16(e.nameBytes.count)))
+            zip.append(contentsOf: ZipWriter.le16(UInt16(e.extra.count)))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le16(0))
+            zip.append(contentsOf: ZipWriter.le32(0))
+            zip.append(contentsOf: ZipWriter.le32(item.offset))
+            zip.append(contentsOf: e.nameBytes)
+            zip.append(contentsOf: e.extra)
+        }
+        let cdSize = UInt32(zip.count) - cdStart
+        zip.append(contentsOf: [0x50, 0x4B, 0x05, 0x06])
+        zip.append(contentsOf: ZipWriter.le16(0))
+        zip.append(contentsOf: ZipWriter.le16(0))
+        zip.append(contentsOf: ZipWriter.le16(UInt16(locals.count)))
+        zip.append(contentsOf: ZipWriter.le16(UInt16(locals.count)))
+        zip.append(contentsOf: ZipWriter.le32(cdSize))
+        zip.append(contentsOf: ZipWriter.le32(cdStart))
+        zip.append(contentsOf: ZipWriter.le16(0))
+        return zip
+    }
 }
