@@ -70,6 +70,46 @@ struct SettingsView: View {
                     }
                 }
 
+                Section(L("版本与更新")) {
+                    HStack {
+                        Text(L("当前版本"))
+                        Spacer()
+                        Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev")
+                            .foregroundStyle(.secondary)
+                            .monospaced()
+                    }
+                    Button {
+                        store.checkForUpdates()
+                    } label: {
+                        HStack {
+                            Text(L("检查更新"))
+                            Spacer()
+                            if store.isCheckingUpdate {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(store.isCheckingUpdate)
+
+                    if let error = store.appUpdateError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    } else if let status = store.appUpdateStatus {
+                        switch status {
+                        case .upToDate(_, let latest):
+                            Label(String(format: L("已是最新版本（v%@）"), latest.version), systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        case .updateAvailable(_, let latest):
+                            Link(destination: latest.pageURL) {
+                                Label(String(format: L("发现新版本 v%@，点击前往下载"), latest.version), systemImage: "arrow.down.circle.fill")
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
+                    }
+                }
+
                 Section(L("存储位置")) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("游戏目录（可通过「文件」App 访问）"))

@@ -63,6 +63,12 @@ final class IOSAppStore {
     var batchCompleted = 0
     var batchTotal = 0
 
+    // MARK: - 应用更新检查
+
+    var isCheckingUpdate = false
+    var appUpdateStatus: AppUpdateStatus?
+    var appUpdateError: String?
+
     // MARK: - 内部服务与并发令牌
 
     @ObservationIgnored private var loadToken = UUID()

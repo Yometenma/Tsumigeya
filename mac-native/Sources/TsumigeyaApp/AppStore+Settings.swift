@@ -108,4 +108,20 @@ extension AppStore {
         default: app.appearance = nil
         }
     }
+
+    func checkForUpdates() {
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        appUpdateError = nil
+        let current = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+        Task {
+            do {
+                let status = try await AppUpdateChecker.checkLatest(currentVersion: current, platform: .macOS)
+                appUpdateStatus = status
+            } catch {
+                appUpdateError = error.localizedDescription
+            }
+            isCheckingUpdate = false
+        }
+    }
 }

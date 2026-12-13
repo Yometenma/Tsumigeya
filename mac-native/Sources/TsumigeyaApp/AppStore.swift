@@ -115,6 +115,9 @@ final class AppStore {
     var wineResettingGames: Set<String> = []
     var detectedCrossOver: CrossOverWineBackend?
     var customWineValidation: CustomWineBackend.Validation = .empty
+    var isCheckingUpdate = false
+    var appUpdateStatus: AppUpdateStatus?
+    var appUpdateError: String?
 
     @ObservationIgnored
     var winePrefixSizeTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]

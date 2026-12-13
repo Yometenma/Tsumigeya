@@ -68,4 +68,20 @@ extension IOSAppStore {
         get { IOSKeychain.read(account: "translation-api-key") }
         set { IOSKeychain.write(newValue, account: "translation-api-key") }
     }
+
+    func checkForUpdates() {
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        appUpdateError = nil
+        let current = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+        Task {
+            do {
+                let status = try await AppUpdateChecker.checkLatest(currentVersion: current, platform: .iOS)
+                appUpdateStatus = status
+            } catch {
+                appUpdateError = error.localizedDescription
+            }
+            isCheckingUpdate = false
+        }
+    }
 }

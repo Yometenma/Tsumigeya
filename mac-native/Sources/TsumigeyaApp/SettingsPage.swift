@@ -841,6 +841,46 @@ struct InfoRows: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+
+                Button {
+                    store.checkForUpdates()
+                } label: {
+                    if store.isCheckingUpdate {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(width: 14, height: 14)
+                    } else {
+                        Label(L("检查更新"), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.isCheckingUpdate)
+            }
+
+            if let error = store.appUpdateError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if let status = store.appUpdateStatus {
+                HStack(spacing: 10) {
+                    switch status {
+                    case .upToDate(_, let latest):
+                        Label(String(format: L("已是最新版本（v%@）"), latest.version), systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    case .updateAvailable(_, let latest):
+                        Label(String(format: L("发现新版本 v%@"), latest.version), systemImage: "sparkles")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button(L("前往下载")) {
+                            NSWorkspace.shared.open(latest.assetURL ?? latest.pageURL)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
             }
 
             HStack(spacing: 12) {

@@ -1228,3 +1228,8 @@
 "按属性路径查看并直接修改全局标量字段" = "Inspect and edit global scalar properties by path";
 "本地存储编辑" = "Local Storage Editor";
 "查看与编辑 localStorage 中的存档键值" = "View and edit localStorage save entries";
+
+"检查更新" = "Check for Updates";
+"已是最新版本（v%@）" = "Up to date (v%@)";
+"发现新版本 v%@" = "Update available: v%@";
+"前往下载" = "Download";

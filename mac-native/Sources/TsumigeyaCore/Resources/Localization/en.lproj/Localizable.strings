@@ -674,3 +674,6 @@
 "RGSS 归档中找不到文件：%@" = "File not found in RGSS archive: %@";
 "RGSS 归档超出安全限制：%@" = "RGSS archive exceeds safety limits: %@";
 "RGSS 归档读取失败：%@" = "Failed to read RGSS archive: %@";
+
+"检查更新失败（HTTP %lld），请稍后重试。" = "Failed to check for updates (HTTP %lld). Please try again later.";
+"无法解析版本发布信息：%@" = "Could not parse release information: %@";

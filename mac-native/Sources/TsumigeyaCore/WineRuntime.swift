@@ -457,17 +457,27 @@ public enum WineRuntime {
 
         var pairs: [(String, String)] = []
         if let chineseFamily {
-            for name in ["SimSun", "NSimSun", "SimHei", "Microsoft YaHei", "Tahoma", "MS Sans Serif", "System", "MS Shell Dlg", "MS Shell Dlg 2"] {
+            for name in [
+                "SimSun", "NSimSun", "SimHei", "Microsoft YaHei", "Microsoft YaHei UI",
+                "宋体", "新宋体", "黑体", "微软雅黑",
+                "Tahoma", "MS Sans Serif", "System", "MS Shell Dlg", "MS Shell Dlg 2",
+            ] {
                 pairs.append((name, chineseFamily))
             }
         }
         if let japaneseGothic {
-            for name in ["MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Meiryo UI", "Yu Gothic", "Yu Gothic UI"] {
+            for name in [
+                "MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Meiryo UI", "Yu Gothic", "Yu Gothic UI",
+                "ＭＳ ゴシック", "ＭＳ Ｐゴシック", "MSゴシック", "MSPゴシック", "メイリオ", "游ゴシック", "游ゴシック体",
+            ] {
                 pairs.append((name, japaneseGothic))
             }
         }
         if let japaneseMincho {
-            for name in ["MS Mincho", "MS PMincho"] {
+            for name in [
+                "MS Mincho", "MS PMincho", "Yu Mincho",
+                "ＭＳ 明朝", "ＭＳ Ｐ明朝", "MS明朝", "MSP明朝", "游明朝", "游明朝体",
+            ] {
                 pairs.append((name, japaneseMincho))
             }
         }
