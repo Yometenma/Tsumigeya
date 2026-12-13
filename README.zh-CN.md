@@ -75,7 +75,7 @@
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="独立游戏翻译窗口：四引擎切换与三步引导"><br>
       <b>🈳 独立游戏翻译与修改器</b><br>
-      <sub>自由切换 <b>Apple 离线机翻（免费零配置）</b>、<b>Google 机翻</b>、<b>DeepL / DeepLX</b> 与 <b>AI 大模型</b>，支持术语表、MTool / ParaTranz / CSV 译文导入、自动换行、热更新与 <code>⇧F9</code> 双语切换。内置独立「修改器」覆盖 MV/MZ、RGSS、Ren'Py 与 Tyrano（见<a href="docs/翻译与作弊.md">使用说明</a>）。</sub>
+      <sub>自由切换 <b>Apple 离线机翻（免费零配置）</b>、<b>Google 机翻</b>、<b>DeepL / DeepLX</b> 与 <b>AI 大模型</b>，支持术语表、MTool / ParaTranz / CSV 译文导入、自动换行、热更新与 <code>⇧F9</code> 双语切换。内置独立「修改器」覆盖 MV/MZ、RGSS、Ren'Py、Tyrano、吉里吉里、HTML5、EasyRPG、NScripter 与 Wine 内存搜索（见<a href="docs/翻译与作弊.md">使用说明</a>）。</sub>
     </td>
   </tr>
 </table>
@@ -209,7 +209,7 @@ Windows 程序通过 Wine 在独立环境中运行。它不是安全沙盒，也
 | RPG Maker MV / MZ | 内置本地服务 + `WKWebView` | 开箱即用；含 `save/` 存档桥接、触屏虚拟按键、翻译与修改器 |
 | TyranoScript / HTML5 | 内置本地服务 + `WKWebView` | 支持标准解包后的 HTML5 目录（Electron / ASAR 原包需先解包） |
 | RPG Maker 2000 / 2003 | EasyRPG（WebAssembly） | 在「运行库」页一键下载 WASM 运行时即可游玩 |
-| RPG Maker XP/VX/VA、NScripter | 可选原生 `XCFramework` | 需在 Mac 上另行构建原生运行库（默认未签名 IPA 不内置） |
+| RPG Maker XP/VX/VA、NScripter | 内置原生 `XCFramework` | 已内置 `mkxp-z` 与 `ONScripter` 原生运行时，未签名 IPA 开箱即用 |
 | Windows（`.exe` / Wine）、吉里吉里、Ren'Py 桌面包 | 暂不支持在 iOS 运行 | 仍可在游戏库中整理作品信息、分类与存档备份 |
 
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya 像素看板娘趴着推眼镜看笔记本">

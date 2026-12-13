@@ -1,3 +1,5 @@
+[English](../en/ios-install.md) · [简体中文](../iOS安装与使用指南.md) · **日本語**
+
 # iOS / iPadOS インストール＆ゲーム取り込みガイド
 
 このガイドは**サイドロードが初めての方**向けの手順書です。順番に進めれば 5〜10 分ほどで iPhone / iPad に Tsumigeya を導入できます。
@@ -76,7 +78,7 @@
 
 ### iOS でそのまま遊べるエンジン
 
-- **そのまま起動可能**：**RPG Maker MV / MZ**、**TyranoScript**（解凍済みの HTML5 フォルダ）、標準 HTML5 ゲーム。
+- **そのまま起動可能**：**RPG Maker MV / MZ**、**RPG Maker XP / VX / VX Ace（内蔵 mkxp-z）**、**NScripter（内蔵 ONScripter）**、**TyranoScript**（解凍済みの HTML5 フォルダ）、標準 HTML5 ゲーム。
 - **ワンタップ導入で起動可能**：**RPG Maker 2000 / 2003**（アプリ内の「ランタイム」タブから **EasyRPG** をダウンロード）。
 - **iOS では起動非対応**：Windows `.exe`（Wine）・吉里吉里・デスクトップ版 Ren'Py（ライブラリ管理やセーブデータのバックアップは利用できます）。
 

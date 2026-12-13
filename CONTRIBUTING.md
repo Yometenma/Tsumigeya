@@ -4,7 +4,7 @@
 
 ## 搭建开发环境
 
-原生应用基于 **Swift 6.2+ / SwiftUI**，最低支持 **macOS 26**（Apple Silicon）。
+原生应用基于 **Swift 6.2+ / SwiftUI**，最低支持 **macOS 26 / iOS 26**。
 
 ```bash
 cd mac-native
@@ -27,7 +27,8 @@ swift run Tsumigeya
 |---|---|
 | `mac-native/Sources/TsumigeyaCore/` | 核心逻辑、文件读写、引擎调度、网络与辅助模块 |
 | `mac-native/Sources/TsumigeyaCLI/` | 真实流程命令行工具（子命令列表见 `main.swift`） |
-| `mac-native/Sources/TsumigeyaApp/` | SwiftUI 界面与状态层（`AppStore`） |
+| `mac-native/Sources/TsumigeyaApp/` | macOS SwiftUI 界面与状态层（`AppStore`） |
+| `ios-app/` | iOS / iPadOS SwiftUI 应用、本地服务与原生运行库桥接 |
 | `mac-native/Tests/` | 单元测试、界面回归与辅助脚本测试 |
 | `mac-native/scripts/` | DMG 打包脚本与静态审计脚本 |
 | `assets/` / `scripts/` | 应用图标素材与辅助生成脚本 |
@@ -49,6 +50,7 @@ swift run Tsumigeya
 
 - `mac-native/Sources/TsumigeyaApp/Resources/{en,ja}.lproj/Localizable.strings`
 - `mac-native/Sources/TsumigeyaCore/Resources/Localization/{en,ja}.lproj/Localizable.strings`
+- `ios-app/Resources/{en,ja}.lproj/Localizable.strings`
 
 规则：
 - SwiftUI 的 `Text("…")` 自动查表；代码动态拼接的字符串须走 `L()`（App）或 `L10n.string` / `L10n.format`（Core），带插值的句子写成 `%lld` / `%@` 格式串。
@@ -65,6 +67,7 @@ swift run Tsumigeya
 | 常见问题 | `docs/常见问题.md` | `docs/en/faq.md` | `docs/ja/faq.md` |
 | 作品信息获取 | `docs/作品信息获取.md` | `docs/en/game-info.md` | `docs/ja/game-info.md` |
 | 翻译与作弊 | `docs/翻译与作弊.md` | `docs/en/translation-and-cheats.md` | `docs/ja/translation-and-cheats.md` |
+| iOS 安装指南 | `docs/iOS安装与使用指南.md` | `docs/en/ios-install.md` | `docs/ja/ios-install.md` |
 
 开发文档（`CONTRIBUTING.md`、`docs/UI验收方法.md`、`docs/打包与分发.md`、`更新日志.md`）仅维护中文。
 

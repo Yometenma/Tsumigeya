@@ -21,7 +21,6 @@ public struct AssistanceProject: Sendable, Equatable {
     }
 }
 
-public typealias RPGMakerProject = AssistanceProject
 
 public enum AssistanceEngine: String, Codable, CaseIterable, Sendable {
     case rpgMaker, rgss, renpy, tyrano, kirikiri, webGeneric
@@ -59,7 +58,7 @@ public struct AssistanceOptions: Sendable, Equatable {
 }
 
 public enum AssistanceProcesses {
-    public static func isRunning(_ project: RPGMakerProject) throws -> Bool {
+    public static func isRunning(_ project: AssistanceProject) throws -> Bool {
         #if os(macOS)
         let process = Process(); process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-axo", "pid=,command="]
@@ -99,15 +98,15 @@ public enum AssistanceInstaller {
         return try resource(mapped)
     }
 
-    public static func location(_ project: RPGMakerProject) -> URL { project.content.appendingPathComponent(directory) }
+    public static func location(_ project: AssistanceProject) -> URL { project.content.appendingPathComponent(directory) }
 
-    private static func checkedDirectory(_ project: RPGMakerProject) throws -> URL {
+    private static func checkedDirectory(_ project: AssistanceProject) throws -> URL {
         let dir = location(project)
         guard dir.resolvingSymlinksInPath().path == dir.path else { throw AssistanceError.invalid(L10n.string("辅助目录是符号链接，拒绝写入。")) }
         return dir
     }
 
-    public static func options(_ project: RPGMakerProject) throws -> AssistanceOptions? {
+    public static func options(_ project: AssistanceProject) throws -> AssistanceOptions? {
         if project.usesFileBridge { return try NativeAssistance.options(project) }
         let dir = try checkedDirectory(project)
         guard FileManager.default.fileExists(atPath: dir.path) else { return nil }
@@ -120,7 +119,7 @@ public enum AssistanceInstaller {
                      displayMode: data["displayMode"]?.stringValue ?? "translated")
     }
 
-    private static func manifest(_ project: RPGMakerProject) throws -> [String: JSONValue] {
+    private static func manifest(_ project: AssistanceProject) throws -> [String: JSONValue] {
         let dir = try checkedDirectory(project)
         let url = dir.appendingPathComponent("manifest.json")
         for name in files(project) + ["manifest.json", "original.html", "config.json", "translations.json"] {
@@ -149,11 +148,11 @@ public enum AssistanceInstaller {
         try data.write(to: url, options: .atomic)
     }
 
-    public static func configure(_ project: RPGMakerProject, options: AssistanceOptions,
+    public static func configure(_ project: AssistanceProject, options: AssistanceOptions,
                                  translations: [String: String]? = nil, running: Bool) throws {
         try AssistanceModules.validate(options, for: project)
         if project.usesFileBridge { try NativeAssistance.configure(project, options: options, translations: translations, running: running); return }
-        guard try RPGMakerProject.detect(folder: project.root.path) == project else { throw AssistanceError.invalid(L10n.string("游戏目录或数据库已改变，请重新读取配置。")) }
+        guard try AssistanceProject.detect(folder: project.root.path) == project else { throw AssistanceError.invalid(L10n.string("游戏目录或数据库已改变，请重新读取配置。")) }
         guard !running, try !AssistanceProcesses.isRunning(project) else { throw AssistanceError.invalid(L10n.string("请先关闭游戏，再更改辅助功能。")) }
         for (source, target) in translations ?? [:] { try TranslationTokens.validate(source: source, target: target) }
         let fm = FileManager.default
@@ -213,15 +212,15 @@ public enum AssistanceInstaller {
         }
     }
 
-    public static func updateTranslations(_ project: RPGMakerProject, translations: [String: String]) throws {
+    public static func updateTranslations(_ project: AssistanceProject, translations: [String: String]) throws {
         if project.usesFileBridge { try NativeAssistance.updateTranslations(project, translations); return }
-        guard try RPGMakerProject.detect(folder: project.root.path) == project else { throw AssistanceError.invalid(L10n.string("游戏身份已改变，已停止更新译文。")) }
+        guard try AssistanceProject.detect(folder: project.root.path) == project else { throw AssistanceError.invalid(L10n.string("游戏身份已改变，已停止更新译文。")) }
         _ = try manifest(project)
         for (source, target) in translations { try TranslationTokens.validate(source: source, target: target) }
         try safeWrite(JSONEncoder().encode(translations), to: location(project).appendingPathComponent("translations.json"))
     }
 
-    public static func capturedText(_ project: RPGMakerProject) throws -> [TranslationEntry] {
+    public static func capturedText(_ project: AssistanceProject) throws -> [TranslationEntry] {
         if project.usesFileBridge { _ = try NativeAssistance.options(project) } else { _ = try manifest(project) }
         let url = location(project).appendingPathComponent("missing.json")
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
@@ -233,7 +232,7 @@ public enum AssistanceInstaller {
         return texts.map { TranslationEntry(source: $0, contexts: ["游戏运行时捕获"]) }
     }
 
-    public static func restore(_ project: RPGMakerProject, running: Bool) throws {
+    public static func restore(_ project: AssistanceProject, running: Bool) throws {
         if project.usesFileBridge { try NativeAssistance.restore(project, running: running); return }
         guard !running, try !AssistanceProcesses.isRunning(project) else { throw AssistanceError.invalid(L10n.string("请先关闭游戏，再恢复原始入口。")) }
         _ = try manifest(project)

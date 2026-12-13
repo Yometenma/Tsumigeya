@@ -11,14 +11,14 @@ body:
     id: app_version
     attributes:
       label: Tsumigeya 版本
-      placeholder: 例如 v3.4.1；自行编译请填写提交编号
+      placeholder: 例如 v1.2.3；自行编译请填写提交编号
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: macOS 版本与芯片
-      placeholder: 例如 macOS 26.x，Apple M 系列（填写具体型号）
+      label: 系统版本与设备
+      placeholder: 例如 macOS 26.x (Apple M 系列) 或 iOS / iPadOS 26.x (iPhone / iPad)
     validations:
       required: true
   - type: textarea

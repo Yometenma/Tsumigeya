@@ -1,3 +1,5 @@
+**English** · [简体中文](../iOS安装与使用指南.md) · [日本語](../ja/ios-install.md)
+
 # iOS / iPadOS Installation & Game Import Guide
 
 This guide is written for **first-time sideloading users**. Follow the steps below and you can get Tsumigeya running on your iPhone or iPad in about 5–10 minutes.
@@ -78,7 +80,7 @@ Now tap Tsumigeya on your Home Screen to launch!
 
 ### Which games can run on iOS?
 
-- **Ready out of the box**: **RPG Maker MV / MZ**, **TyranoScript** (unpacked HTML5 folders), and standard HTML5 web games.
+- **Ready out of the box**: **RPG Maker MV / MZ**, **RPG Maker XP / VX / VX Ace (built-in mkxp-z)**, **NScripter (built-in ONScripter)**, **TyranoScript** (unpacked HTML5 folders), and standard HTML5 web games.
 - **One-tap runtime download**: **RPG Maker 2000 / 2003** — open the **Runtimes** tab inside Tsumigeya and tap download for **EasyRPG (WebAssembly)**.
 - **Not runnable on iOS**: Windows `.exe` (Wine), KiriKiri, and desktop Ren'Py builds cannot run due to iOS platform limits, though you can still organize their metadata and save backups in your library.
 

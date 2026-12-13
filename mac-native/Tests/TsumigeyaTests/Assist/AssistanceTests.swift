@@ -4,7 +4,7 @@ import Testing
 
 private struct AssistFixture {
     let root: URL
-    let project: RPGMakerProject
+    let project: AssistanceProject
     init(mz: Bool = false) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("assist-\(UUID().uuidString)")
         let content = mz ? root : root.appendingPathComponent("www")
@@ -14,7 +14,7 @@ private struct AssistFixture {
         try Data("<!doctype html><html><head></head><body><script src=\"js/main.js\"></script></body></html>".utf8).write(to: content.appendingPathComponent("index.html"))
         try Data("// core".utf8).write(to: content.appendingPathComponent("js/\(mz ? "rmmz" : "rpg")_core.js"))
         try Data(#"{"gameTitle":"冒険","variables":["","好感度"],"switches":["","扉"],"terms":{"messages":{"x":"%1 の勝利！"}}}"#.utf8).write(to: content.appendingPathComponent("data/System.json"))
-        project = try RPGMakerProject.detect(folder: root.path)
+        project = try AssistanceProject.detect(folder: root.path)
     }
     func clean() { try? FileManager.default.removeItem(at: root) }
 }
@@ -88,7 +88,7 @@ struct AssistanceTests {
     func strictDetection() throws {
         let f = try AssistFixture(); defer { f.clean() }
         try Data(#"{"main":"../outside.html"}"#.utf8).write(to: f.root.appendingPathComponent("package.json"))
-        #expect(throws: (any Error).self) { try RPGMakerProject.detect(folder: f.root.path) }
+        #expect(throws: (any Error).self) { try AssistanceProject.detect(folder: f.root.path) }
     }
     @Test("提取仅处理文字字段，忽略脚本、资源名和插件命令")
     func extraction() throws {

@@ -2,14 +2,9 @@ import Foundation
 import TsumigeyaCore
 
 func L(_ key: String) -> String {
-    guard let code = InterfaceLanguageStore.shared.resolved.localizationCode else {
-        return key
-    }
-    if let path = Bundle.main.path(forResource: code, ofType: "lproj"),
-       let bundle = Bundle(path: path) {
-        let translated = bundle.localizedString(forKey: key, value: nil, table: nil)
-        if translated != key { return translated }
-    }
+    let language = InterfaceLanguageStore.shared.language
+    let translated = L10n.string(key, language: language, bundle: Bundle.main)
+    if translated != key { return translated }
     return L10n.string(key)
 }
 

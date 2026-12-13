@@ -68,7 +68,8 @@ struct GameEditSheet: View {
                                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                                 .filter { !$0.isEmpty }
                             edited.formUnion(["title", "circle", "description", "tags"])
-                            await store.saveMetadata(work, for: game, editedFields: Array(edited).sorted())
+                            let currentGame = store.game(id: game.id) ?? game
+                            await store.saveMetadata(work, for: currentGame, editedFields: Array(edited).sorted())
                             dismiss()
                         }
                     }

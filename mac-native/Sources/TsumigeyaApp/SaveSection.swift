@@ -226,18 +226,7 @@ private struct SaveSessionContent: View {
     private func statusPill(
         text: String, dot: Color?, tint: Color, bg: Color, bordered: Bool = false
     ) -> some View {
-        HStack(spacing: 5) {
-            if let dot {
-                Circle().fill(dot).frame(width: 6, height: 6)
-            }
-            Text(text)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(tint)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(bg, in: Capsule())
-        .overlay(Capsule().strokeBorder(bordered ? Color.tsumigeyaBorder : Color.clear))
+        StatusPill(text: text, dot: dot, tint: tint, bg: bg, bordered: bordered)
     }
 
     @ViewBuilder

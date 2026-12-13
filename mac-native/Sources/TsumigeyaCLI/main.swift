@@ -110,7 +110,7 @@ func main() {
         }
     default:
         print("未知命令：\(cmd)")
-        print("可用：data-dir / list-games / roundtrip-games / detect / deps / plan / launch / scan-games / relocate-probe / assist / saves / install / metadata-probe / selftest")
+        print("可用：data-dir / list-games / roundtrip-games / detect / deps / plan / launch / scan-games / relocate-probe / assist / saves / install / metadata-page / metadata-search / metadata-ai / meta-probe / selftest")
         exit(2)
     }
 }

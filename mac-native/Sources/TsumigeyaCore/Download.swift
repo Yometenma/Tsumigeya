@@ -53,10 +53,6 @@ public enum Arch: String, Sendable, CaseIterable {
     }
 }
 
-// MARK: - 选构建（不在这里实现）
-// 选构建只有一个来源：`EngineInstaller.pickBuild(spec:arch:)`，它覆盖实测的三种清单形态
-// （`universal`；`arm64` + `x86_64`；键上分架构但链接相同）。再写第二份必然与它分叉。
-
 // MARK: - 下载错误
 
 /// 下载失败的分类。

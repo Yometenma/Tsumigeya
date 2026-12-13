@@ -6,6 +6,9 @@
     var host = document.createElement('div');
     host.id = 'tsumigeya-assist-panel';
     host.style.cssText = 'position:fixed;z-index:2147483647;top:12px;right:12px;left:auto;bottom:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;';
+    ['keydown', 'keyup', 'keypress', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu'].forEach(function (type) {
+        host.addEventListener(type, function (e) { e.stopPropagation(); });
+    });
     var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
 
     var style = document.createElement('style');

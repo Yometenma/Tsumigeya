@@ -7,7 +7,6 @@
 "备份是符号链接。" = "The backup is a symbolic link.";
 "备份文件是符号链接，拒绝写入。" = "The backup file is a symbolic link; refusing to write.";
 "标题" = "Title";
-"操作已取消" = "Operation cancelled";
 "操作已取消。" = "Operation cancelled.";
 "成人向同人" = "Adult Doujin";
 "窗口标题" = "Window title";
@@ -45,7 +44,6 @@
 "辅助备份是符号链接。" = "The assist backup is a symbolic link.";
 "辅助编译文件不安全。" = "The compiled assist file is unsafe.";
 "辅助记录不属于当前游戏。" = "The assist record does not belong to the current game.";
-"辅助目录包含未识别文件，已保留全部文件。请先移走自添文件再恢复。" = "The assist folder contains unrecognized files; all files were kept. Move your own files out before restoring.";
 "辅助目录不能是符号链接。" = "The assist folder cannot be a symbolic link.";
 "辅助目录含未知文件，未移除任何文件。" = "The assist folder contains unknown files; nothing was removed.";
 "辅助目录是符号链接，拒绝写入。" = "The assist folder is a symbolic link; writing was skipped.";
@@ -54,7 +52,6 @@
 "固定宽高比" = "Fixed Aspect Ratio";
 "刮削语言与独立 AI 接口" = "Scraping Language and Separate AI API";
 "韩文" = "Korean";
-"汉化版" = "Chinese Localized Version";
 "或者游戏目录结构不常见。" = "Or the game folder structure is unusual.";
 "货币" = "Currency";
 "检查文件权限，或重新定位到一个可读取的目录。" = "Check file permissions, or relocate to a readable folder.";
@@ -174,7 +171,6 @@
 "已保存：" = "Saved:";
 "已接入启动路径，兼容性以作品实测为准" = "Wired into the launch path; compatibility depends on per-game testing";
 "已取消获取，原有作品信息未更改。" = "Fetch cancelled; existing game info unchanged.";
-"译文包含空原文或空译文。" = "The translation contains an empty source or an empty translation.";
 "译文目录的游戏身份或条目不正确，原件已保留。" = "The translation folder has the wrong game identity or entries; the original was kept.";
 "译文目录与游戏不匹配，或游戏数据库已改变。" = "The translation folder does not match the game, or the game database changed.";
 "译文缺失或改变了游戏控制符／占位符。" = "The translation is missing or altered game control codes or placeholders.";
@@ -245,12 +241,10 @@
 "作品信息" = "Game Info";
 "作品页面" = "Work Page";
 "作品资料和分类归属" = "Game Info and Category Assignment";
-"DL版" = "DL Edition";
 "krkrsdl2 作者声明：不支持用本运行时跑未修改的商业游戏（建议用 Wine / GameNative）。" = "krkrsdl2 author note: running unmodified commercial games on this runtime is not supported (Wine / GameNative recommended).";
 "MIDI 音源（SF2）" = "MIDI Soundfont (SF2)";
 "MV/MZ 引擎状态与游戏内面板" = "MV/MZ engine status and in-game panel";
 "NW.js 版本" = "NW.js Version";
-"Ren’Py 辅助入口已改变。" = "The Ren’Py Assist entry point has changed.";
 "Ren’Py 身份文件数量超出限制。" = "The number of Ren’Py identity files exceeds the limit.";
 "Ren’Py 游戏数据目录不能是符号链接。" = "The Ren’Py game data folder cannot be a symbolic link.";
 "RGSS 版本" = "RGSS Version";
@@ -278,7 +272,6 @@
 "DLsite 返回了 HTTP %@。可能是站点临时故障，稍后再试。" = "DLsite returned HTTP %@. The site may be temporarily down; try again later.";
 "RJ 号或分类不合法：%@" = "Invalid RJ code or category: %@";
 "[tsumigeya] Game.ini Title 修正跳过：%@\n" = "[tsumigeya] Game.ini Title fix skipped: %@\n";
-"ditto 打包失败：%@" = "ditto packing failed: %@";
 "ditto 解包失败：%@" = "ditto unpacking failed: %@";
 "ditto 返回 %@" = "ditto returned %@";
 "tar 退出码 %@：%@" = "tar exit code %@: %@";
@@ -294,7 +287,6 @@
 "保存游戏库失败：%@" = "Failed to save the Game Library: %@";
 "保存游玩记录失败：%@" = "Failed to save play records: %@";
 "公共事件%@" = "Common event %@";
-"写 %@ 失败：%@" = "Failed to write %@: %@";
 "写 mkxp.json 失败：%@" = "Failed to write mkxp.json: %@";
 "写 zip 失败：%@" = "Failed to write zip: %@";
 "写入失败：%@" = "Write failed: %@";
@@ -311,7 +303,6 @@
 "备份失败（%@）：%@" = "Backup failed (%@): %@";
 "备份失败，跳过 Title 修正: %@" = "Backup failed; skipping the Title fix: %@";
 "存档包不存在：%@" = "Save archive does not exist: %@";
-"存档包格式不对：%@" = "Save archive has an invalid format: %@";
 "存档目录不存在或无法读取：%@" = "Save folder does not exist or cannot be read: %@";
 "存档目标不是普通文件：%@" = "Save destination is not a regular file: %@";
 "已保存：%@；其余文件未完成：%@" = "Saved: %@; the remaining files were not completed: %@";
@@ -330,13 +321,10 @@
 "引擎运行时没有执行权限：%@\n试着重装这个引擎。" = "The engine runtime is not executable: %@\nTry reinstalling this engine.";
 "打包失败：%@" = "Packaging failed: %@";
 "找不到压缩包：%@" = "Archive not found: %@";
-"找不到存档包：%@" = "Save archive not found: %@";
-"找不到存档目录：%@" = "Save folder not found: %@";
 "抓到了页面但解析不出来（%@）。可能这个 RJ 不存在，或 DLsite 改了页面结构。" = "The page was fetched but could not be parsed (%@). This RJ may not exist, or DLsite changed its page structure.";
 "搜索接口未授权（HTTP %@），请检查或重新保存独立搜索密钥及接口权限；不会自动重试或切换收费服务。" = "The search API is not authorized (HTTP %@). Check or re-save the separate search key and API permissions; it will not retry automatically or switch to a paid service.";
 "搜索接口请求失败（HTTP %@）。请检查配置、JSON 输出权限或余额；不会自动切换到其他收费服务。" = "The search API request failed (HTTP %@). Check the configuration, JSON output permission, or balance; it will not switch to another paid service automatically.";
 "搜索：%@" = "Search: %@";
-"文件校验失败（内容与清单不符）：%@" = "File verification failed (content does not match the manifest): %@";
 "文件校验失败（内容与清单不符）：%@。包可能在传输中损坏了。" = "File verification failed (content does not match the manifest): %@. The package may have been damaged in transit.";
 "无法准备 Wine 运行环境：%@" = "Could not prepare the Wine environment: %@";
 "无法启动 tar（%@）：%@" = "Could not launch tar (%@): %@";
@@ -349,7 +337,6 @@
 "清理作品资料和分类归属失败：%@" = "Failed to clean up game info and category assignments: %@";
 "游戏数据文件过大：%@" = "The game data file is too large: %@";
 "游戏目录不存在：%@\n游戏可能被移动或删除了，请重新添加。" = "Game folder not found: %@\nThe game may have been moved or deleted; add it again.";
-"源目录不存在：%@" = "Source folder not found: %@";
 "目录已变化或引擎不匹配，请重新扫描：%@" = "The folder changed or the engine does not match; scan again: %@";
 "移除游戏未完成：%@\n%@游戏库记录仍保留，可排除问题后重试；不会删除游戏目录或存档。" = "Removing the game did not complete: %@\n%@The Game Library record is still kept; retry after resolving the issue. No game folder or saves are deleted.";
 "窗口 %@ 个" = "%@ windows";
@@ -366,7 +353,6 @@
 "辅助文件是符号链接，拒绝访问：%@" = "The Assist file is a symbolic link; access blocked: %@";
 "辅助脚本已被外部修改，停止覆盖：%@" = "The Assist script was modified externally; overwriting stopped: %@";
 "辅助配置检查失败：%@" = "Assist configuration check failed: %@";
-"这不是一个目录：%@" = "This is not a folder: %@";
 "进程 PID %@" = "Process PID %@";
 "页面读取失败（HTTP %@），未修改原信息。" = "Failed to read the page (HTTP %@); existing info was left unchanged.";
 "脚本编码" = "Script encoding";

@@ -17,8 +17,12 @@ while root and not os.path.isdir(os.path.join(root, "Sources/TsumigeyaCore")):
     root = parent
 
 files = []
-for sub in ("Sources", "Tests"):
-    base = os.path.join(root, sub)
+scan_roots = [
+    os.path.join(root, "Sources"),
+    os.path.join(root, "Tests"),
+    os.path.join(os.path.dirname(root), "ios-app", "Sources"),
+]
+for base in scan_roots:
     if not os.path.isdir(base):
         continue
     for dirpath, _, names in os.walk(base):

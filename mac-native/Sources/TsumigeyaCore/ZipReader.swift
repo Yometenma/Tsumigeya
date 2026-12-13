@@ -15,11 +15,6 @@ public enum ZipReader {
         public let localHeaderOffset: UInt64
     }
 
-    public static func listEntries(archive: String) throws -> [EntryInfo] {
-        let data = try Data(contentsOf: URL(fileURLWithPath: archive), options: .mappedIfSafe)
-        return try parseCentralDirectory(data)
-    }
-
     /// 安全解压 zip 到目标目录；成功返回 nil，失败返回错误文案。
     public static func extract(
         archive: String,

@@ -1,8 +1,8 @@
-// 通用系统钥匙串（kSecClassGenericPassword）读写封装。
+// 通用系统钥匙串（kSecClassGenericPassword）读写封装，macOS 与 iOS 共享。
 import Foundation
 import Security
 
-enum KeychainCredential {
+public enum KeychainCredential {
     private static func query(service: String, account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -11,7 +11,7 @@ enum KeychainCredential {
         ]
     }
 
-    static func read(service: String, account: String, makeError: (OSStatus) -> Error) throws -> String {
+    public static func read(service: String, account: String, makeError: (OSStatus) -> Error) throws -> String {
         guard !account.isEmpty else { return "" }
         var q = query(service: service, account: account)
         q[kSecReturnData as String] = true
@@ -25,7 +25,7 @@ enum KeychainCredential {
         return value
     }
 
-    static func save(
+    public static func save(
         _ value: String,
         service: String,
         account: String,

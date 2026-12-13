@@ -23,7 +23,6 @@ final class IOSAppStore {
     var searchText = ""
     var activeCategory: String?
     var useGridLayout = true
-    var selectedGameID: String?
 
     var statusBanner: String?
     var errorBanner: String?
@@ -56,9 +55,6 @@ final class IOSAppStore {
     var translationModel = "gpt-4o-mini"
     var translationTargetLanguage = "简体中文"
     var translationBackend: TranslationBackend = .ai
-
-    var metadataAIEndpoint = "https://api.openai.com/v1/chat/completions"
-    var metadataAIModel = "gpt-4o-mini"
 
     // MARK: - 批量元数据状态
 
@@ -140,9 +136,6 @@ final class IOSAppStore {
         isLoading = false
         if let activeCategory, categories[activeCategory] == nil {
             self.activeCategory = nil
-        }
-        if let selectedGameID, game(id: selectedGameID) == nil {
-            self.selectedGameID = nil
         }
     }
 

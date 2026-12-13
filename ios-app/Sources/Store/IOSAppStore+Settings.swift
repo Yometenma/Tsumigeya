@@ -37,12 +37,6 @@ extension IOSAppStore {
            let parsed = TranslationBackend(rawValue: prov) {
             translationBackend = parsed
         }
-        if let aiEp = raw["metadataAIEndpoint"]?.stringValue, !aiEp.isEmpty {
-            metadataAIEndpoint = aiEp
-        }
-        if let aiModel = raw["metadataAIModel"]?.stringValue, !aiModel.isEmpty {
-            metadataAIModel = aiModel
-        }
         if let grid = raw["iosUseGridLayout"]?.boolValue {
             useGridLayout = grid
         }
@@ -63,8 +57,6 @@ extension IOSAppStore {
         raw["translationModel"] = .string(translationModel)
         raw["translationTargetLanguage"] = .string(translationTargetLanguage)
         raw["translationProvider"] = .string(translationBackend.rawValue)
-        raw["metadataAIEndpoint"] = .string(metadataAIEndpoint)
-        raw["metadataAIModel"] = .string(metadataAIModel)
         raw["iosUseGridLayout"] = .bool(useGridLayout)
 
         if let err = JSONStore.save(raw, to: settingsURL) {
@@ -75,10 +67,5 @@ extension IOSAppStore {
     var translationAPIKey: String {
         get { IOSKeychain.read(account: "translation-api-key") }
         set { IOSKeychain.write(newValue, account: "translation-api-key") }
-    }
-
-    var metadataAIKey: String {
-        get { IOSKeychain.read(account: "metadata-ai-key") }
-        set { IOSKeychain.write(newValue, account: "metadata-ai-key") }
     }
 }

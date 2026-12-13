@@ -88,12 +88,26 @@ public final class InterfaceLanguageStore: @unchecked Sendable {
 }
 
 public enum L10n {
+    private nonisolated(unsafe) static let bundleCache: NSCache<NSString, Bundle> = {
+        let cache = NSCache<NSString, Bundle>()
+        cache.countLimit = 16
+        return cache
+    }()
+
     /// 在指定语言下取一条文案；中文是源语言，直接返回 key。
     public static func string(_ key: String, language: InterfaceLanguage, bundle: Bundle) -> String {
-        guard let code = language.localizationCode,
-              let path = bundle.path(forResource: code, ofType: "lproj"),
-              let table = Bundle(path: path)
-        else { return key }
+        guard let code = language.localizationCode else { return key }
+        let cacheKey = "\(bundle.bundlePath)|\(code)" as NSString
+        let table: Bundle
+        if let cached = bundleCache.object(forKey: cacheKey) {
+            table = cached
+        } else if let path = bundle.path(forResource: code, ofType: "lproj"),
+                  let loaded = Bundle(path: path) {
+            bundleCache.setObject(loaded, forKey: cacheKey)
+            table = loaded
+        } else {
+            return key
+        }
         return table.localizedString(forKey: key, value: key, table: nil)
     }
 

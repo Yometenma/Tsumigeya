@@ -4,7 +4,7 @@ import TsumigeyaCore
 func runAssistCommand(_ args: [String]) -> Int32 {
     do {
         guard args.count >= 2 else { print("用法：assist <inspect|extract|install|restore|state|command> <游戏目录> [--translation] [--cheats] [--running]"); return 2 }
-        let action = args[0], project = try RPGMakerProject.detect(folder: args[1])
+        let action = args[0], project = try AssistanceProject.detect(folder: args[1])
         switch action {
         case "inspect":
             let options = try AssistanceInstaller.options(project)

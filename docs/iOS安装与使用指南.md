@@ -1,3 +1,5 @@
+[English](en/ios-install.md) · **简体中文** · [日本語](ja/ios-install.md)
+
 # iOS / iPadOS 安装与导入游戏指南
 
 这份指南写给**完全没接触过自签安装**的用户。按步骤操作，大约 5–10 分钟就能把 Tsumigeya 装到 iPhone 或 iPad 上。
@@ -78,7 +80,7 @@
 
 ### 哪些游戏可以在 iOS 上直接运行？
 
-- **开箱直接玩**：**RPG Maker MV / MZ**、**TyranoScript**（标准解包后的 HTML5 目录）以及其他标准网页游戏。
+- **开箱直接玩**：**RPG Maker MV / MZ**、**RPG Maker XP / VX / VX Ace（内置 mkxp-z）**、**NScripter（内置 ONScripter）**、**TyranoScript**（标准解包后的 HTML5 目录）以及其他标准网页游戏。
 - **点一下就能玩**：**RPG Maker 2000 / 2003**——先在 Tsumigeya 底部切到 **「运行库」** 页面，点一下下载 **EasyRPG** 运行时即可。
 - **暂不能在 iOS 直接运行**：Windows `.exe`（Wine）、吉里吉里、Ren'Py 桌面原包（受苹果系统限制，但仍可放进游戏库整理资料和备份存档）。
 

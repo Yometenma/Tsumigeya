@@ -12,81 +12,9 @@ struct LiveAssistanceView: View {
         var id: String { rawValue }
     }
 
-    private enum ScanType: String, CaseIterable, Identifiable {
-        case exact
-        case biggerThan
-        case smallerThan
-        case between
-        case unknown
-        case increased
-        case increasedBy
-        case decreased
-        case decreasedBy
-        case changed
-        case unchanged
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .exact: return L("精确数值")
-            case .biggerThan: return L("大于")
-            case .smallerThan: return L("小于")
-            case .between: return L("介于区间")
-            case .unknown: return L("未知初始值")
-            case .increased: return L("增加了")
-            case .increasedBy: return L("增加了指定值")
-            case .decreased: return L("减少了")
-            case .decreasedBy: return L("减少了指定值")
-            case .changed: return L("数值变化")
-            case .unchanged: return L("数值未变")
-            }
-        }
-
-        var needsSingleValue: Bool {
-            switch self {
-            case .exact, .biggerThan, .smallerThan, .increasedBy, .decreasedBy: return true
-            default: return false
-            }
-        }
-
-        var needsRange: Bool { self == .between }
-
-        static var firstScanOptions: [ScanType] {
-            [.exact, .biggerThan, .smallerThan, .between, .unknown]
-        }
-
-        static var nextScanOptions: [ScanType] {
-            [.exact, .increased, .increasedBy, .decreased, .decreasedBy, .changed, .unchanged, .biggerThan, .smallerThan, .between]
-        }
-    }
-
-    private struct ScanSnapshot {
-        let candidates: Set<String>
-        let previousValues: [String: Double]
-        let step: Int
-    }
-
-    private enum BrowseFilter: String, Identifiable {
-        case all, actor, item, weapon, armor, variable, toggle, number, text, locked
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .all: return L("全部")
-            case .actor: return L("角色")
-            case .item: return L("道具")
-            case .weapon: return L("武器")
-            case .armor: return L("防具")
-            case .variable: return L("变量")
-            case .toggle: return L("开关")
-            case .number: return L("数值")
-            case .text: return L("文字")
-            case .locked: return L("已锁定")
-            }
-        }
-    }
+    private typealias ScanType = LiveScanType
+    private typealias ScanSnapshot = LiveScanSnapshot
+    private typealias BrowseFilter = LiveBrowseFilter
 
     @State private var activeTab: WorkspaceTab = .quick
     @State private var hasInitializedTab = false
@@ -180,72 +108,22 @@ struct LiveAssistanceView: View {
         return true
     }
 
-    private func display(_ value: JSONValue) -> String {
-        switch value {
-        case .bool(let b): return b ? L("开启") : L("关闭")
-        case .int(let n): return "\(n)"
-        case .double(let n): return n.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(n))" : String(format: "%.2f", n)
-        case .string(let s): return s
-        default:
-            return (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        }
-    }
-
-    private func formatNumber(_ value: Double) -> String {
-        value.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(value))" : String(format: "%.2f", value)
-    }
-
-    private func number(_ value: JSONValue) -> Double? {
-        switch value {
-        case .int(let n): return Double(n)
-        case .double(let n): return n
-        default: return nil
-        }
-    }
-
-    private func currentNumericMap() -> [String: Double] {
-        Dictionary(uniqueKeysWithValues: allVariables.compactMap { row in number(row.value).map { (row.key, $0) } })
-    }
+    private func display(_ value: JSONValue) -> String { LiveAssistanceScanner.display(value) }
+    private func formatNumber(_ value: Double) -> String { LiveAssistanceScanner.formatNumber(value) }
+    private func number(_ value: JSONValue) -> Double? { LiveAssistanceScanner.number(value) }
 
     private func performScan(_ forcedType: ScanType? = nil) {
         let mode = forcedType ?? scanType
-        let current = currentNumericMap()
-        let v1 = Double(scanValue)
-        let v2 = Double(scanMaxValue)
-
-        if let prev = currentScan {
-            let nextCandidates = prev.candidates.filter { key in
-                guard let now = current[key], let old = prev.previousValues[key] else { return false }
-                switch mode {
-                case .exact: return v1.map { now == $0 } ?? false
-                case .biggerThan: return v1.map { now > $0 } ?? false
-                case .smallerThan: return v1.map { now < $0 } ?? false
-                case .between:
-                    guard let low = v1, let high = v2 else { return false }
-                    return now >= min(low, high) && now <= max(low, high)
-                case .unknown: return true
-                case .increased: return now > old
-                case .increasedBy: return v1.map { abs((now - old) - $0) < 1e-6 } ?? false
-                case .decreased: return now < old
-                case .decreasedBy: return v1.map { abs((old - now) - $0) < 1e-6 } ?? false
-                case .changed: return now != old
-                case .unchanged: return now == old
-                }
-            }
-            scanHistory.append(ScanSnapshot(candidates: nextCandidates, previousValues: current, step: prev.step + 1))
+        let next = LiveAssistanceScanner.nextSnapshot(
+            previous: currentScan,
+            variables: allVariables,
+            mode: mode,
+            v1: Double(scanValue),
+            v2: Double(scanMaxValue))
+        if currentScan != nil {
+            scanHistory.append(next)
         } else {
-            let matched = current.filter { _, now in
-                switch mode {
-                case .exact: return v1.map { now == $0 } ?? false
-                case .biggerThan: return v1.map { now > $0 } ?? false
-                case .smallerThan: return v1.map { now < $0 } ?? false
-                case .between:
-                    guard let low = v1, let high = v2 else { return false }
-                    return now >= min(low, high) && now <= max(low, high)
-                default: return true
-                }
-            }.keys
-            scanHistory = [ScanSnapshot(candidates: Set(matched), previousValues: current, step: 1)]
+            scanHistory = [next]
             if scanType == .unknown { scanType = .changed }
         }
     }
@@ -279,21 +157,7 @@ struct LiveAssistanceView: View {
     }
 
     private func encodedValue(for row: AssistanceVariable, raw: String) -> String? {
-        let value: JSONValue
-        switch row.value {
-        case .string:
-            value = .string(raw)
-        case .int, .double:
-            guard let parsed = Double(raw), parsed.isFinite, abs(parsed) <= 1e12 else { return nil }
-            if case .int = row.value, let integer = Int(raw) {
-                value = .int(integer)
-            } else {
-                value = .double(parsed)
-            }
-        default:
-            return nil
-        }
-        return (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) }
+        LiveAssistanceScanner.encodedValue(for: row, raw: raw)
     }
 
     private func encodedCurrent(_ value: JSONValue) -> String? {

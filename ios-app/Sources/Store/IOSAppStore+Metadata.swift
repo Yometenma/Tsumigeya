@@ -47,11 +47,12 @@ extension IOSAppStore {
             guard let service = dlsiteService else {
                 throw MetadataFailure(L("元数据服务尚未就绪。"))
             }
-            let result = await service.fetchWork(
+            let pref = MetadataLanguagePreference(preferred: metadataPreferredLanguage, fallback: metadataFallbackLanguage)
+            let result = await service.fetchResolved(
                 rj: rj,
-                category: category ?? "maniax",
+                category: category,
                 refresh: true,
-                language: metadataPreferredLanguage)
+                preference: pref)
             switch result {
             case .success(let work): return work
             case .failure(let err): throw MetadataFailure(err.message)
@@ -71,7 +72,8 @@ extension IOSAppStore {
             guard let service = dlsiteService else {
                 throw MetadataFailure(L("元数据服务尚未就绪。"))
             }
-            let result = await service.fetchWork(rj: hit.externalID, refresh: true, language: metadataPreferredLanguage)
+            let pref = MetadataLanguagePreference(preferred: metadataPreferredLanguage, fallback: metadataFallbackLanguage)
+            let result = await service.fetchResolved(rj: hit.externalID, refresh: true, preference: pref)
             switch result {
             case .success(let work): return work
             case .failure(let err): throw MetadataFailure(err.message)
@@ -96,8 +98,8 @@ extension IOSAppStore {
         if let editedFields {
             mergedWork = work
             finalEdited = editedFields
-        } else if let existing {
-            mergedWork = Self.mergePreservingEdited(existing: existing, incoming: work)
+        } else if let existing, existing.work.identity == work.identity {
+            mergedWork = EditedFields.merge(old: existing.work, incoming: work, edited: Set(existing.editedFields))
             finalEdited = existing.editedFields
         } else {
             mergedWork = work
@@ -171,21 +173,5 @@ extension IOSAppStore {
             batchCompleted += 1
         }
         statusBanner = L("批量补全完成：成功 %lld / %lld（其余无明确编号的作品请手动检索确认）。", succeeded, targets.count)
-    }
-
-    private static func mergePreservingEdited(existing: GameDlsiteMeta, incoming: DlsiteWork) -> DlsiteWork {
-        var result = incoming
-        let edited = Set(existing.editedFields)
-        if edited.contains("title") { result.title = existing.work.title }
-        if edited.contains("titleSub") { result.titleSub = existing.work.titleSub }
-        if edited.contains("circle") { result.circle = existing.work.circle }
-        if edited.contains("coverUrl") { result.coverUrl = existing.work.coverUrl }
-        if edited.contains("workType") { result.workType = existing.work.workType }
-        if edited.contains("ageRating") { result.ageRating = existing.work.ageRating }
-        if edited.contains("description") { result.description = existing.work.description }
-        if edited.contains("tags") { result.tags = existing.work.tags }
-        if edited.contains("releaseDate") { result.releaseDate = existing.work.releaseDate }
-        if edited.contains("series") { result.series = existing.work.series }
-        return result
     }
 }

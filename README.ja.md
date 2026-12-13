@@ -75,7 +75,7 @@
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="独立したゲーム翻訳ウィンドウ：4 エンジン切替と 3 ステップ案内"><br>
       <b>🈳 専用ゲーム翻訳＆トレーナー</b><br>
-      <sub><b>Apple オフライン翻訳（無料・設定不要）</b>、<b>Google 翻訳</b>、<b>DeepL / DeepLX</b>、<b>AI LLM</b> を自在に切替。用語集、MTool / ParaTranz / CSV インポート、自動折り返し、ホットリロード、<code>⇧F9</code> バイリンガル切替に対応し、MV/MZ・RGSS・Ren'Py・Tyrano 向けトレーナーも搭載（<a href="docs/ja/translation-and-cheats.md">使い方</a>参照）。</sub>
+      <sub><b>Apple オフライン翻訳（無料・設定不要）</b>、<b>Google 翻訳</b>、<b>DeepL / DeepLX</b>、<b>AI LLM</b> を自在に切替。用語集、MTool / ParaTranz / CSV インポート、自動折り返し、ホットリロード、<code>⇧F9</code> バイリンガル切替に対応し、MV/MZ・RGSS・Ren'Py・Tyrano・吉里吉里・HTML5・EasyRPG・NScripter・Wine メモリ検索向けトレーナーも搭載（<a href="docs/ja/translation-and-cheats.md">使い方</a>参照）。</sub>
     </td>
   </tr>
 </table>
@@ -209,7 +209,7 @@ iOS では外部ランタイムの子プロセス起動や未署名 JIT バイ�
 | RPG Maker MV / MZ | 内蔵ローカルサーバー + `WKWebView` | そのまま起動可能。`save/` 橋渡し・タッチ操作・翻訳・トレーナーに対応 |
 | TyranoScript / HTML5 | 内蔵ローカルサーバー + `WKWebView` | 解凍済みの HTML5 構成に対応（Electron / ASAR パッケージは要展開） |
 | RPG Maker 2000 / 2003 | EasyRPG（WebAssembly） | アプリ内の「ランタイム」画面からワンタップで導入可能 |
-| RPG Maker XP/VX/VA・NScripter | 任意のネイティブ `XCFramework` | Mac 側での別途ビルドが必要（既定の未署名 IPA には未同梱） |
+| RPG Maker XP/VX/VA・NScripter | 内蔵ネイティブ `XCFramework` | `mkxp-z`・`ONScripter` ネイティブランタイムを未署名 IPA に標準同梱、そのまま起動可能 |
 | Windows（`.exe` / Wine）・吉里吉里・Ren'Py デスクトップ版 | iOS では起動非対応 | ライブラリ管理・作品情報取得・セーブデータのバックアップは利用可能 |
 
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="ノートを開いて眼鏡を直す Tsumigeya のドット絵マスコット">

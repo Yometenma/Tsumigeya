@@ -83,7 +83,7 @@ Choose **Batch Fetch Info…** in the sidebar to process your current filtered v
 
 ### Do all launchable engines support translation and cheats?
 
-No. Launch support and assistance support are independent. Built-in assistance covers **RPG Maker MV/MZ, XP/VX/VX Ace, Ren’Py, and Tyrano** (plus offline tools for NScripter and RPG Maker 2000/2003). Check **Engines** or [Translation and Cheats](translation-and-cheats.md) for details.
+No. Launch support and assistance support are independent. Built-in assistance covers **RPG Maker MV/MZ, XP/VX/VX Ace, Ren’Py, Tyrano, KiriKiri, HTML5/Web, and the Wine memory trainer** (plus offline tools for NScripter and RPG Maker 2000/2003). Check **Engines** or [Translation and Cheats](translation-and-cheats.md) for details.
 
 ### Does auto-translation require my own AI API?
 

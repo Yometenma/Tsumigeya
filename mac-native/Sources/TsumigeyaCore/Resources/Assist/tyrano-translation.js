@@ -1,7 +1,17 @@
 (function () {
     'use strict';
-    var assist = window.TsumigeyaAssist, dictionary = assist.read('translations.json'), missing = [], fs = null, directory = null, hooked = false;
+    var assist = window.TsumigeyaAssist, dictionary = assist.read('translations.json'), targets = {}, missing = [], missingDirty = false, fs = null, directory = null, hooked = false;
     var dictionaryStat = null, opts = assist.options || {};
+    function rebuildTargets() {
+        targets = {};
+        if (!dictionary || typeof dictionary !== 'object') return;
+        var keys = Object.keys(dictionary);
+        for (var i = 0; i < keys.length; i++) {
+            var val = dictionary[keys[i]];
+            if (typeof val === 'string' && val.length) targets[val] = true;
+        }
+    }
+    rebuildTargets();
     var displayMode = opts.displayMode === 'original' ? 'original' : 'translated';
     var fontScale = typeof opts.fontScale === 'number' && opts.fontScale > 0 && opts.fontScale <= 1 ? opts.fontScale : 0.92;
     var fontFamily = typeof opts.fontFamily === 'string' ? opts.fontFamily.trim() : '';
@@ -39,8 +49,10 @@
     function translate(text) {
         if (typeof text !== 'string' || displayMode === 'original') return text;
         if (Object.prototype.hasOwnProperty.call(dictionary, text) && typeof dictionary[text] === 'string') return dictionary[text];
-        if (text.length && text.length <= 4096 && /[A-Za-z\u3040-\u9fff]/.test(text) && missing.indexOf(text) < 0 && !Object.keys(dictionary).some(function (key) { return dictionary[key] === text; })) {
-            missing.push(text); if (missing.length > 5000) missing.shift();
+        if (text.length && text.length <= 4096 && /[A-Za-z\u3040-\u9fff]/.test(text) && missing.indexOf(text) < 0 && !Object.prototype.hasOwnProperty.call(targets, text)) {
+            missing.push(text);
+            if (missing.length > 5000) missing.shift();
+            missingDirty = true;
         }
         return text;
     }
@@ -75,6 +87,7 @@
                 window.TsumigeyaIOSBridge.syncMissing(missing.slice(), function (next) {
                     if (next && !Array.isArray(next) && typeof next === 'object') {
                         dictionary = next;
+                        rebuildTargets();
                         missing = missing.filter(function (s) { return !Object.prototype.hasOwnProperty.call(dictionary, s); });
                     }
                 });
@@ -90,11 +103,19 @@
             if (!dictionaryStat || stat.mtimeMs !== dictionaryStat.mtimeMs || stat.size !== dictionaryStat.size) {
                 dictionaryStat = { mtimeMs: stat.mtimeMs, size: stat.size };
                 var next = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
-                if (next && !Array.isArray(next) && typeof next === 'object') dictionary = next;
+                if (next && !Array.isArray(next) && typeof next === 'object') {
+                    dictionary = next;
+                    rebuildTargets();
+                }
+                var before = missing.length;
                 missing = missing.filter(function (s) { return !Object.prototype.hasOwnProperty.call(dictionary, s); });
+                if (missing.length !== before) missingDirty = true;
             }
-            fs.writeFileSync(path.join(directory, 'missing.tmp'), JSON.stringify(missing));
-            fs.renameSync(path.join(directory, 'missing.tmp'), path.join(directory, 'missing.json'));
+            if (missingDirty) {
+                fs.writeFileSync(path.join(directory, 'missing.tmp'), JSON.stringify(missing));
+                fs.renameSync(path.join(directory, 'missing.tmp'), path.join(directory, 'missing.json'));
+                missingDirty = false;
+            }
         } catch (_) { /* 游戏继续显示原文；下次轮询重试。 */ }
     }, 1500);
 }());

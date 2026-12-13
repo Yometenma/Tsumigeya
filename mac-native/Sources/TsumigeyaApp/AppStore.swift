@@ -177,12 +177,6 @@ final class AppStore {
         }
     }
 
-    func dismissToast() {
-        toastTask?.cancel()
-        toastTask = nil
-        toast = nil
-    }
-
     // MARK: - 派生
 
     typealias Group = GameLibraryState.Group

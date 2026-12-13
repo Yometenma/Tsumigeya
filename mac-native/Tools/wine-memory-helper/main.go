@@ -36,7 +36,7 @@ type FreezeItem struct {
 }
 
 type HelperServer struct {
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	pid         uint32
 	procName    string
 	procHandle  uintptr
@@ -89,10 +89,11 @@ func (s *HelperServer) freezeLoop() {
 		case <-s.shutdownCh:
 			return
 		case <-ticker.C:
-			s.mu.Lock()
+			s.mu.RLock()
+			dead := false
 			if s.procHandle != 0 && len(s.freezes) > 0 {
 				if !isProcessAlive(s.procHandle) {
-					s.detachLocked()
+					dead = true
 				} else {
 					for _, item := range s.freezes {
 						if item.resolvedAddr != 0 && len(item.encoded) > 0 {
@@ -101,7 +102,14 @@ func (s *HelperServer) freezeLoop() {
 					}
 				}
 			}
-			s.mu.Unlock()
+			s.mu.RUnlock()
+			if dead {
+				s.mu.Lock()
+				if s.procHandle != 0 && !isProcessAlive(s.procHandle) {
+					s.detachLocked()
+				}
+				s.mu.Unlock()
+			}
 		}
 	}
 }
@@ -125,11 +133,18 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func (s *HelperServer) handleHealth(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.procHandle != 0 && !isProcessAlive(s.procHandle) {
-		s.detachLocked()
+	s.mu.RLock()
+	dead := s.procHandle != 0 && !isProcessAlive(s.procHandle)
+	s.mu.RUnlock()
+	if dead {
+		s.mu.Lock()
+		if s.procHandle != 0 && !isProcessAlive(s.procHandle) {
+			s.detachLocked()
+		}
+		s.mu.Unlock()
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":           true,
 		"helperPid":    currentPID(),
@@ -246,16 +261,26 @@ func (s *HelperServer) handleScanFirst(w http.ResponseWriter, r *http.Request) {
 		req.MaxResults = 200
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.procHandle == 0 || !isProcessAlive(s.procHandle) {
-		s.detachLocked()
+	s.mu.RLock()
+	handle := s.procHandle
+	if handle == 0 || !isProcessAlive(handle) {
+		s.mu.RUnlock()
+		s.mu.Lock()
+		if s.procHandle == handle && s.procHandle != 0 {
+			s.detachLocked()
+		}
+		s.mu.Unlock()
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目标进程未连接或已退出"})
 		return
 	}
+	defer func() {
+		if handle != 0 {
+			s.mu.RUnlock()
+		}
+	}()
 
 	started := time.Now()
-	regions := enumerateRegions(s.procHandle, req.WritableOnly)
+	regions := enumerateRegions(handle, req.WritableOnly)
 	snap := &ScanSnapshot{
 		ValueType:    req.ValueType,
 		Aligned:      req.Aligned,
@@ -301,6 +326,15 @@ func (s *HelperServer) handleScanFirst(w http.ResponseWriter, r *http.Request) {
 		}
 		snap.ByteLen = req.ValueType.ByteSize()
 		snap.TotalCount = totalSlots
+		s.mu.RUnlock()
+		committedHandle := handle
+		handle = 0
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.procHandle != committedHandle {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目标进程已切换或退出"})
+			return
+		}
 		s.scanHistory = []*ScanSnapshot{snap}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"totalCount": snap.TotalCount,
@@ -434,6 +468,15 @@ func (s *HelperServer) handleScanFirst(w http.ResponseWriter, r *http.Request) {
 
 	snap.Candidates = candidates
 	snap.TotalCount = totalMatched
+	s.mu.RUnlock()
+	committedHandle := handle
+	handle = 0
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.procHandle != committedHandle {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目标进程已切换或退出"})
+		return
+	}
 	s.scanHistory = []*ScanSnapshot{snap}
 
 	items := s.buildResultItemsLocked(snap, req.MaxResults, false)
@@ -457,13 +500,23 @@ func (s *HelperServer) handleScanNext(w http.ResponseWriter, r *http.Request) {
 		req.MaxResults = 200
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.procHandle == 0 || !isProcessAlive(s.procHandle) {
-		s.detachLocked()
+	s.mu.RLock()
+	handle := s.procHandle
+	if handle == 0 || !isProcessAlive(handle) {
+		s.mu.RUnlock()
+		s.mu.Lock()
+		if s.procHandle == handle && s.procHandle != 0 {
+			s.detachLocked()
+		}
+		s.mu.Unlock()
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目标进程未连接或已退出"})
 		return
 	}
+	defer func() {
+		if handle != 0 {
+			s.mu.RUnlock()
+		}
+	}()
 	if len(s.scanHistory) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请先执行首次扫描"})
 		return
@@ -584,10 +637,23 @@ func (s *HelperServer) handleScanNext(w http.ResponseWriter, r *http.Request) {
 		Step:         prevSnap.Step + 1,
 		TotalCount:   totalMatched,
 	}
+	s.mu.RUnlock()
+	committedHandle := handle
+	handle = 0
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.procHandle != committedHandle || len(s.scanHistory) == 0 || s.scanHistory[len(s.scanHistory)-1] != prevSnap {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "扫描状态已变更，请重试"})
+		return
+	}
 	s.scanHistory = append(s.scanHistory, nextSnap)
 	if len(s.scanHistory) > maxUndoDepth {
-		// 丢弃最早的大体积未知扫描快照以释放内存。
-		s.scanHistory = s.scanHistory[len(s.scanHistory)-maxUndoDepth:]
+		drop := len(s.scanHistory) - maxUndoDepth
+		copy(s.scanHistory, s.scanHistory[drop:])
+		for i := len(s.scanHistory) - drop; i < len(s.scanHistory); i++ {
+			s.scanHistory[i] = nil
+		}
+		s.scanHistory = s.scanHistory[:maxUndoDepth]
 	}
 
 	items := s.buildResultItemsLocked(nextSnap, req.MaxResults, false)
@@ -608,6 +674,7 @@ func (s *HelperServer) handleScanUndo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "没有可撤销的扫描步骤"})
 		return
 	}
+	s.scanHistory[len(s.scanHistory)-1] = nil
 	s.scanHistory = s.scanHistory[:len(s.scanHistory)-1]
 	cur := s.scanHistory[len(s.scanHistory)-1]
 	items := s.buildResultItemsLocked(cur, 200, true)
@@ -628,13 +695,23 @@ func (s *HelperServer) handleScanReset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *HelperServer) handleScanResults(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.procHandle == 0 || !isProcessAlive(s.procHandle) {
-		s.detachLocked()
+	s.mu.RLock()
+	handle := s.procHandle
+	if handle == 0 || !isProcessAlive(handle) {
+		s.mu.RUnlock()
+		s.mu.Lock()
+		if s.procHandle == handle && s.procHandle != 0 {
+			s.detachLocked()
+		}
+		s.mu.Unlock()
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "目标进程未连接或已退出"})
 		return
 	}
+	defer func() {
+		if handle != 0 {
+			s.mu.RUnlock()
+		}
+	}()
 	if len(s.scanHistory) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"totalCount": 0,

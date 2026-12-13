@@ -104,7 +104,6 @@
 "写回译文？" = "Write translations back?";
 "准备 %@" = "Preparing %@";
 "准备中" = "Preparing";
-"减少" = "Decrease";
 "分类" = "Category";
 "分类「%@」会被删除。\n\n" = "Category \"%@\" will be deleted.\n\n";
 "分类名" = "Category Name";
@@ -141,7 +140,6 @@
 "取消扫描" = "Cancel scan";
 "取消模糊封面" = "Unblur Covers";
 "取消模糊封面（⌘⇧H）" = "Unblur Covers (⌘⇧H)";
-"变化" = "Changes";
 "另一部游戏" = "Another game";
 "只记录目录位置，不会移动存档文件" = "Only the folder location is recorded; save files are never moved";
 "只连接你信任的服务：\n" = "Only connect to services you trust:\n";
@@ -162,7 +160,6 @@
 "在访达中打开数据目录" = "Open Data Folder in Finder";
 "在访达中显示" = "Show in Finder";
 "在访达中显示游戏目录" = "Reveal game folder in Finder";
-"增加" = "Increase";
 "处理方式" = "Mode";
 "复用 %@" = "Reusing %@";
 "外观" = "Appearance";
@@ -280,7 +277,6 @@
 "排序方式" = "Sort Order";
 "排序方式：%@" = "Sort by: %@";
 "接口地址不能包含账号、密码、查询参数或片段。密钥请填入专用密钥框，不会保存到设置文件。" = "The API URL cannot contain a username, password, query parameters, or a fragment. Put the key in the dedicated key field; it is not saved to the settings file.";
-"接口密钥（本机免密服务可留空）" = "API Key (leave blank for a local passwordless service)";
 "提取游戏文本" = "Extract Game Text";
 "搜索候选数量上限" = "Search Candidate Limit";
 "搜索原文" = "Search source text";
@@ -315,7 +311,6 @@
 "无法读取翻译密钥，请检查系统钥匙串权限。" = "Could not read the translation key; check the system Keychain permissions.";
 "日文" = "Japanese";
 "日语" = "Japanese";
-"显示全部" = "Show All";
 "显示方式" = "View Mode";
 "暂停任务" = "Pause Tasks";
 "暂无分类" = "No Categories";
@@ -454,7 +449,6 @@
 "结果链接路径" = "Result Link Path";
 "继续编辑" = "Continue Editing";
 "继续补全" = "Continue Filling";
-"编辑" = "Edit";
 "编辑资料" = "Edit Info";
 "缺失时回退语言" = "Fallback language when missing";
 "网络或接口请求未完成，请检查连接后重试。原有资料未更改。" = "The network or endpoint request did not complete; check the connection and try again. Existing information was not changed.";
@@ -582,7 +576,6 @@
 "（空）" = "(Empty)";
 "测试连接" = "Test Connection";
 "队列 %@ / %@" = "Queue %@ / %@";
-"翻译接口完整地址" = "Translation API Full URL";
 "连接成功（%lld ms）" = "Connected (%lld ms)";
 "连接成功（%lld ms，返回 %lld 条结果）" = "Connected (%lld ms, %lld results)";
 "连续核对待确认（%@）" = "Review Pending (%@)";
@@ -615,11 +608,9 @@
 "彻底还原原始入口" = "Restore Original Entry";
 "此引擎暂不支持内置翻译" = "Built-in Translation Unavailable";
 "此引擎暂不支持内置修改器" = "Built-in Trainer Unavailable";
-"此引擎暂不支持实时修改器" = "Live Trainer Unavailable";
 "从游戏提取原文用于 AI 翻译，或直接导入／拖入现成译文 JSON（支持 MTool 格式）。" = "Extract text from the game for AI translation, or import/drop an existing JSON dictionary (MTool compatible).";
 "打开独立「游戏翻译」窗口" = "Open standalone Game Translation window";
 "打开独立「游戏修改器」窗口" = "Open standalone Game Trainer window";
-"当前引擎不支持运行时脚本注入，无法在游戏中修改数值。" = "This engine does not support runtime script injection for live value editing.";
 "当前引擎尚未接入内置文本提取与翻译注入；可正常启动游玩，或自行放置汉化补丁。" = "Built-in text extraction and translation injection are not available for this engine yet.";
 "当前引擎尚未接入内置修改器；可正常通过启动器游玩。" = "Built-in trainer support is not available for this engine yet.";
 "导出译文 JSON…" = "Export JSON…";
@@ -732,7 +723,6 @@
 "尚未初始化" = "Not Initialized";
 "容器占用 %@" = "Container %@";
 "已补齐" = "Installed";
-"重新安装" = "Reinstall";
 "一键补齐" = "Install";
 "正在下载 %@（%@ / %@）…" = "Downloading %@ (%@ / %@)…";
 "正在下载 %@（%@）…" = "Downloading %@ (%@)…";
@@ -810,7 +800,6 @@
 "界面主题、显示语言与防误删保护" = "Theme, interface language, and removal confirmation";
 "多语言游戏版本" = "Multi-language Game Editions";
 "当同一作品包含多个语言目录（如 _CHN／_EN）时的自动识别偏好" = "Preferred edition when a game has sibling folders such as _CHN or _EN";
-"批量入库识别与启动前安全检查" = "Batch import scanning and pre-launch checks";
 "已就绪：%@ → %@" = "Ready: %@ → %@";
 "绝大多数兼容 OpenAI 的服务选「聊天接口」；需模型原生联网时选 Responses。" = "Choose Chat Completions for most OpenAI-compatible services, or Responses for native web search.";
 "仅在接口支持结构化输出时启用；不支持时请关闭。" = "Enable only if the endpoint supports structured JSON output.";
@@ -959,7 +948,6 @@
 "控制符和占位符必须原样保留（语序可调整）。清空译文后会重新纳入待翻译范围。" = "Control codes and placeholders must be preserved (word order may change). Clearing the translation marks it untranslated again.";
 "快捷预设" = "Presets";
 "留空则使用内置日系 RPG / Galgame 本地化规范" = "Leave empty for built-in JRPG / visual novel localization rules";
-"留空则使用内置日系 RPG / Galgame 本地化规范。" = "Leave empty for built-in JRPG / visual novel localization rules.";
 "每批条数：%lld" = "Batch size: %lld";
 "热更新译文（无需重启）" = "Hot-Reload Translations (No Restart)";
 "术语已保存。" = "Glossary term saved.";
@@ -986,7 +974,6 @@
 "正在提取术语…" = "Extracting glossary…";
 "正在用 AI 扫描角色、地名与物品名称生成统一术语表……" = "Scanning character, place, and item names with AI to build glossary…";
 "专有名词术语表" = "Glossary";
-"自定义风格提示词（可选）" = "Custom Style Prompt (Optional)";
 "自定义风格提示词（可选，例如指定口吻、人称或专有名词习惯）" = "Custom Style Prompt (optional: tone, pronouns, naming rules)";
 "自动换行" = "Word Wrap";
 "字号" = "Size";

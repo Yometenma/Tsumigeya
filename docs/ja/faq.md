@@ -83,7 +83,7 @@ DLsite にない作品は、API キー不要の **Steam / VNDB / itch.io** へ�
 
 ### 起動できるエンジンならすべて翻訳・チートに対応していますか？
 
-いいえ。起動対応とアシスト対応は別々です。内蔵アシストは **RPG Maker MV/MZ、XP/VX/VX Ace、Ren’Py、Tyrano**（および NScripter / RPG Maker 2000/2003 のオフラインツール）に対応しています。詳細は「エンジン管理」または [翻訳とチート](translation-and-cheats.md) を参照してください。
+いいえ。起動対応とアシスト対応は別々です。内蔵アシストは **RPG Maker MV/MZ、XP/VX/VX Ace、Ren’Py、Tyrano、吉里吉里、HTML5/Web、Wine メモリトレーナー**（および NScripter / RPG Maker 2000/2003 のオフラインツール）に対応しています。詳細は「エンジン管理」または [翻訳とチート](translation-and-cheats.md) を参照してください。
 
 ### 自動翻訳には自分の AI API が必要ですか？
 

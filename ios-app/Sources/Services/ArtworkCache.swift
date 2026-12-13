@@ -37,12 +37,14 @@ final class ArtworkCache {
                           let data = try? Data(contentsOf: fileURL) else { return nil }
                     return UIImage(data: data)
                 }.value
-            } else if let url = URL(string: address), Self.isAllowedRemoteCover(url) {
+            } else if let url = Self.allowedRemoteCoverURL(address) {
                 var request = URLRequest(url: url, timeoutInterval: 15)
                 request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
                 if let (data, response) = try? await URLSession.shared.data(for: request),
                    let http = response as? HTTPURLResponse,
-                   (200..<300).contains(http.statusCode) {
+                   (200..<300).contains(http.statusCode),
+                   let finalURL = http.url,
+                   Self.allowedRemoteCoverURL(finalURL.absoluteString) != nil {
                     loaded = UIImage(data: data)
                 } else {
                     loaded = nil
@@ -62,15 +64,15 @@ final class ArtworkCache {
         return result
     }
 
-    private static func isAllowedRemoteCover(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = url.host?.lowercased() else { return false }
-        let allowedSuffixes = [
-            "dlsite.jp", "dlsite.com",
-            "steamstatic.com", "akamaihd.net",
-            "vndb.org",
-            "itch.zone", "itch.io",
-        ]
-        return allowedSuffixes.contains { host == $0 || host.hasSuffix(".\($0)") }
+    private static func allowedRemoteCoverURL(_ address: String) -> URL? {
+        if let normalized = DLsiteParser.normalizeCoverUrl(address), let url = URL(string: normalized) {
+            return url
+        }
+        guard let url = MetadataNetwork.publicURL(address),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased() else { return nil }
+        let externalSuffixes = ["steamstatic.com", "akamaihd.net", "vndb.org", "itch.zone", "itch.io"]
+        guard externalSuffixes.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) else { return nil }
+        return url
     }
 }

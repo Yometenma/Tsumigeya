@@ -75,7 +75,7 @@ Add a game you have already downloaded and extracted to your library, and it ide
     <td width="50%" valign="top">
       <img src="website/assets/img/ui-translate.webp" alt="Dedicated Game Translation window: 4 engines and 3-step workflow"><br>
       <b>🈳 Built-in translation &amp; trainer</b><br>
-      <sub>Switch freely between <b>Apple Offline Translation (free, zero-setup)</b>, <b>Google Translate</b>, <b>DeepL / DeepLX</b>, and <b>AI LLMs</b>, with glossaries, MTool / ParaTranz / CSV import, RPG Maker word wrap, hot-reload, and <code>⇧F9</code> bilingual toggle. Includes a dedicated <b>Trainer</b> for MV/MZ, RGSS, Ren'Py, and Tyrano (see <a href="docs/en/translation-and-cheats.md">the guide</a>).</sub>
+      <sub>Switch freely between <b>Apple Offline Translation (free, zero-setup)</b>, <b>Google Translate</b>, <b>DeepL / DeepLX</b>, and <b>AI LLMs</b>, with glossaries, MTool / ParaTranz / CSV import, RPG Maker word wrap, hot-reload, and <code>⇧F9</code> bilingual toggle. Includes a dedicated <b>Trainer</b> for MV/MZ, RGSS, Ren'Py, Tyrano, KiriKiri, HTML5, EasyRPG, NScripter, and Wine memory scanning (see <a href="docs/en/translation-and-cheats.md">the guide</a>).</sub>
     </td>
   </tr>
 </table>
@@ -209,7 +209,7 @@ Because iOS forbids spawning external runtime processes and unsigned JIT binarie
 | RPG Maker MV / MZ | Built-in local server + `WKWebView` | Out of the box; includes `save/` bridge, touch controls, translation & trainer |
 | TyranoScript / HTML5 | Built-in local server + `WKWebView` | Unpacked HTML5 builds (Electron/ASAR packages must be unpacked first) |
 | RPG Maker 2000 / 2003 | EasyRPG (WebAssembly) | Downloadable in-app from the Runtimes tab |
-| RPG Maker XP/VX/VA, NScripter | Optional native `XCFramework` | Requires building optional native frameworks on Mac (not bundled in default unsigned IPA) |
+| RPG Maker XP/VX/VA, NScripter | Built-in native `XCFramework` | `mkxp-z` and `ONScripter` native runtimes are bundled out of the box in the unsigned IPA |
 | Windows (`.exe` / Wine), KiriKiri, Ren'Py desktop | Not runnable on iOS | Still supported for library organization, metadata lookup, and save backups |
 
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya pixel mascot adjusting her glasses with a notebook">
