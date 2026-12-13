@@ -9,10 +9,14 @@ Click **Translation** or **Trainer** on a game's detail page to open its dedicat
 | Engine | Translation | Trainer & Scope |
 |---|---|---|
 | RPG Maker MV / MZ | Database & event extraction, live replacement, catch-up translation | In-game overlay (top-right button / `⇧F8`): gold, items/weapons/armor, party & equipment slots, variables/switches, value search & lock, speed/noclip/encounters, map & battle controls |
-| RPG Maker XP / VX / VX Ace (`mkxp-z`) | Extract after first launch, live replacement, catch-up translation | **Game Trainer** window: gold, items/equipment, actor stats, variables/switches, value search & lock |
+| RPG Maker XP / VX / VX Ace (`mkxp-z`) | Extract after first launch, live replacement, catch-up translation | **Game Trainer** window (and live sheet on iOS): gold, items/equipment, actor stats, variables/switches, value search & lock |
 | Ren’Py | Script dialogue/choice extraction, live replacement, dynamic capture | **Game Trainer** window: public numeric, boolean, and short-string variables (including 1-level nested dicts/lists), value search & lock |
 | TyranoScript / TyranoBuilder | `.ks` dialogue extraction, text & choice replacement, dynamic capture | In-game overlay (top-right button / `⇧F8`): `f`/`sf` variables, search & lock, scene/label jump |
-| NScripter / RPG Maker 2000 / 2003 | Offline script extraction & apply (RPG Maker 2000/2003 DB is read-only) | No live overlay |
+| KiriKiri / KAG | Not supported | **Game Trainer** window: live `f`/`sf` variable search, editing, and locking via `afterinit.tjs` |
+| EasyRPG (RPG Maker 2000 / 2003) | Read-only database text extraction | `.lsd` save editor (gold, items, actors, variables, switches with DB names & automatic backup, macOS + iOS) + built-in `F9` debug mode flag |
+| NScripter (ONSyuri) | Offline script extraction & apply | `gloval.sav` global variable editor (`%n` integers and `$n` strings with script aliases, macOS + iOS) |
+| Generic Web / HTML5 (other NW.js / web games) | Not supported | In-game overlay (top-right button / `⇧F8`): speedhack, global number scan & lock, object inspector, `localStorage` editor |
+| Wine (Windows) | Not supported | Windows process memory scanner, filter, and value lock (macOS) |
 | Other engines | Not supported | Not supported |
 
 > Tyrano support targets folders launchable directly by NW.js (Electron/ASAR bundles are not unpacked automatically). Text baked into images, custom bitmap fonts, or certain plugins may not be covered.

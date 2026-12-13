@@ -1,0 +1,262 @@
+// Tsumigeya KiriKiri / KAG 运行时修改器桥接脚本（TJS2）。
+// 全部 JSON 输出转义为纯 ASCII（\uXXXX），避免运行时默认编码差异导致 Swift 侧解码失败。
+(function () {
+    if (typeof global._tsumigeyaAssist != "undefined") return;
+
+    var baseDir = (typeof global._tsumigeyaBaseDir == "string" && global._tsumigeyaBaseDir != "")
+        ? global._tsumigeyaBaseDir
+        : System.exePath;
+    if (baseDir.length > 0 && baseDir.charAt(baseDir.length - 1) != "/" && baseDir.charAt(baseDir.length - 1) != "\\") {
+        baseDir += "/";
+    }
+    var assistDir = baseDir + ".tsumigeya-assist/";
+
+    function readText(path) {
+        if (!Storages.isExistentStorage(path)) return void;
+        var lines = [];
+        try {
+            lines.load(path);
+            return lines.join("\n");
+        } catch (e) {
+            return void;
+        }
+    }
+
+    function writeAsciiText(path, text) {
+        try {
+            var lines = [text];
+            lines.save(path);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function escapeJsonString(s) {
+        var out = "\"";
+        for (var i = 0; i < s.length; i++) {
+            var ch = s.charAt(i);
+            var code = #ch;
+            if (ch == "\"") out += "\\\"";
+            else if (ch == "\\") out += "\\\\";
+            else if (code == 8) out += "\\b";
+            else if (code == 12) out += "\\f";
+            else if (code == 10) out += "\\n";
+            else if (code == 13) out += "\\r";
+            else if (code == 9) out += "\\t";
+            else if (code < 32 || code >= 127) {
+                var hex = "%04x".sprintf(code);
+                out += "\\u" + hex;
+            } else {
+                out += ch;
+            }
+        }
+        return out + "\"";
+    }
+
+    function toJson(val) {
+        if (val === void || val === null) return "null";
+        var t = typeof val;
+        if (t == "Integer" || t == "Real") {
+            if (val != val || val == Infinity || val == -Infinity) return "0";
+            return "" + val;
+        }
+        if (t == "String") return escapeJsonString(val);
+        if (t == "Object") {
+            if (val instanceof Array) {
+                var arr = [];
+                for (var i = 0; i < val.count; i++) arr.add(toJson(val[i]));
+                return "[" + arr.join(",") + "]";
+            }
+            if (val instanceof Dictionary) {
+                var pairs = [];
+                var keys = [];
+                keys.assign(val);
+                for (var i = 0; i < keys.count; i += 2) {
+                    pairs.add(escapeJsonString("" + keys[i]) + ":" + toJson(keys[i + 1]));
+                }
+                return "{" + pairs.join(",") + "}";
+            }
+        }
+        return "null";
+    }
+
+    function parseJson(text) {
+        if (text === void || text == "") return void;
+        try {
+            return Scripts.eval("(" + text + ")");
+        } catch (e) {
+            return void;
+        }
+    }
+
+    var config = parseJson(readText(assistDir + "config.json"));
+    if (config === void || !config.cheats || typeof config.identity != "String") return;
+
+    var session = "" + (new Date().getTime()) + "_" + int(Math.random() * 1000000);
+    var identity = config.identity;
+    var locks = %[];
+    var lastCommandId = "";
+    var ack = void;
+    var lastError = void;
+
+    function resolveRoots() {
+        var roots = %[];
+        if (typeof global.f == "Object" && global.f instanceof Dictionary) {
+            roots.f = global.f;
+        } else if (typeof global.kag == "Object" && global.kag !== null && typeof global.kag.flags == "Object") {
+            roots.f = global.kag.flags;
+        }
+        if (typeof global.sf == "Object" && global.sf instanceof Dictionary) {
+            roots.sf = global.sf;
+        } else if (typeof global.kag == "Object" && global.kag !== null && typeof global.kag.sflags == "Object") {
+            roots.sf = global.kag.sflags;
+        }
+        return roots;
+    }
+
+    function isScalar(v) {
+        var t = typeof v;
+        if (t == "Integer") return v >= -1000000000000 && v <= 1000000000000;
+        if (t == "Real") return v == v && v != Infinity && v != -Infinity && v >= -1e12 && v <= 1e12;
+        if (t == "String") return v.length <= 4096;
+        return false;
+    }
+
+    function collectVariables(roots) {
+        var vars = [];
+        var rootNames = ["f", "sf"];
+        for (var r = 0; r < rootNames.count; r++) {
+            var rname = rootNames[r];
+            var dict = roots[rname];
+            if (dict === void || !(dict instanceof Dictionary)) continue;
+            var flat = [];
+            flat.assign(dict);
+            for (var i = 0; i < flat.count && vars.count < 10000; i += 2) {
+                var k = "" + flat[i];
+                if (k == "" || k.indexOf(".") >= 0) continue;
+                var v = flat[i + 1];
+                var path = rname + "." + k;
+                if (isScalar(v)) {
+                    vars.add(%[
+                        key: path,
+                        name: path,
+                        value: v,
+                        locked: (locks[path] !== void) ? 1 : 0
+                    ]);
+                } else if (typeof v == "Object" && v instanceof Dictionary) {
+                    var sub = [];
+                    sub.assign(v);
+                    for (var j = 0; j < sub.count && vars.count < 10000; j += 2) {
+                        var sk = "" + sub[j];
+                        if (sk == "" || sk.indexOf(".") >= 0) continue;
+                        var sv = sub[j + 1];
+                        if (isScalar(sv)) {
+                            var spath = path + "." + sk;
+                            vars.add(%[
+                                key: spath,
+                                name: spath,
+                                value: sv,
+                                locked: (locks[spath] !== void) ? 1 : 0
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+        return vars;
+    }
+
+    function assignPath(roots, path, value) {
+        var parts = path.split(".");
+        if (parts.count < 2 || parts.count > 3) throw new Exception("Invalid variable path");
+        var root = roots[parts[0]];
+        if (root === void || !(root instanceof Dictionary)) throw new Exception("Root unavailable");
+        if (parts.count == 2) {
+            root[parts[1]] = value;
+            return;
+        }
+        var child = root[parts[1]];
+        if (child === void || !(child instanceof Dictionary)) throw new Exception("Nested object unavailable");
+        child[parts[2]] = value;
+    }
+
+    function processCommand(roots) {
+        var raw = readText(assistDir + "command.json");
+        if (raw === void || raw == "") return;
+        var cmd = parseJson(raw);
+        if (cmd === void || typeof cmd.id != "String" || cmd.id == lastCommandId) return;
+        if (cmd.identity != identity || cmd.session != session) return;
+        var nowSec = new Date().getTime() / 1000.0;
+        if (typeof cmd.expires == "Real" || typeof cmd.expires == "Integer") {
+            if (nowSec > cmd.expires) return;
+        }
+        lastCommandId = cmd.id;
+        lastError = void;
+        try {
+            var action = cmd.action;
+            var key = cmd.key;
+            if (action == "reset") {
+                locks = %[];
+            } else if (action == "set") {
+                assignPath(roots, key, cmd.value);
+                delete locks[key];
+            } else if (action == "lock") {
+                assignPath(roots, key, cmd.value);
+                locks[key] = cmd.value;
+            } else if (action == "unlock") {
+                delete locks[key];
+            }
+            ack = cmd.id;
+        } catch (e) {
+            lastError = e.message;
+            ack = cmd.id;
+        }
+    }
+
+    function encodeState(vars, isReady) {
+        var nowSec = new Date().getTime() / 1000.0;
+        var varItems = [];
+        for (var i = 0; i < vars.count; i++) {
+            var item = vars[i];
+            var lockedStr = item.locked ? "true" : "false";
+            varItems.add(
+                "{\"key\":" + escapeJsonString(item.key) +
+                ",\"name\":" + escapeJsonString(item.name) +
+                ",\"value\":" + toJson(item.value) +
+                ",\"locked\":" + lockedStr + "}"
+            );
+        }
+        var parts = [
+            "\"identity\":" + escapeJsonString(identity),
+            "\"session\":" + escapeJsonString(session),
+            "\"updated\":" + nowSec,
+            "\"ready\":" + (isReady ? "true" : "false"),
+            "\"variables\":[" + varItems.join(",") + "]"
+        ];
+        if (ack !== void) parts.add("\"ack\":" + escapeJsonString(ack));
+        if (lastError !== void) parts.add("\"error\":" + escapeJsonString(lastError));
+        return "{" + parts.join(",") + "}";
+    }
+
+    function tick() {
+        var roots = resolveRoots();
+        var isReady = (roots.f !== void || roots.sf !== void);
+        if (isReady) {
+            var lockKeys = [];
+            lockKeys.assign(locks);
+            for (var i = 0; i < lockKeys.count; i += 2) {
+                try { assignPath(roots, lockKeys[i], lockKeys[i + 1]); } catch (e) { delete locks[lockKeys[i]]; }
+            }
+            processCommand(roots);
+        }
+        var vars = isReady ? collectVariables(roots) : [];
+        writeAsciiText(assistDir + "state.json", encodeState(vars, isReady));
+    }
+
+    var timer = new Timer(tick, "");
+    timer.interval = 450;
+    timer.enabled = true;
+    global._tsumigeyaAssist = %[ timer: timer, tick: tick, session: session ];
+    tick();
+})();

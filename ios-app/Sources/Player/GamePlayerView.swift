@@ -12,6 +12,7 @@ struct GamePlayerView: View {
     @State private var showTouchOverlay = true
     @State private var showMenuBar = false
     @State private var showDisplaySheet = false
+    @State private var showLiveTrainerSheet = false
     @State private var displayMode = "fit"
     @State private var displayScale = 1.0
     @State private var webViewBox = WebViewControllerBox()
@@ -77,6 +78,9 @@ struct GamePlayerView: View {
             displaySettingsSheet
                 .presentationDetents([.height(270)])
         }
+        .sheet(isPresented: $showLiveTrainerSheet) {
+            IOSLiveTrainerSheet(game: session.game)
+        }
     }
 
     private var isRPGMakerMode: Bool {
@@ -86,9 +90,14 @@ struct GamePlayerView: View {
 
     private var isAssistEnabledMode: Bool {
         switch session.mode {
-        case .webRPGMaker, .webTyrano: return true
+        case .webRPGMaker, .webTyrano, .webGenericHTML: return true
         default: return false
         }
+    }
+
+    private var isNativeMkxpzMode: Bool {
+        if case .native(.mkxpz, _) = session.mode { return true }
+        return false
     }
 
     private var floatingToolbar: some View {
@@ -112,6 +121,12 @@ struct GamePlayerView: View {
                                 webViewBox.toggleAssistPanel()
                             } label: {
                                 Image(systemName: "wand.and.stars")
+                            }
+                        } else if isNativeMkxpzMode {
+                            Button {
+                                showLiveTrainerSheet = true
+                            } label: {
+                                Image(systemName: "slider.horizontal.3")
                             }
                         }
                         Button {

@@ -652,3 +652,25 @@
 "当前 Wine 运行环境未就绪，无法启动内存修改助手。" = "Wine runtime is not ready; cannot start the memory helper.";
 "无法在 Wine 容器内启动内存修改助手：%@" = "Failed to launch the memory helper inside the Wine container: %@";
 "Windows 内存修改助手启动超时，请确认游戏已通过 Wine 正常启动。" = "Timed out starting the Windows memory helper. Make sure the game is running normally under Wine.";
+
+"Windows 进程内存数值扫描、筛选与锁定" = "Windows process memory value scanner, filter, and lock";
+".lsd 存档修改器（金钱/物品/角色/变量/开关）与内置 F9 调试模式" = ".lsd save editor (gold/items/actors/variables/switches) & built-in F9 debug mode";
+"存档变量修改器（全局/局部数字与文本变量）" = "Save variable editor (global numeric & string variables)";
+"开启 EasyRPG 内置调试模式：游戏内按 F9 可随时修改开关与变量，按住 Ctrl 可穿墙移动。" = "Enable EasyRPG built-in debug mode: press F9 in-game to edit switches/variables and hold Ctrl to walk through walls.";
+"内置调试模式（F9）" = "Built-in Debug Mode (F9)";
+"f / sf 变量搜索、编辑与锁定" = "f / sf variable search, edit, and lock";
+"应用前需退出游戏；会在游戏目录添加独立的 afterinit.tjs 与 .tsumigeya-assist，不修改 data.xp3。若作品已有自定义 afterinit.tjs 或加密拦截外部脚本，将安全中止。" = "Exit the game before applying. Adds afterinit.tjs and .tsumigeya-assist without modifying data.xp3. Safely aborts if a custom afterinit.tjs already exists.";
+"启用后启动游戏并进入可操作画面，在这里实时搜索、修改或锁定游戏变量（f.*）与系统变量（sf.*）。" = "Launch the game and enter gameplay, then search, edit, or lock game (f.*) and system (sf.*) variables live here.";
+"游戏变速、全局数值搜索、对象浏览与本地存储编辑" = "Speedhack, global number scan, object inspector & localStorage editor";
+"应用前需退出游戏；会备份原始 HTML 页面并仅添加辅助加载入口，不改动游戏脚本。适用于非 MV/MZ、非 Tyrano 的 NW.js 与 HTML5 作品。" = "Exit the game before applying. Backs up the original HTML page and injects only the loader tag. For non-MV/MZ, non-Tyrano NW.js & HTML5 games.";
+"启用后启动游戏，点击右上角「游戏辅助」或按 ⇧F8 呼出面板。\n• 游戏变速：0.5x–5x 时间缩放，一键恢复原速\n• 数值查找：扫描全局对象数值，支持精确值、未知初值及增减筛选与锁定\n• 对象浏览：按路径查看与修改全局标量属性\n• 本地存储：浏览、编辑或导出 localStorage 存档键值" = "Launch the game and click the top-right button or press ⇧F8.\n• Speedhack: 0.5x–5x time scale with one-click reset\n• Value Scan: scan global numbers with exact/unknown/inc/dec filters & locks\n• Inspector: inspect and edit scalar properties by path\n• Local Storage: view and edit localStorage save entries";
+"游戏辅助入口已改变。" = "Game assistance entry has changed.";
+"存档文件是符号链接，拒绝读取。" = "Save file is a symbolic link; read refused.";
+"存档文件是符号链接，拒绝写入。" = "Save file is a symbolic link; write refused.";
+"存档备份路径是符号链接，拒绝写入。" = "Save backup path is a symbolic link; write refused.";
+"请先关闭游戏，再修改存档。" = "Please close the game before editing save files.";
+"gloval.sav 文件过短，无法解析。" = "gloval.sav is too short to parse.";
+"gloval.sav 字符串未闭合，不支持直接编辑此版本存档。" = "Unterminated string in gloval.sav; this format variant is not supported.";
+"无法识别的 gloval.sav 格式，已中止解析以保护存档。" = "Unrecognized gloval.sav format; aborted to protect the save file.";
+"未在 gloval.sav 中找到可编辑的全局变量。" = "No editable global variables found in gloval.sav.";
+"变量 $%lld 的值不能包含英文双引号。" = "Value of variable $%lld cannot contain double quotes.";

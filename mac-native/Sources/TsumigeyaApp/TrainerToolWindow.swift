@@ -192,15 +192,13 @@ struct TrainerToolWindow: View {
 
     @ViewBuilder
     private func content(for game: GameRecord) -> some View {
-        if game.gameEngine == "wine" {
+        let engine = WineRuntime.canonicalEngine(game.gameEngine)
+        if engine == "wine" {
             WineMemoryTrainerView(session: store.wineMemorySession(for: game))
-        } else if OfflineTarget.supports(game.gameEngine) {
-            ContentUnavailableView(
-                L("此引擎暂不支持实时修改器"),
-                systemImage: "slider.horizontal.3",
-                description: Text(L("当前引擎不支持运行时脚本注入，无法在游戏中修改数值。"))
-            )
-            .padding(.vertical, 40)
+        } else if engine == "easyrpg" {
+            EasyRPGSaveTrainerView(game: game)
+        } else if engine == "nscripter" {
+            NScripterSaveTrainerView(game: game)
         } else if let activeSession = resolvedSession(for: game) {
             if let project = activeSession.project, project.module.cheats != nil {
                 TrainerWorkflowContent(session: activeSession, project: project)
@@ -298,7 +296,7 @@ private struct TrainerWorkflowContent: View {
                 Spacer(minLength: 8)
             }
 
-            if active && project.engine == .rpgMaker {
+            if active && !project.usesFileBridge {
                 HStack(spacing: 8) {
                     Text(L("呼出方式"))
                         .font(.caption)
@@ -385,6 +383,14 @@ private struct TrainerWorkflowContent: View {
                 CapabilityItem(icon: "magnifyingglass", title: L("数值搜索器"), detail: L("已知／未知数值扫描，按增加、减少、变化逐次筛出目标项")),
                 CapabilityItem(icon: "hare.fill", title: L("探索加速"), detail: L("自由调节游戏与移动倍速、关闭随机遇敌、开启穿墙移动")),
                 CapabilityItem(icon: "map.fill", title: L("地图与事件"), detail: L("搜索地图并坐标传送，查看及直接触发地图事件与公共事件")),
+            ]
+        }
+        if project.engine == .webGeneric {
+            return [
+                CapabilityItem(icon: "hare.fill", title: L("游戏变速"), detail: L("支持 0.5x–5x 页面时钟缩放，一键恢复原速")),
+                CapabilityItem(icon: "magnifyingglass", title: L("全局数值查找"), detail: L("扫描全局对象中的数值，按增减与变化逐次筛选并锁定")),
+                CapabilityItem(icon: "curlybraces", title: L("对象浏览"), detail: L("按属性路径查看并直接修改全局标量字段")),
+                CapabilityItem(icon: "externaldrive.fill", title: L("本地存储编辑"), detail: L("查看与编辑 localStorage 中的存档键值")),
             ]
         }
         return [

@@ -38,6 +38,38 @@ public enum LCF {
         return LCFChunk(id: id, range: range)
     }
 
+    /// 大端 7 位变长整数编码。
+    public static func writeInt(_ value: Int, to out: inout [UInt8]) {
+        let v = UInt32(bitPattern: Int32(clamping: value))
+        var buf: [UInt8] = [UInt8(v & 0x7F)]
+        var rem = v >> 7
+        while rem > 0 {
+            buf.append(UInt8((rem & 0x7F) | 0x80))
+            rem >>= 7
+        }
+        out.append(contentsOf: buf.reversed())
+    }
+
+    public static func encodeInt(_ value: Int) -> [UInt8] {
+        var out: [UInt8] = []
+        writeInt(value, to: &out)
+        return out
+    }
+
+    /// 写一个 chunk（ID + 长度 + 正文）。
+    public static func writeChunk(id: Int, payload: [UInt8], to out: inout [UInt8]) {
+        writeInt(id, to: &out)
+        writeInt(payload.count, to: &out)
+        out.append(contentsOf: payload)
+    }
+
+    /// 写带长度前缀的文件头魔数。
+    public static func writeHeader(_ magic: String, to out: inout [UInt8]) {
+        let bytes = Array(magic.utf8)
+        writeInt(bytes.count, to: &out)
+        out.append(contentsOf: bytes)
+    }
+
     /// 2000 用 ANSI／GBK，2003 与新版工具可能写 UTF-8；两种都试。
     public static func decode(_ raw: [UInt8]) -> String {
         let data = Data(raw)

@@ -215,7 +215,9 @@ struct MultiAssistanceTests {
     @Test("启动、翻译、作弊能力不混为一谈")
     func capabilities() {
         #expect(EngineCapabilities.forEngine("unity").translation == "未接入")
-        #expect(EngineCapabilities.forEngine("easyrpg").cheats == "未接入")
+        #expect(EngineCapabilities.forEngine("siglus").cheats == "未接入")
+        #expect(EngineCapabilities.forEngine("easyrpg").translation == "未接入")
+        #expect(EngineCapabilities.forEngine("easyrpg").cheats.contains(".lsd"))
         #expect(EngineCapabilities.forEngine("nwjs").translation.contains("MV/MZ"))
         #expect(EngineCapabilities.forEngine("renpy").cheats.contains("变量"))
     }

@@ -37,7 +37,7 @@ private struct ModuleFixture {
 
 @Suite("内置辅助模块与旧入口兼容")
 struct AssistanceModuleTests {
-    @Test("四类模块注册完整且能力页使用同一份声明")
+    @Test("辅助模块注册完整且能力页使用同一份声明")
     func registration() throws {
         let available = AssistanceModules.available
         #expect(available.count == AssistanceEngine.allCases.count)
@@ -46,15 +46,18 @@ struct AssistanceModuleTests {
         for info in available {
             #expect(AssistanceModules.forEngine(info.id).runtime == info.runtime)
             #expect(AssistanceModules.forRuntime(info.runtime)?.id == info.id)
-            #expect(EngineCapabilities.forEngine(info.runtime).translation == info.translation)
-            #expect(EngineCapabilities.forEngine(info.runtime).cheats == info.cheats)
+            #expect(EngineCapabilities.forEngine(info.runtime).translation == (info.translation ?? "未接入"))
+            #expect(EngineCapabilities.forEngine(info.runtime).cheats == (info.cheats ?? "未接入"))
             #expect(!info.installationNote.isEmpty && !info.cheatInstructions.isEmpty)
         }
-        for runtime in ["easyrpg", "kirikiri", "onscripter", "siglus", "godot", "unity", "bakin", "wolf", "unknown"] {
+        for runtime in ["siglus", "godot", "bakin", "wolf", "unknown"] {
             #expect(AssistanceModules.forRuntime(runtime) == nil)
             #expect(EngineCapabilities.forEngine(runtime).translation == "未接入")
             #expect(EngineCapabilities.forEngine(runtime).cheats == "未接入")
         }
+        #expect(EngineCapabilities.forEngine("easyrpg").cheats.contains(".lsd"))
+        #expect(EngineCapabilities.forEngine("nscripter").cheats.contains("变量"))
+        #expect(EngineCapabilities.forEngine("wine").cheats.contains("内存"))
     }
 
     @Test("七种项目经模块提取、选取脚本并保留旧配置和词典", arguments: ["mv", "mz", "xp", "vx", "ace", "renpy", "tyrano"])

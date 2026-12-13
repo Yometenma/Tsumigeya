@@ -375,6 +375,9 @@ public enum LaunchPlanner {
         if ctx.gameArgs["fullscreen"]?.boolValue == true {
             args.append("--fullscreen")
         }
+        if ctx.gameArgs["testPlay"]?.boolValue == true {
+            args.append("--test-play")
+        }
         // 音源只在文件真的存在时才传，传不存在的路径会让 EasyRPG 启动即报错。
         let soundfont = BinaryPaths.easyrpgSoundfont(ctx.dataDir)
         if fileExists(soundfont) {

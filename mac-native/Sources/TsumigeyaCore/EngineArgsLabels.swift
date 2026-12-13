@@ -54,7 +54,7 @@ public enum EngineArgsLabels {
         "nwjs": ["fullscreen", "version"],
         "tyrano": ["fullscreen", "version"],
         "mkxpz": ["fullscreen", "mouseControl", "mouseMapMove", "vsync", "defScreenW", "defScreenH"],
-        "easyrpg": ["fullscreen", "scaling", "vsync", "showFps"],
+        "easyrpg": ["fullscreen", "testPlay", "scaling", "vsync", "showFps"],
         "nscripter": ["fullscreen", "encoding"],
         "wine": ["wineBackend", "locale", "graphicsBackend", "retinaMode", "virtualDesktop", "windowsVersion", "bepInExCompat", "executable"],
         "renpy": [],
@@ -88,6 +88,7 @@ public enum EngineArgsLabels {
             "midiSoundFont": "播放旧版 MIDI 背景音乐所使用的音源文件（.sf2）。",
         ],
         "easyrpg": [
+            "testPlay": "开启 EasyRPG 内置调试模式：游戏内按 F9 可随时修改开关与变量，按住 Ctrl 可穿墙移动。",
             "scaling": "调整画面放大时的锐利或平滑效果。",
             "vsync": "开启可减少画面撕裂。",
             "showFps": "在画面角落显示实时帧率，排查卡顿时可开启。",
@@ -177,6 +178,7 @@ public enum EngineArgsLabels {
             "vsync": "垂直同步",
             "showFps": "显示帧率",
             "fullscreen": "全屏启动",
+            "testPlay": "内置调试模式（F9）",
             "scaling": "缩放方式",
         ],
         "renpy": [

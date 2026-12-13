@@ -67,6 +67,8 @@ enum IOSRuntimeRegistry {
                 return .webRPGMaker(edition: project.edition, contentDir: project.content, entryHTML: entryName)
             case .tyrano:
                 return .webTyrano(contentDir: project.content, entryHTML: entryName)
+            case .webGeneric:
+                return .webGenericHTML(contentDir: project.content, entryHTML: entryName)
             default:
                 break
             }

@@ -52,11 +52,13 @@ public enum AssistanceModules {
         case .rgss: RGSSAssistanceModule()
         case .renpy: RenPyAssistanceModule()
         case .tyrano: TyranoAssistanceModule()
+        case .kirikiri: KiriKiriAssistanceModule()
+        case .webGeneric: GenericWebAssistanceModule()
         }
     }
-    // 保留原生项目优先的识别顺序，不能因残留 package.json 改认另一引擎。
+    // 保留原生与专用项目优先的识别顺序，不能因残留 package.json 改认通用 Web 引擎。
     static var registered: [any AssistanceEngineModule] {
-        [AssistanceEngine.rgss, .renpy, .rpgMaker, .tyrano].map { module(for: $0) }
+        [AssistanceEngine.rgss, .renpy, .kirikiri, .rpgMaker, .tyrano, .webGeneric].map { module(for: $0) }
     }
     static func detect(_ root: URL) throws -> AssistanceProject {
         for module in registered {

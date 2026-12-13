@@ -37,7 +37,7 @@ public enum NativeAssistance {
             guard record[name]?.stringValue == SHA256.hexOfFile(at: url.path) else { throw AssistanceError.invalid(String(format: L10n.string("辅助脚本已被外部修改，停止覆盖：%@"), "\(name)")) }
         }
         if AssistanceModules.module(for: p.engine).entrySource != nil {
-            guard p.page.path == p.page.resolvingSymlinksInPath().path, record["entry"]?.stringValue == SHA256.hexOfFile(at: p.page.path) else { throw AssistanceError.invalid(L10n.string("Ren’Py 辅助入口已改变。")) }
+            guard p.page.path == p.page.resolvingSymlinksInPath().path, record["entry"]?.stringValue == SHA256.hexOfFile(at: p.page.path) else { throw AssistanceError.invalid(L10n.string("游戏辅助入口已改变。")) }
         }
         return record
     }
@@ -68,9 +68,10 @@ public enum NativeAssistance {
             var prior = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: checked("config.json", in: dir)))
             prior.merge(config) { _, new in new }; config = prior
         } else if AssistanceModules.module(for: p.engine).entrySource != nil {
-            // 入口旁的备份名也认旧后缀：`game.rpy.bak` 是早期版本留下的。
-            let compiled = p.page.deletingPathExtension().appendingPathExtension("rpyc")
-            let guarded = [p.page, compiled] + Backup.backupNames(p.page.path).map { URL(fileURLWithPath: $0) }
+            var guarded = [p.page] + Backup.backupNames(p.page.path).map { URL(fileURLWithPath: $0) }
+            if p.page.pathExtension.lowercased() == "rpy" {
+                guarded.append(p.page.deletingPathExtension().appendingPathExtension("rpyc"))
+            }
             for entry in guarded {
                 guard entry.path == entry.resolvingSymlinksInPath().path, !fm.fileExists(atPath: entry.path) else { throw AssistanceError.invalid(L10n.string("同名辅助入口已存在，拒绝覆盖。")) }
             }
@@ -130,8 +131,10 @@ public enum NativeAssistance {
         }
         var targets: [URL] = []
         if AssistanceModules.module(for: p.engine).entrySource != nil {
-            let compiled = p.page.deletingPathExtension().appendingPathExtension("rpyc")
-            let candidates = [compiled] + Backup.backupNames(p.page.path).map { URL(fileURLWithPath: $0) }
+            var candidates = Backup.backupNames(p.page.path).map { URL(fileURLWithPath: $0) }
+            if p.page.pathExtension.lowercased() == "rpy" {
+                candidates.insert(p.page.deletingPathExtension().appendingPathExtension("rpyc"), at: 0)
+            }
             for url in candidates where fm.fileExists(atPath: url.path) {
                 guard url.path == url.resolvingSymlinksInPath().path, (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true else { throw AssistanceError.invalid(L10n.string("辅助编译文件不安全。")) }
                 targets.append(url)

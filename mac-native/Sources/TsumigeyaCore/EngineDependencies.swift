@@ -308,6 +308,11 @@ public enum EngineDependencies {
             "label": .string("Start in Fullscreen"),
             "default": .bool(false),
         ]),
+        "testPlay": .object([
+            "type": .string("boolean"),
+            "label": .string("Test Play / Debug Mode (F9)"),
+            "default": .bool(false),
+        ]),
         "scaling": .object([
             "type": .string("dropdown"),
             "label": .string("Scaling"),

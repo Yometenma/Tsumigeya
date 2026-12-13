@@ -24,7 +24,7 @@ public struct AssistanceProject: Sendable, Equatable {
 public typealias RPGMakerProject = AssistanceProject
 
 public enum AssistanceEngine: String, Codable, CaseIterable, Sendable {
-    case rpgMaker, rgss, renpy, tyrano
+    case rpgMaker, rgss, renpy, tyrano, kirikiri, webGeneric
     public var title: String {
         AssistanceModules.forEngine(self).title
     }

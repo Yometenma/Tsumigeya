@@ -14,33 +14,44 @@ struct AssistanceSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
+        let canonical = WineRuntime.canonicalEngine(game.gameEngine)
         NavigationStack {
             Form {
-                if let project {
+                if canonical == "easyrpg" {
+                    IOSEasyRPGSaveTrainerView(game: game, isRunning: store.isGameRunning(game.id))
+                } else if canonical == "nscripter" {
+                    IOSNScripterSaveTrainerView(game: game, isRunning: store.isGameRunning(game.id))
+                } else if let project {
                     Section(L("引擎与模块")) {
                         LabeledContent(L("识别引擎"), value: project.displayName)
                         LabeledContent(L("当前状态"), value: isInstalled ? L("已注入") : L("未注入"))
                     }
 
                     Section(L("功能开关")) {
-                        Toggle(L("启用游戏内翻译"), isOn: $options.translation)
-                        Toggle(L("启用游戏内修改器面板"), isOn: $options.cheats)
+                        if project.module.translation != nil {
+                            Toggle(L("启用游戏内翻译"), isOn: $options.translation)
+                        }
+                        if project.module.cheats != nil {
+                            Toggle(project.usesFileBridge ? L("启用实时修改器桥接") : L("启用游戏内修改器面板"), isOn: $options.cheats)
+                        }
                     }
 
-                    Section(L("译文排版")) {
-                        Picker(L("显示模式"), selection: $options.displayMode) {
-                            Text(L("仅译文")).tag("translated")
-                            Text(L("双语对照")).tag("bilingual")
-                            Text(L("仅原文")).tag("original")
+                    if project.module.translation != nil {
+                        Section(L("译文排版")) {
+                            Picker(L("显示模式"), selection: $options.displayMode) {
+                                Text(L("仅译文")).tag("translated")
+                                Text(L("双语对照")).tag("bilingual")
+                                Text(L("仅原文")).tag("original")
+                            }
+                            Toggle(L("对话框自动换行"), isOn: $options.wordWrap)
+                            HStack {
+                                Text(L("字号比例"))
+                                Spacer()
+                                Text(String(format: "%.0f%%", options.fontScale * 100))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(value: $options.fontScale, in: 0.75...1.0, step: 0.02)
                         }
-                        Toggle(L("对话框自动换行"), isOn: $options.wordWrap)
-                        HStack {
-                            Text(L("字号比例"))
-                            Spacer()
-                            Text(String(format: "%.0f%%", options.fontScale * 100))
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(value: $options.fontScale, in: 0.75...1.0, step: 0.02)
                     }
 
                     Section {
@@ -74,7 +85,7 @@ struct AssistanceSheet: View {
                     }
                 } else {
                     Section {
-                        Text(L("当前作品未识别为支持游戏内辅助注入的引擎（目前支持 RPG Maker MV/MZ 与 TyranoScript）。"))
+                        Text(L("当前作品未识别为支持修改器或游戏内辅助的引擎（支持 RPG Maker MV/MZ、XP/VX/VA、2000/2003、TyranoScript、NScripter 与通用 HTML5）。"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
