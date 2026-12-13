@@ -97,8 +97,9 @@ struct SettingsView: View {
                             .foregroundStyle(.red)
                     } else if let status = store.appUpdateStatus {
                         switch status {
-                        case .upToDate(_, let latest):
-                            Label(String(format: L("已是最新版本（v%@）"), latest.version), systemImage: "checkmark.circle.fill")
+                        case .upToDate(let current, let latest):
+                            let shown = (current.isEmpty || current.lowercased() == "dev") ? latest.version : current
+                            Label(String(format: L("已是最新版本（v%@）"), shown), systemImage: "checkmark.circle.fill")
                                 .font(.caption)
                                 .foregroundStyle(.green)
                         case .updateAvailable(_, let latest):
