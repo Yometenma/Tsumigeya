@@ -1,0 +1,38 @@
+{
+  "name": "Tsumigeya",
+  "subtitle": "DLsite & Indie Game Launcher for iOS / iPadOS",
+  "description": "Official SideStore / AltStore / Feather source for Tsumigeya iOS.",
+  "iconURL": "https://raw.githubusercontent.com/Yometenma/Tsumigeya/main/website/favicon.png",
+  "website": "https://github.com/Yometenma/Tsumigeya",
+  "tintColor": "#C06F84",
+  "featuredApps": [
+    "com.yomex.tsumigeya.ios"
+  ],
+  "apps": [
+    {
+      "name": "Tsumigeya",
+      "bundleIdentifier": "com.yomex.tsumigeya.ios",
+      "developerName": "Yometenma",
+      "subtitle": "DLsite & Indie Game Launcher",
+      "localizedDescription": "Native iOS / iPadOS launcher for DLsite & indie games. Supports RPG Maker MV/MZ/XP/VX/VXAce/2000/2003, NScripter, TyranoScript, and HTML5 games with metadata scraping, translation, cheats, and cross-platform save management.",
+      "iconURL": "https://raw.githubusercontent.com/Yometenma/Tsumigeya/main/website/favicon.png",
+      "tintColor": "#C06F84",
+      "category": "games",
+      "versions": [
+        {
+          "version": "1.2.3",
+          "date": "2026-12-13",
+          "localizedDescription": "Expanded multi-engine cheats (EasyRPG, NScripter, mkxp-z, Web/HTML5), improved iOS metadata editing and fallback language support.",
+          "downloadURL": "https://github.com/Yometenma/Tsumigeya/releases/download/v1.2.3/Tsumigeya-1.2.3-unsigned.ipa",
+          "size": 52428800,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

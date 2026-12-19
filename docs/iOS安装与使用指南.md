@@ -9,7 +9,7 @@
 ## 安装前先了解 3 件事
 
 1. **完全免费**：不需要购买苹果 99 美元的开发者账号，用普通的免费 Apple ID 就可以安装。
-2. **系统要求**：需要 **iOS / iPadOS 26 及以上**，以及一台电脑（Windows 或 Mac 都可以，首次安装需要插一次数据线）。
+2. **系统要求**：需要 **iOS / iPadOS 26 及以上**，以及一台电脑（Windows 或 Mac 都可以，首次配置需要插一次数据线）。
 3. **苹果对免费安装的两条限制**：
    - **每 7 天需要续签一次**：到期后点开 App 会闪退，**游戏和存档都不会丢**，千万别卸载，重新续签一下就能继续用。
    - **同一台设备最多同时装 3 个免费自签 App**。
@@ -19,39 +19,35 @@
 
 ---
 
-## 第一步：下载安装包
+## 第一步：把 Tsumigeya 装进手机 / iPad（按需选一种）
 
-打开 **[GitHub 最新版本页面](https://github.com/Yometenma/Tsumigeya/releases/latest)**，在底部的「Assets（附件）」里下载：
+### 方法 A：用 SideStore 安装（推荐，长期最省心）
 
-- **`Tsumigeya-<版本号>-unsigned.ipa`**（这就是 iPhone / iPad 安装包）
+首次按官网教程用电脑装好后，**以后只要手机连着 Wi-Fi，在手机上点一下就能自己续签和更新版本，不再需要电脑**。
 
-> 不要下成 `.dmg`，那是给 Mac 电脑用的。
+1. 按 **[SideStore 官网](https://sidestore.io/)** 教程，在手机上装好 **SideStore** 与配套的本地回环 VPN（如 App Store 里的 **StosVPN** / **LocalDevVPN**）。
+2. 打开 **SideStore**，切到 **Sources（软件源）**，点右上角 **「+」**，粘贴 Tsumigeya 官方软件源地址：
+   ```text
+   https://raw.githubusercontent.com/Yometenma/Tsumigeya/main/website/sidestore-source.json
+   ```
+3. 在源里找到 **Tsumigeya**，点 **FREE / 获取** 即可自动下载并安装；以后发布新版本时直接在 SideStore 里一键更新即可。
+4. **日常续签**：每 7 天内连上 Wi-Fi、打开本地回环 VPN，在 SideStore 里点一次 **Refresh All** 即可再续 7 天（也可以用 iOS 自带的「快捷指令」设置每天充电连 Wi-Fi 时自动续签）。
 
----
+> 也可以不加软件源：去 **[GitHub 最新版本页面](https://github.com/Yometenma/Tsumigeya/releases/latest)** 下载 `Tsumigeya-<版本号>-unsigned.ipa`（不要下 `.dmg`），存到「文件」App 后在 SideStore 左上角点 **「+」** 选中安装。
 
-## 第二步：把安装包装进手机 / iPad（三选一）
+### 方法 B：用 Sideloadly 安装（首次步骤最少，Windows / Mac 通用）
 
-### 方法 A：用 Sideloadly 安装（最简单，Windows / Mac 通用）
+适合只想先快速体验、不想配置 SideStore 的用户：
 
-适合第一次尝试、不想折腾配置的用户：
-
-1. 在电脑上下载并安装 **[Sideloadly](https://sideloadly.io/)**。
-   - 如果你是 **Windows 电脑**，还需要安装苹果官网版的 **iTunes** 和 **iCloud**（注意：不要装微软商店版，Sideloadly 官网下载页下方有直链）。
-2. 用数据线把 iPhone / iPad 连上电脑，手机弹出提示时点 **「信任此电脑」** 并输入锁屏密码。
-3. 打开 Sideloadly：
+1. 打开 **[GitHub 最新版本页面](https://github.com/Yometenma/Tsumigeya/releases/latest)**，下载 **`Tsumigeya-<版本号>-unsigned.ipa`**（不要下 `.dmg`，那是 Mac 用的）。
+2. 在电脑上下载并安装 **[Sideloadly](https://sideloadly.io/)**。
+   - 如果你是 **Windows 电脑**，还需要安装苹果官网版的 **iTunes** 和 **iCloud**（不要装微软商店版，Sideloadly 下载页下方有直链）。
+3. 用数据线把 iPhone / iPad 连上电脑，手机弹出提示时点 **「信任此电脑」** 并输入锁屏密码。
+4. 打开 Sideloadly：
    - 在 **iDevice** 一栏确认能看到你的设备；
    - 把刚下载的 `Tsumigeya-xxx-unsigned.ipa` 拖进左侧 **IPA** 图标里；
    - 在 **Apple Account** 填入你的免费 Apple ID 邮箱，点击 **Start**。
-4. 按提示输入 Apple ID 密码和手机收到的 6 位验证码，等待进度条显示 **Done** 即安装成功。
-
-### 方法 B：用 SideStore / AltStore 安装（适合长期玩，续签更省心）
-
-如果你不想每周插一次数据线，可以用专门的续签工具：
-
-- **[SideStore](https://sidestore.io/)**：首次按官网教程用电脑装好后，以后只要手机连着 Wi-Fi，在手机上点一下就能自己续签，不再需要电脑。
-- **[AltStore](https://altstore.io/)**：电脑和手机连同一个 Wi-Fi 时，只要电脑开着就能自动在后台续签。
-
-装好 SideStore 或 AltStore 后，把 `Tsumigeya-xxx-unsigned.ipa` 存到手机的「文件」App，在 SideStore / AltStore 里点左上角 **「+」** 选中它即可安装。
+5. 按提示输入 Apple ID 密码和手机收到的 6 位验证码，等待进度条显示 **Done** 即安装成功。
 
 ### 方法 C：用 Mac 上的 Xcode 直接安装（已有 Mac 和 Xcode）
 
@@ -59,9 +55,16 @@
 2. 在左侧点项目名 → **Signing & Capabilities** → **Team** 里登录你的免费 Apple ID。
 3. 顶部设备选你的 iPhone / iPad，点 **▶（Run）** 即可直接装到真机。
 
+### 没有电脑时的备选方式
+
+- **iOS 27 及以上**：可尝试开源工具 **[SideInstaller](https://github.com/FrizzleM/SideInstaller)**（官网 `https://sideinstaller.net`）在手机上安装 SideStore，再按上面「方法 A」添加 Tsumigeya 软件源安装。
+  > [!WARNING]
+  > 仅从官方 GitHub 或 `sideinstaller.net` 获取，切勿访问仿冒的 `.com` 钓鱼站点，且建议使用免费 Apple ID 小号。
+- **全版本通用（含 iOS 26）**：若已自备个人签名证书（`.p12` + `.mobileprovision`），可在开源手机签名器 **[Feather](https://github.com/khcrysalis/Feather)** 中直接添加上面的软件源地址，或导入 `Tsumigeya-<版本号>-unsigned.ipa` 安装。
+
 ---
 
-## 第三步：首次打开前，必须在手机上完成这 2 步设置
+## 第二步：首次打开前，必须在手机上完成这 2 步设置
 
 安装完成后，桌面会出现 Tsumigeya 图标，此时直接点开通常会提示「未受信任的开发者」或「需要开发者模式」。按下面两步打开即可：
 
@@ -76,7 +79,7 @@
 
 ---
 
-## 第四步：把游戏放进手机 / iPad 里玩
+## 第三步：把游戏放进手机 / iPad 里玩
 
 ### 哪些游戏可以在 iOS 上直接运行？
 
@@ -99,19 +102,25 @@
 
 ### 1. 过了 7 天打不开、一点就闪退怎么办？我的游戏和存档会丢吗？
 
-**不会丢！千万不要卸载 App。**  
+**不会丢！千万不要卸载 Tsumigeya。**  
 7 天到期只是免费证书过期了：
+- 用 **SideStore**：连上 Wi-Fi、打开本地回环 VPN，点 **Refresh All** 即可。如果超过 7 天忘了续签导致 SideStore 自己也打不开，用电脑覆盖重装一次 SideStore 后再刷新即可。
 - 用 **Sideloadly**：插上线，用同一个 Apple ID 把 `.ipa` 再覆盖装一次即可。
-- 用 **SideStore / AltStore**：在里面点一下 **Refresh（续签）** 即可。
 
 重新签名后所有游戏、分类和存档都会原封不动保留（Tsumigeya 启动时会自动修复沙盒路径）。
 
-### 2. iOS 版和 Mac / Windows 电脑版的存档能互通吗？
+### 2. SideStore 续签时报错怎么办？
+
+- 确认手机已连上 **Wi-Fi**（仅用手机流量无法续签）且本地回环 VPN 已开启；
+- 若提示 Anisette 服务器错误，在 SideStore 设置里切换一个备用 Anisette 服务器后重试；
+- 若在 iOS 大版本升级后提示配对失败，用电脑重新生成一次配对文件导入即可。
+
+### 3. iOS 版和 Mac / Windows 电脑版的存档能互通吗？
 
 **可以。**
 - RPG Maker MV / MZ 在 iOS 游玩时，存档会自动写入该游戏目录的 `save/` 文件夹，与电脑版格式完全一致。
 - 你也可以在游戏详情页的 **「存档」** 中一键导出 `.zip` 存档包，传到电脑版里直接恢复（反之亦然）。
 
-### 3. 提示「App 数量达到上限（Maximum number of apps）」？
+### 4. 提示「App 数量达到上限（Maximum number of apps）」？
 
-免费 Apple ID 每台设备最多同时保留 **3 个**自签 App（如果你用了 SideStore / AltStore，它自己也占 1 个名额）。卸载不用的自签 App 后即可继续安装。
+免费 Apple ID 每台设备最多同时保留 **3 个**自签 App（SideStore 自己也占 1 个名额）。卸载不用的自签 App 后即可继续安装；如果你平时装的自签 App 较多，也可以了解配合 **LiveContainer** 使用。
