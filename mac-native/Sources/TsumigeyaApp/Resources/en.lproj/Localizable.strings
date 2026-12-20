@@ -1281,3 +1281,18 @@
 "本机无同名作品" = "Not in local library";
 "已拉取并导入「%@」的 %lld 个存档文件（原存档已备份）。" = "Pulled and imported %2$lld save file(s) for \"%1$@\" (previous saves backed up).";
 "已将「%@」的 %lld 个存档文件推送至对端。" = "Pushed %2$lld save file(s) for \"%1$@\" to peer.";
+
+"已停止 XUnity 本地翻译桥接服务。" = "Stopped XUnity local translation bridge.";
+"XUnity 翻译桥接已就绪（127.0.0.1:%lld）。" = "XUnity translation bridge ready (127.0.0.1:%lld).";
+"已部署 BepInEx + XUnity.AutoTranslator 并接通本地翻译桥，启动游戏即可原位汉化。" = "Deployed BepInEx + XUnity.AutoTranslator and connected the local bridge. Launch the game for in-place translation.";
+"Unity 原位实时汉化（BepInEx + XUnity）" = "Unity In-Place Translation (BepInEx + XUnity)";
+"已部署" = "Deployed";
+"桥接 :%lld" = "Bridge :%lld";
+"一键部署 BepInEx 与 XUnity.AutoTranslator 并转发至 Tsumigeya 当前翻译服务，无需 OCR 即可原位显示译文。" = "Deploys BepInEx and XUnity.AutoTranslator routed through Tsumigeya's active translation service without needing OCR.";
+"停止桥接" = "Stop Bridge";
+"启动桥接" = "Start Bridge";
+"部署中…" = "Deploying…";
+"更新配置" = "Update Config";
+"一键部署" = "Deploy";
+"朗读当前原文" = "Speak current source text";
+"识别到新台词时自动朗读原文" = "Automatically speak newly recognized lines";

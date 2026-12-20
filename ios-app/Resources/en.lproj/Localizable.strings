@@ -327,3 +327,5 @@
 "下载的 Ruffle Web 运行时缺少必要文件，请稍后重试。" = "Downloaded Ruffle Web runtime is missing required files. Please try again.";
 "无法获取 Ruffle 最新版本信息，请检查网络连接。" = "Could not fetch the latest Ruffle release info. Please check your network.";
 "未在 Ruffle 发布页找到 WebAssembly 运行时包。" = "WebAssembly runtime package not found on Ruffle releases.";
+
+"快捷填充常用服务商 / 本地模型…" = "Quick Fill Provider / Local LLM…";

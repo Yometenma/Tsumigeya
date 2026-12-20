@@ -691,3 +691,11 @@
 "写入 XUnity 配置失败：%@" = "Failed to write XUnity configuration: %@";
 "LAVFilters 音视频解码器" = "LAVFilters Audio/Video Codecs";
 "修复同人 Galgame 与 RPG 过场 OP / WMV / MP4 播片黑屏、卡死或无声问题。" = "Fixes black screens, freezes, or missing audio during OP / WMV / MP4 video cutscenes.";
+
+"无效的 XP3 归档：%@" = "Invalid XP3 archive: %@";
+"XP3 条目已加密，无法直接读取：%@" = "XP3 entry is encrypted and cannot be read directly: %@";
+"XP3 归档包含不安全路径：%@" = "XP3 archive contains an unsafe path: %@";
+"XP3 归档中找不到文件：%@" = "File not found in XP3 archive: %@";
+"XP3 归档超出安全限制：%@" = "XP3 archive exceeds safety limits: %@";
+"XP3 解压失败：%@" = "XP3 decompression failed: %@";
+"XP3 读取失败：%@" = "Failed to read XP3 archive: %@";

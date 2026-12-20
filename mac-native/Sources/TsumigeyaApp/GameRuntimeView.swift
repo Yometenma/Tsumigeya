@@ -740,6 +740,48 @@ struct GameRuntimeView: View {
                 .padding(12)
                 .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+
+                if store.wineUnityGames.contains(game.id) || store.xunityDeployedGames.contains(game.id) {
+                    let isDeployed = store.xunityDeployedGames.contains(game.id)
+                    let isDeploying = store.xunityDeployingGames.contains(game.id)
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(L("Unity 原位实时汉化（BepInEx + XUnity）"))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                if isDeployed {
+                                    statusPill(text: L("已部署"), dot: .green, tint: .green, bg: Color.green.opacity(0.12))
+                                }
+                                if store.xunityBridgePort > 0 {
+                                    statusPill(
+                                        text: String(format: L("桥接 :%lld"), Int64(store.xunityBridgePort)),
+                                        dot: .blue, tint: .blue, bg: Color.blue.opacity(0.12)
+                                    )
+                                }
+                            }
+                            Text(L("一键部署 BepInEx 与 XUnity.AutoTranslator 并转发至 Tsumigeya 当前翻译服务，无需 OCR 即可原位显示译文。"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Button(store.xunityBridgePort > 0 ? L("停止桥接") : L("启动桥接")) {
+                            store.toggleXUnityBridge()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button(isDeploying ? L("部署中…") : (isDeployed ? L("更新配置") : L("一键部署"))) {
+                            store.deployXUnity(for: game)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isDeploying || isWineBusy)
+                    }
+                    .padding(12)
+                    .background(Color.tsumigeyaSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.tsumigeyaBorder))
+                }
             }
 
             Text(L("Wine 为这款游戏保留了独立的 Windows 环境，请仅运行来源可信的程序。"))

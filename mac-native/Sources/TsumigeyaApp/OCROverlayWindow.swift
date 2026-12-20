@@ -1,6 +1,7 @@
 // 屏幕 OCR 悬浮翻译窗：面向 Wine / Unity / WolfRPG 等无法代码注入的游戏。
 // 通过可拖拽的透明选区框捕获对话区域，结合防抖去重与现有翻译服务（含 Apple 离线翻译）实时显示译文。
 import AppKit
+import AVFoundation
 import Observation
 import SwiftUI
 import Translation
@@ -20,6 +21,7 @@ final class OCROverlayController {
     var isAlwaysOnTop = true
     var showSourceText = true
     var showHistory = false
+    var autoSpeakSource = false
     var language: ScreenOCRLanguage = .japanese
     var mergeCJKLines = true
     var intervalMs: Int = 550
@@ -40,6 +42,7 @@ final class OCROverlayController {
     @ObservationIgnored private var regionPanel: OCRRegionPanel?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var dataDir: String = ""
+    @ObservationIgnored private let speechSynthesizer = AVSpeechSynthesizer()
 
     private static let savedFrameKey = "Tsumigeya.OCRRegionFrame"
 
@@ -139,6 +142,34 @@ final class OCROverlayController {
         isTranslating = false
         errorMessage = nil
         stabilizer.recordTranslation(source: source, translation: translated)
+        if autoSpeakSource {
+            speakText(source)
+        }
+    }
+
+    func speakCurrentSource() {
+        let text = currentSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        speakText(text)
+    }
+
+    func stopSpeaking() {
+        if speechSynthesizer.isSpeaking {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
+    private func speakText(_ text: String) {
+        stopSpeaking()
+        let utterance = AVSpeechUtterance(string: text)
+        switch language {
+        case .japanese, .auto:
+            utterance.voice = AVSpeechSynthesisVoice(language: "ja-JP")
+        case .english:
+            utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        }
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        speechSynthesizer.speak(utterance)
     }
 
     func applyAppleTranslationError(_ message: String) {
@@ -411,6 +442,21 @@ struct OCROverlayWindow: View {
             }
             .toggleStyle(.button)
             .help(L("字幕窗口置顶"))
+
+            Button {
+                controller.speakCurrentSource()
+            } label: {
+                Image(systemName: "speaker.wave.2")
+            }
+            .buttonStyle(.bordered)
+            .disabled(controller.currentSource.isEmpty)
+            .help(L("朗读当前原文"))
+
+            Toggle(isOn: $controller.autoSpeakSource) {
+                Image(systemName: controller.autoSpeakSource ? "waveform.circle.fill" : "waveform.circle")
+            }
+            .toggleStyle(.button)
+            .help(L("识别到新台词时自动朗读原文"))
 
             Toggle(isOn: $controller.showHistory) {
                 Image(systemName: "clock.arrow.circlepath")

@@ -95,7 +95,7 @@ extension AppStore {
         winePrefixSizeLoading.insert(game.id)
 
         let task = Task { [weak self] in
-            let snapshot: (size: Int64, runtimes: Set<WineRuntimePackageID>, showD3D12Hint: Bool, crossOver: CrossOverWineBackend?) =
+            let snapshot: (size: Int64, runtimes: Set<WineRuntimePackageID>, showD3D12Hint: Bool, crossOver: CrossOverWineBackend?, isUnity: Bool, isXUnityDeployed: Bool) =
                 await Task.detached(priority: .utility) {
                     let bytes = WinePrefixManager.diskUsage(prefix: prefix, cancelled: { Task.isCancelled })
                     let installed = Set(WineRuntimePackages.installedRecords(prefix: prefix).keys)
@@ -103,7 +103,9 @@ extension AppStore {
                     let showHint = backendKind == .managed
                         && crossOver != nil
                         && WineRuntime.hasD3D12Indicators(folder)
-                    return (bytes, installed, showHint, crossOver)
+                    let isUnity = XUnityDeployer.isUnityGameDirectory(folder)
+                    let isXUnityDeployed = isUnity && XUnityDeployer.isDeployed(in: folder)
+                    return (bytes, installed, showHint, crossOver, isUnity, isXUnityDeployed)
                 }.value
 
             guard !Task.isCancelled, let self else { return }
@@ -121,6 +123,16 @@ extension AppStore {
             } else {
                 self.wineD3D12HintGames.remove(game.id)
             }
+            if snapshot.isUnity {
+                self.wineUnityGames.insert(game.id)
+            } else {
+                self.wineUnityGames.remove(game.id)
+            }
+            if snapshot.isXUnityDeployed {
+                self.xunityDeployedGames.insert(game.id)
+            } else {
+                self.xunityDeployedGames.remove(game.id)
+            }
         }
         winePrefixSizeTasks[game.id] = (token, task)
     }
@@ -136,6 +148,76 @@ extension AppStore {
         #if canImport(AppKit)
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: driveC)
         #endif
+    }
+
+    func toggleXUnityBridge() {
+        if xunityBridgeServer != nil {
+            xunityBridgeServer?.stop()
+            xunityBridgeServer = nil
+            xunityBridgePort = 0
+            showToast(L("已停止 XUnity 本地翻译桥接服务。"), systemImage: "stop.circle")
+            return
+        }
+        Task {
+            do {
+                let port = try await ensureXUnityBridgeRunning()
+                showToast(String(format: L("XUnity 翻译桥接已就绪（127.0.0.1:%lld）。"), Int64(port)), systemImage: "checkmark.circle")
+            } catch {
+                showToast(error.localizedDescription, systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    @discardableResult
+    func ensureXUnityBridgeRunning() async throws -> UInt16 {
+        if xunityBridgeServer != nil, xunityBridgePort > 0 {
+            return xunityBridgePort
+        }
+        let currentDataDir = dataDir
+        let server = XUnityBridgeServer { source in
+            let loaded = try await MainActor.run {
+                try TranslationServiceStore.load(dataDir: currentDataDir)
+            }
+            let service = TranslationService(settings: loaded.settings, key: loaded.key)
+            return try await service.translate(source)
+        }
+        let bound = try await server.start(preferredPort: 18999)
+        xunityBridgeServer = server
+        xunityBridgePort = bound
+        return bound
+    }
+
+    func deployXUnity(for game: GameRecord) {
+        guard !xunityDeployingGames.contains(game.id), !dataDir.isEmpty else { return }
+        xunityDeployingGames.insert(game.id)
+        let folder = DetectPath.gameDirForFiles(game.gamePath)
+        let exePath = game.gamePath
+        let currentDataDir = dataDir
+
+        Task {
+            defer { self.xunityDeployingGames.remove(game.id) }
+            do {
+                let port = try await ensureXUnityBridgeRunning()
+                let loaded = try? TranslationServiceStore.load(dataDir: currentDataDir)
+                let targetLang = loaded?.settings.targetLanguage.isEmpty == false ? loaded!.settings.targetLanguage : "zh-CN"
+                try await Task.detached(priority: .userInitiated) {
+                    try await XUnityDeployer.deploy(
+                        to: folder,
+                        exePath: exePath,
+                        dataDir: currentDataDir,
+                        bridgePort: port,
+                        targetLanguage: targetLang
+                    )
+                }.value
+                var updatedArgs = game.gameArgs ?? [:]
+                updatedArgs["bepInExCompat"] = .bool(true)
+                _ = updateGame(id: game.id, title: game.gameTitle, engine: game.gameEngine, gameArgs: updatedArgs)
+                self.xunityDeployedGames.insert(game.id)
+                self.showToast(L("已部署 BepInEx + XUnity.AutoTranslator 并接通本地翻译桥，启动游戏即可原位汉化。"), systemImage: "checkmark.circle.fill")
+            } catch {
+                self.showToast(error.localizedDescription, systemImage: "exclamationmark.triangle")
+            }
+        }
     }
 
     /// 在当前游戏的 Wine 容器内运行补丁、汉化包或 DLC 安装程序（不计入游玩时长）。

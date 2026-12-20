@@ -110,6 +110,11 @@ final class AppStore {
     var winePrefixSizeLoading: Set<String> = []
     var wineInstalledRuntimes: [String: Set<WineRuntimePackageID>] = [:]
     var wineD3D12HintGames: Set<String> = []
+    var wineUnityGames: Set<String> = []
+    var xunityDeployedGames: Set<String> = []
+    var xunityDeployingGames: Set<String> = []
+    var xunityBridgePort: UInt16 = 0
+    @ObservationIgnored var xunityBridgeServer: XUnityBridgeServer?
     var wineRuntimeProgress: [String: WineRuntimeInstallProgress] = [:]
     var wineRuntimeErrors: [String: String] = [:]
     var wineResettingGames: Set<String> = []

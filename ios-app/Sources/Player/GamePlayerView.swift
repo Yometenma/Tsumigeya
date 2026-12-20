@@ -18,6 +18,7 @@ struct GamePlayerView: View {
     @State private var displayMode = "fit"
     @State private var displayScale = 1.0
     @State private var webViewBox = WebViewControllerBox()
+    @State private var controllerBridge: GameControllerBridge?
 
     var body: some View {
         ZStack {
@@ -96,10 +97,18 @@ struct GamePlayerView: View {
         .persistentSystemOverlays(.hidden)
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
+            let bridge = GameControllerBridge(webViewBox: webViewBox)
+            bridge.onConnectionChanged = { connected in
+                if connected { showTouchOverlay = false }
+            }
+            bridge.start()
+            controllerBridge = bridge
             await startWebServerIfNeeded()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            controllerBridge?.stop()
+            controllerBridge = nil
             server?.stop()
             server = nil
         }

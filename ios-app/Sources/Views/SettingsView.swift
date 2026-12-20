@@ -44,6 +44,17 @@ struct SettingsView: View {
                         }
                     }
 
+                    if store.translationBackend == .ai {
+                        Menu(L("快捷填充常用服务商 / 本地模型…")) {
+                            ForEach(TranslationProviderPreset.all) { preset in
+                                Button(preset.name) {
+                                    store.translationEndpoint = preset.endpoint
+                                    store.translationModel = preset.defaultModel
+                                }
+                            }
+                        }
+                    }
+
                     labeledField(L("接口地址")) {
                         TextField("https://api.openai.com/v1/chat/completions", text: $store.translationEndpoint)
                             .textInputAutocapitalization(.never)
