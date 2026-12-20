@@ -20,11 +20,11 @@
       "category": "games",
       "versions": [
         {
-          "version": "1.2.3",
+          "version": "1.3.0",
           "date": "2026-12-13",
-          "localizedDescription": "Expanded multi-engine cheats (EasyRPG, NScripter, mkxp-z, Web/HTML5), improved iOS metadata editing and fallback language support.",
-          "downloadURL": "https://github.com/Yometenma/Tsumigeya/releases/download/v1.2.3/Tsumigeya-1.2.3-unsigned.ipa",
-          "size": 52428800,
+          "localizedDescription": "Archive offline text extraction (.asar / .rpa / RGSS), CP932/GBK anti-garble ZIP extractor, in-app update checker, and krkrsdl2 bridge support.",
+          "downloadURL": "https://github.com/Yometenma/Tsumigeya/releases/download/v1.3.0/Tsumigeya-1.3.0-unsigned.ipa",
+          "size": 9665204,
           "minOSVersion": "26.0"
         }
       ],
