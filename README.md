@@ -206,11 +206,11 @@ Because iOS forbids spawning external runtime processes and unsigned JIT binarie
 
 | Engine | iOS runtime | Notes |
 |---|---|---|
-| RPG Maker MV / MZ | Built-in local server + `WKWebView` | Out of the box; includes `save/` bridge, touch controls, translation & trainer |
-| TyranoScript / HTML5 | Built-in local server + `WKWebView` | Unpacked HTML5 builds (Electron/ASAR packages must be unpacked first) |
-| RPG Maker 2000 / 2003 | EasyRPG (WebAssembly) | Downloadable in-app from the Runtimes tab |
+| RPG Maker MV / MZ | Built-in local server + `WKWebView` | Out of the box; includes `save/` bridge, touch & gamepad controls, translation & trainer |
+| TyranoScript / HTML5 | Built-in local server + `WKWebView` | Supports both unpacked HTML5 builds and Electron `app.asar` packages directly |
+| RPG Maker 2000 / 2003, Ren'Py, Godot, Flash (`.swf`) | On-demand WebAssembly runtimes | Downloadable in-app from the Runtimes tab (EasyRPG, Ren'Py, Godot 3/4, Ruffle) with save bridging |
 | RPG Maker XP/VX/VA, NScripter | Built-in native `XCFramework` | `mkxp-z` and `ONScripter` native runtimes are bundled out of the box in the unsigned IPA |
-| Windows (`.exe` / Wine), KiriKiri, Ren'Py desktop | Not runnable on iOS | Still supported for library organization, metadata lookup, and save backups |
+| Windows (`.exe` / Wine), Siglus | Not runnable on iOS | Still supported for library organization, metadata lookup, and save backups |
 
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya pixel mascot adjusting her glasses with a notebook">
 

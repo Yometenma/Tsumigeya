@@ -26,7 +26,7 @@ extension IOSAppStore {
                 throw MetadataFailure(error.message)
             }
 
-        case .steam, .vndb, .itch:
+        case .steam, .vndb, .itch, .bangumi:
             return try await nativeMetadataService.search(
                 provider: provider,
                 keyword: trimmed,
@@ -63,6 +63,8 @@ extension IOSAppStore {
             return try await nativeMetadataService.fetch(provider: .vndb, externalID: id, language: metadataPreferredLanguage)
         case .itch(let url):
             return try await nativeMetadataService.fetch(provider: .itch, externalID: url, language: metadataPreferredLanguage)
+        case .bangumi(let id):
+            return try await nativeMetadataService.fetch(provider: .bangumi, externalID: id, language: metadataPreferredLanguage)
         }
     }
 
@@ -78,7 +80,7 @@ extension IOSAppStore {
             case .success(let work): return work
             case .failure(let err): throw MetadataFailure(err.message)
             }
-        case .steam, .vndb, .itch:
+        case .steam, .vndb, .itch, .bangumi:
             return try await nativeMetadataService.fetch(
                 provider: hit.provider,
                 externalID: hit.externalID,

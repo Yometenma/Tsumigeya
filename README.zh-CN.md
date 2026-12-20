@@ -206,11 +206,11 @@ Windows 程序通过 Wine 在独立环境中运行。它不是安全沙盒，也
 
 | 游戏引擎 | iOS 运行方式 | 说明 |
 |---|---|---|
-| RPG Maker MV / MZ | 内置本地服务 + `WKWebView` | 开箱即用；含 `save/` 存档桥接、触屏虚拟按键、翻译与修改器 |
-| TyranoScript / HTML5 | 内置本地服务 + `WKWebView` | 支持标准解包后的 HTML5 目录（Electron / ASAR 原包需先解包） |
-| RPG Maker 2000 / 2003 | EasyRPG（WebAssembly） | 在「运行库」页一键下载 WASM 运行时即可游玩 |
+| RPG Maker MV / MZ | 内置本地服务 + `WKWebView` | 开箱即用；含 `save/` 存档桥接、触屏与手柄控制、翻译与修改器 |
+| TyranoScript / HTML5 | 内置本地服务 + `WKWebView` | 支持标准 HTML5 目录及 Electron `app.asar` 原包直读 |
+| RPG Maker 2000 / 2003、Ren'Py、Godot、Flash（`.swf`） | 按需 WebAssembly 运行时 | 在「运行库」页一键下载 EasyRPG / Ren'Py / Godot / Ruffle 运行时即可游玩，支持存档落盘桥接 |
 | RPG Maker XP/VX/VA、NScripter | 内置原生 `XCFramework` | 已内置 `mkxp-z` 与 `ONScripter` 原生运行时，未签名 IPA 开箱即用 |
-| Windows（`.exe` / Wine）、吉里吉里、Ren'Py 桌面包 | 暂不支持在 iOS 运行 | 仍可在游戏库中整理作品信息、分类与存档备份 |
+| Windows（`.exe` / Wine）、Siglus | 暂不支持在 iOS 运行 | 仍可在游戏库中整理作品信息、分类与存档备份 |
 
 <img src=".github/assets/readme/mascot-feedback.gif" align="right" width="235" alt="Tsumigeya 像素看板娘趴着推眼镜看笔记本">
 

@@ -1296,3 +1296,10 @@
 "一键部署" = "Deploy";
 "朗读当前原文" = "Speak current source text";
 "识别到新台词时自动朗读原文" = "Automatically speak newly recognized lines";
+
+"作品名 / Bangumi 编号（如 bgm:12345）/ bgm.tv 链接" = "Title / Bangumi ID (e.g. bgm:12345) / bgm.tv URL";
+"输入作品名、bgm:编号 或 bgm.tv 条目链接。" = "Enter a title, bgm:ID, or bgm.tv subject URL.";
+"游玩状态与笔记" = "Play Status & Notes";
+"已保存" = "Saved";
+"记录通关进度、卡关提示或个人感想…" = "Jot down progress, walkthrough hints, or personal notes…";
+"保存笔记" = "Save Note";

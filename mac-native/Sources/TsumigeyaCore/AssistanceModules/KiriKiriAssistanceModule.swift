@@ -57,6 +57,59 @@ struct KiriKiriAssistanceModule: AssistanceEngineModule {
     }
 
     func extract(_ project: AssistanceProject) throws -> [TranslationEntry] {
-        throw AssistanceError.invalid(L10n.string("当前引擎模块尚未接入翻译。"))
+        var catalog = TranslationCatalog(identity: project.identity)
+        let fm = FileManager.default
+
+        // 1. 散装 .ks 剧本
+        if let enumerator = fm.enumerator(
+            at: project.root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for case let url as URL in enumerator {
+                let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                if vals?.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+                guard vals?.isRegularFile == true,
+                      url.pathExtension.lowercased() == "ks",
+                      (vals?.fileSize ?? 0) <= 8 * 1024 * 1024,
+                      let raw = try? Data(contentsOf: url),
+                      let text = Self.decodeKAGScript(raw) else { continue }
+                let lines = TyranoAssistanceModule.parse(text)
+                catalog.merge(lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096 }
+                    .map { .init(source: $0, contexts: [url.lastPathComponent]) })
+            }
+        }
+
+        // 2. .xp3 归档内未加密 .ks 剧本
+        let topItems = (try? fm.contentsOfDirectory(at: project.root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for xp3URL in topItems where xp3URL.pathExtension.lowercased() == "xp3" {
+            guard let archiveData = try? Data(contentsOf: xp3URL, options: .mappedIfSafe),
+                  let archive = try? XP3Archive.inspect(archiveData) else { continue }
+            for entry in archive.entries where !entry.isEncrypted && entry.path.lowercased().hasSuffix(".ks") {
+                guard let raw = try? archive.readEntry(entry, from: archiveData),
+                      let text = Self.decodeKAGScript(raw) else { continue }
+                let lines = TyranoAssistanceModule.parse(text)
+                let ctx = "\(xp3URL.lastPathComponent):\(entry.path)"
+                catalog.merge(lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096 }
+                    .map { .init(source: $0, contexts: [ctx]) })
+            }
+        }
+
+        guard !catalog.entries.isEmpty else {
+            throw AssistanceError.invalid(L10n.string("未在目录或未加密 XP3 归档中找到可提取的 KAG (.ks) 台词。"))
+        }
+        return catalog.entries
+    }
+
+    private static func decodeKAGScript(_ data: Data) -> String? {
+        if data.count >= 2, data[0] == 0xFF, data[1] == 0xFE {
+            return String(data: data.dropFirst(2), encoding: .utf16LittleEndian)
+        }
+        if data.count >= 3, data[0] == 0xEF, data[1] == 0xBB, data[2] == 0xBF {
+            return String(data: data.dropFirst(3), encoding: .utf8)
+        }
+        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
+        if let sjis = String(data: data, encoding: .shiftJIS) { return sjis }
+        return String(data: data, encoding: .utf16LittleEndian)
     }
 }

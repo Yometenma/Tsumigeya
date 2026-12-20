@@ -329,3 +329,9 @@
 "未在 Ruffle 发布页找到 WebAssembly 运行时包。" = "WebAssembly runtime package not found on Ruffle releases.";
 
 "快捷填充常用服务商 / 本地模型…" = "Quick Fill Provider / Local LLM…";
+
+"游玩状态与笔记" = "Play Status & Notes";
+"游玩状态" = "Play Status";
+"已保存" = "Saved";
+"记录通关进度、卡关提示或个人感想…" = "Jot down progress, walkthrough hints, or personal notes…";
+"保存笔记" = "Save Note";

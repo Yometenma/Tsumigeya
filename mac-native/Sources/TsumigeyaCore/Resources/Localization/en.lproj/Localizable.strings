@@ -699,3 +699,15 @@
 "XP3 归档超出安全限制：%@" = "XP3 archive exceeds safety limits: %@";
 "XP3 解压失败：%@" = "XP3 decompression failed: %@";
 "XP3 读取失败：%@" = "Failed to read XP3 archive: %@";
+
+"Bangumi 搜索失败（HTTP %lld）。" = "Bangumi search failed (HTTP %lld).";
+"无效的 Bangumi 条目编号。" = "Invalid Bangumi subject ID.";
+"读取 Bangumi 作品详情失败（HTTP %lld）。" = "Failed to fetch Bangumi subject details (HTTP %lld).";
+"Bangumi 返回的数据格式无效。" = "Bangumi returned an invalid data format.";
+"Bangumi 条目缺少作品标题。" = "Bangumi subject is missing a title.";
+"未标记" = "None";
+"想玩" = "Wishlist";
+"在玩" = "Playing";
+"已通关" = "Completed";
+"搁置" = "On Hold";
+"未在目录或未加密 XP3 归档中找到可提取的 KAG (.ks) 台词。" = "No extractable KAG (.ks) dialogue found in loose files or unencrypted XP3 archives.";

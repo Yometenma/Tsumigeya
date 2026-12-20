@@ -2,7 +2,7 @@
 import Foundation
 
 public enum MetadataProviderKind: String, CaseIterable, Sendable, Identifiable {
-    case dlsite, steam, vndb, itch, aiManual
+    case dlsite, steam, vndb, itch, bangumi, aiManual
     public var id: String { rawValue }
 }
 
@@ -38,6 +38,7 @@ public enum DirectWorkReference: Sendable, Equatable {
     case steam(appID: String)
     case vndb(id: String)
     case itch(url: String)
+    case bangumi(id: String)
 
     /// 从用户粘贴的编号或商品链接自动识别对应平台。
     public static func detect(_ input: String) -> DirectWorkReference? {
@@ -61,6 +62,11 @@ public enum DirectWorkReference: Sendable, Equatable {
         // itch.io：支持 `https://<creator>.itch.io/<slug>`
         if let itchURL = parseItchURL(trimmed) {
             return .itch(url: itchURL)
+        }
+
+        // Bangumi：支持 `bgm:12345` 或 `https://bgm.tv/subject/12345`
+        if let bgmID = parseBangumiID(trimmed) {
+            return .bangumi(id: bgmID)
         }
 
         return nil
@@ -118,6 +124,27 @@ public enum DirectWorkReference: Sendable, Equatable {
         let segments = url.path.split(separator: "/").map(String.init)
         guard let slug = segments.first, !slug.isEmpty else { return nil }
         return "https://\(host)/\(slug)"
+    }
+
+    public static func parseBangumiID(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let regex = try? NSRegularExpression(pattern: #"(?i)^(?:bgm:|bangumi:|subject/)(\d{1,9})$"#),
+           let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+           let r = Range(match.range(at: 1), in: trimmed) {
+            return String(trimmed[r])
+        }
+        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: candidate),
+              let host = url.host?.lowercased(),
+              ["bgm.tv", "www.bgm.tv", "bangumi.tv", "www.bangumi.tv", "chii.in"].contains(host) else {
+            return nil
+        }
+        let segments = url.path.split(separator: "/").map(String.init)
+        guard segments.count >= 2, segments[0].lowercased() == "subject",
+              segments[1].allSatisfy(\.isNumber), (1...9).contains(segments[1].count) else {
+            return nil
+        }
+        return segments[1]
     }
 
     /// 从游戏目录检测本地 `steam_appid.txt`（仅读取纯数字 AppID）。
@@ -191,6 +218,7 @@ public actor NativeMetadataService {
         case .steam: return try await searchSteam(keyword: trimmed, language: language)
         case .vndb: return try await searchVNDB(keyword: trimmed, language: language)
         case .itch: return try await searchItch(keyword: trimmed)
+        case .bangumi: return try await searchBangumi(keyword: trimmed, language: language)
         default: return []
         }
     }
@@ -200,6 +228,7 @@ public actor NativeMetadataService {
         case .steam: return try await fetchSteam(appID: externalID, language: language)
         case .vndb: return try await fetchVNDB(id: externalID, language: language)
         case .itch: return try await fetchItch(urlString: externalID)
+        case .bangumi: return try await fetchBangumi(id: externalID, language: language)
         default: throw MetadataFailure(L10n.string("不支持的数据源类型。"))
         }
     }
@@ -705,6 +734,132 @@ public actor NativeMetadataService {
             return value.arrayValue?.compactMap(findGame).first
         }
         return DLsitePageData.scripts(html) { $0.contains("application/ld+json") }.compactMap(findGame).first
+    }
+
+    // MARK: - Bangumi (bgm.tv)
+
+    private static let bangumiUserAgent = "Tsumigeya/1.3 (https://github.com/Yometenma/Tsumigeya)"
+
+    public func searchBangumi(keyword: String, language: MetadataLanguage) async throws -> [ProviderSearchHit] {
+        try await waitSlot(for: .bangumi)
+        let url = URL(string: "https://api.bgm.tv/v0/search/subjects?limit=12")!
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(Self.bangumiUserAgent, forHTTPHeaderField: "User-Agent")
+        let payload: [String: Any] = [
+            "keyword": keyword,
+            "filter": ["type": [4]] // type 4 = 游戏
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, http) = try await send(request)
+        guard (200...299).contains(http.statusCode) else {
+            throw MetadataFailure(String(format: L10n.string("Bangumi 搜索失败（HTTP %lld）。"), Int64(http.statusCode)))
+        }
+        guard let root = try? JSONDecoder().decode(JSONValue.self, from: data).objectValue,
+              let items = root["data"]?.arrayValue else {
+            return []
+        }
+        return items.compactMap { item -> ProviderSearchHit? in
+            guard let obj = item.objectValue,
+                  let idInt = obj["id"]?.intValue else { return nil }
+            let id = String(idInt)
+            let name = obj["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let nameCN = obj["name_cn"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let preferCN = language == .simplifiedChinese || language == .traditionalChinese
+            let title = preferCN ? (nameCN.isEmpty ? name : nameCN) : (name.isEmpty ? nameCN : name)
+            guard !title.isEmpty else { return nil }
+            let subtitle = (preferCN && !name.isEmpty && name != title) ? name : (obj["date"]?.stringValue)
+            let cover = obj["images"]?.objectValue?["common"]?.stringValue
+                ?? obj["images"]?.objectValue?["large"]?.stringValue
+                ?? obj["images"]?.objectValue?["medium"]?.stringValue
+            return ProviderSearchHit(
+                provider: .bangumi,
+                externalID: id,
+                title: title,
+                subtitle: subtitle,
+                coverUrl: cover,
+                pageUrl: "https://bgm.tv/subject/\(id)"
+            )
+        }
+    }
+
+    public func fetchBangumi(id: String, language: MetadataLanguage) async throws -> DlsiteWork {
+        let cleanID = DirectWorkReference.parseBangumiID(id) ?? id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanID.isEmpty, cleanID.allSatisfy(\.isNumber) else {
+            throw MetadataFailure(L10n.string("无效的 Bangumi 条目编号。"))
+        }
+        try await waitSlot(for: .bangumi)
+        let url = URL(string: "https://api.bgm.tv/v0/subjects/\(cleanID)")!
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(Self.bangumiUserAgent, forHTTPHeaderField: "User-Agent")
+        let (data, http) = try await send(request)
+        guard (200...299).contains(http.statusCode) else {
+            throw MetadataFailure(String(format: L10n.string("读取 Bangumi 作品详情失败（HTTP %lld）。"), Int64(http.statusCode)))
+        }
+        return try Self.parseBangumiSubject(data, id: cleanID, language: language)
+    }
+
+    public static func parseBangumiSubject(_ data: Data, id: String, language: MetadataLanguage) throws -> DlsiteWork {
+        guard let obj = try? JSONDecoder().decode(JSONValue.self, from: data).objectValue else {
+            throw MetadataFailure(L10n.string("Bangumi 返回的数据格式无效。"))
+        }
+        let name = obj["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let nameCN = obj["name_cn"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let preferCN = language == .simplifiedChinese || language == .traditionalChinese
+        let title = preferCN ? (nameCN.isEmpty ? name : nameCN) : (name.isEmpty ? nameCN : name)
+        guard !title.isEmpty else {
+            throw MetadataFailure(L10n.string("Bangumi 条目缺少作品标题。"))
+        }
+
+        let summary = obj["summary"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let releaseDate = obj["date"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cover = obj["images"]?.objectValue?["large"]?.stringValue
+            ?? obj["images"]?.objectValue?["common"]?.stringValue
+            ?? obj["images"]?.objectValue?["medium"]?.stringValue
+
+        var tags: [String] = []
+        if let rawTags = obj["tags"]?.arrayValue {
+            for item in rawTags.prefix(16) {
+                if let tagName = item.objectValue?["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !tagName.isEmpty {
+                    tags.append(tagName)
+                }
+            }
+        }
+
+        var circle: String?
+        if let infobox = obj["infobox"]?.arrayValue {
+            for row in infobox {
+                guard let key = row.objectValue?["key"]?.stringValue else { continue }
+                if ["开发", "发行", "制作", "社团", "开发商"].contains(key) {
+                    if let str = row.objectValue?["value"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty {
+                        circle = str
+                        break
+                    }
+                }
+            }
+        }
+
+        var work = DlsiteWork(
+            rj: "",
+            title: title,
+            titleSub: (name != title && !name.isEmpty) ? name : nil,
+            circle: circle,
+            coverUrl: cover,
+            workType: inferWorkType(from: tags),
+            description: summary?.isEmpty == true ? nil : summary,
+            fetchedAt: ISO8601.now(),
+            releaseDate: releaseDate?.isEmpty == true ? nil : releaseDate,
+            tags: DLsitePageData.unique(tags)
+        )
+        work.source = "bangumi"
+        work.externalID = id
+        work.sourceURLs = ["https://bgm.tv/subject/\(id)"]
+        work.metadataLanguage = preferCN && !nameCN.isEmpty ? MetadataLanguage.simplifiedChinese.rawValue : MetadataLanguage.japanese.rawValue
+        return work
     }
 
     private static func inferWorkType(from tags: [String]) -> String? {

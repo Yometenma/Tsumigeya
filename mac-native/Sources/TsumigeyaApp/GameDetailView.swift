@@ -840,6 +840,7 @@ struct GameDetailView: View {
     private var overviewSection: some View {
         VStack(alignment: .leading, spacing: 20) {
             inlineCategoryBar
+            MacGameUserNoteCard(gameID: game.id)
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -1016,5 +1017,74 @@ struct GameDetailView: View {
     private func shortLanguageName(_ code: String) -> String {
         ["JPN": L("日语"), "ENG": L("英语"), "CHI_HANS": L("简中"), "CHI_HANT": L("繁中"),
          "CHI": L("中文"), "KO_KR": L("韩语")][code] ?? code
+    }
+}
+
+private struct MacGameUserNoteCard: View {
+    @Environment(AppStore.self) private var store: AppStore
+    let gameID: String
+
+    @State private var status: GamePlayStatus = .untracked
+    @State private var noteDraft = ""
+    @State private var savedHint = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(L("游玩状态与笔记"))
+                    .font(.system(size: 13.5, weight: .semibold))
+                Spacer()
+                if savedHint {
+                    Text(L("已保存"))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+                Picker("", selection: $status) {
+                    ForEach(GamePlayStatus.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 320)
+                .onChange(of: status) { _, newValue in
+                    persist(status: newValue, note: noteDraft)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 8) {
+                TextField(L("记录通关进度、卡关提示或个人感想…"), text: $noteDraft, axis: .vertical)
+                    .lineLimit(2...4)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption)
+
+                Button(L("保存笔记")) {
+                    persist(status: status, note: noteDraft)
+                    savedHint = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(12)
+        .background(Color.tsumigeyaCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.tsumigeyaCardStroke, lineWidth: 1)
+        )
+        .task(id: gameID) {
+            let existing = store.userNote(for: gameID)
+            status = existing.status
+            noteDraft = existing.note
+            savedHint = false
+        }
+    }
+
+    private func persist(status: GamePlayStatus, note: String) {
+        var entry = store.userNotes[gameID] ?? GameUserNote()
+        entry.status = status
+        entry.note = note
+        entry.updatedAt = ISO8601DateFormatter().string(from: Date())
+        store.saveUserNote(entry, for: gameID)
     }
 }

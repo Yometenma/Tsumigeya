@@ -40,6 +40,7 @@ struct MetadataLookupSheet: View {
                         Text("Steam").tag(MetadataProviderKind.steam)
                         Text("VNDB").tag(MetadataProviderKind.vndb)
                         Text("itch.io").tag(MetadataProviderKind.itch)
+                        Text("Bangumi").tag(MetadataProviderKind.bangumi)
                     }
                     .pickerStyle(.segmented)
 

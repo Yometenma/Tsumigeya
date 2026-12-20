@@ -19,6 +19,7 @@ final class IOSAppStore {
     var assignments: CategoryAssignments = [:]
     var metadataByGameID: [String: GameDlsiteMeta] = [:]
     var playStats: [String: PlayStatsRecord] = [:]
+    var userNotes: [String: GameUserNote] = [:]
 
     enum LibrarySortMode: String, CaseIterable, Identifiable {
         case defaultOrder
@@ -232,8 +233,20 @@ final class IOSAppStore {
         metadataByGameID = snapshot.searchMetadata
         playStats = snapshot.playStats
         isLoading = false
+        userNotes = GameUserNotesStore.loadAll(dataDir: dataDir)
         if let activeCategory, categories[activeCategory] == nil {
             self.activeCategory = nil
+        }
+    }
+
+    func saveUserNote(_ note: GameUserNote, for gameID: String) {
+        guard !dataDir.isEmpty else { return }
+        if GameUserNotesStore.save(gameID: gameID, entry: note, dataDir: dataDir) {
+            if note.isEmpty {
+                userNotes.removeValue(forKey: gameID)
+            } else {
+                userNotes[gameID] = note
+            }
         }
     }
 

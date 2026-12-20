@@ -34,6 +34,7 @@ struct ManualRJSheet: View {
                 Text("Steam").tag(MetadataProviderKind.steam)
                 Text("VNDB").tag(MetadataProviderKind.vndb)
                 Text("itch.io").tag(MetadataProviderKind.itch)
+                Text("Bangumi").tag(MetadataProviderKind.bangumi)
                 Text(L("AI／手动")).tag(MetadataProviderKind.aiManual)
             }
             .pickerStyle(.segmented)
@@ -153,6 +154,7 @@ struct ManualRJSheet: View {
         case .steam: return L("游戏名 / Steam 商店链接 / steam:AppID")
         case .vndb: return L("作品名 / VNDB 编号（如 v17）/ VNDB 链接")
         case .itch: return L("游戏名 / itch.io 作品链接（https://作者.itch.io/作品）")
+        case .bangumi: return L("作品名 / Bangumi 编号（如 bgm:12345）/ bgm.tv 链接")
         case .aiManual: return ""
         }
     }
@@ -167,6 +169,8 @@ struct ManualRJSheet: View {
             return L("输入作品名、v 编号或 VNDB 链接。")
         case .itch:
             return L("输入游戏名或 itch.io 作品链接。")
+        case .bangumi:
+            return L("输入作品名、bgm:编号 或 bgm.tv 条目链接。")
         case .aiManual:
             return ""
         }
@@ -342,6 +346,7 @@ struct ManualRJSheet: View {
             case "steam": provider = .steam
             case "vndb": provider = .vndb
             case "itch": provider = .itch
+            case "bangumi": provider = .bangumi
             case "external", "manual": provider = .aiManual
             default: provider = .dlsite
             }
@@ -411,6 +416,9 @@ struct ManualRJSheet: View {
             case .itch(let url):
                 provider = .itch
                 store.fetchNativeProvider(gameId: gameId, provider: .itch, externalID: url, preview: true)
+            case .bangumi(let id):
+                provider = .bangumi
+                store.fetchNativeProvider(gameId: gameId, provider: .bangumi, externalID: id, preview: true)
             }
             return
         }
@@ -433,6 +441,8 @@ struct ManualRJSheet: View {
             store.searchNativeProvider(gameId: gameId, provider: .vndb, keyword: input)
         case .itch:
             store.searchNativeProvider(gameId: gameId, provider: .itch, keyword: input)
+        case .bangumi:
+            store.searchNativeProvider(gameId: gameId, provider: .bangumi, keyword: input)
         case .aiManual:
             break
         }

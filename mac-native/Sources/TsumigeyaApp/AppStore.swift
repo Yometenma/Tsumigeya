@@ -115,6 +115,26 @@ final class AppStore {
     var xunityDeployingGames: Set<String> = []
     var xunityBridgePort: UInt16 = 0
     @ObservationIgnored var xunityBridgeServer: XUnityBridgeServer?
+    var userNotes: [String: GameUserNote] = [:]
+
+    func userNote(for gameID: String) -> GameUserNote {
+        if let cached = userNotes[gameID] { return cached }
+        guard !dataDir.isEmpty else { return GameUserNote() }
+        let loaded = GameUserNotesStore.loadAll(dataDir: dataDir)
+        userNotes = loaded
+        return loaded[gameID] ?? GameUserNote()
+    }
+
+    func saveUserNote(_ note: GameUserNote, for gameID: String) {
+        guard !dataDir.isEmpty else { return }
+        if GameUserNotesStore.save(gameID: gameID, entry: note, dataDir: dataDir) {
+            if note.isEmpty {
+                userNotes.removeValue(forKey: gameID)
+            } else {
+                userNotes[gameID] = note
+            }
+        }
+    }
     var wineRuntimeProgress: [String: WineRuntimeInstallProgress] = [:]
     var wineRuntimeErrors: [String: String] = [:]
     var wineResettingGames: Set<String> = []

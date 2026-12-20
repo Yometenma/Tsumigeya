@@ -44,7 +44,7 @@ extension AppStore {
             fetchMeta(gameId: gameId, rj: work.rj, refresh: true, category: work.category)
         } else if let source = work.source,
                   let provider = MetadataProviderKind(rawValue: source),
-                  [.steam, .vndb, .itch].contains(provider),
+                  [.steam, .vndb, .itch, .bangumi].contains(provider),
                   let externalID = work.externalID ?? work.sourceURLs.first {
             fetchNativeProvider(gameId: gameId, provider: provider, externalID: externalID, preview: false)
         }

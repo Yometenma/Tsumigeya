@@ -47,6 +47,8 @@ struct GameDetailView: View {
                                 .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
                         )
                     }
+
+                    IOSGameUserNoteCard(store: store, gameID: game.id)
                 }
                 .padding()
             }
@@ -384,5 +386,74 @@ private struct ZoomableArtworkImage: View {
         .task(id: coverURL) {
             image = await ArtworkCache.shared.image(for: coverURL, dataDir: dataDir)
         }
+    }
+}
+
+private struct IOSGameUserNoteCard: View {
+    @Bindable var store: IOSAppStore
+    let gameID: String
+
+    @State private var status: GamePlayStatus = .untracked
+    @State private var noteDraft = ""
+    @State private var savedHint = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("游玩状态与笔记"))
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if savedHint {
+                    Text(L("已保存"))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+            }
+
+            Picker(L("游玩状态"), selection: $status) {
+                ForEach(GamePlayStatus.allCases) { item in
+                    Text(item.title).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: status) { _, newValue in
+                persist(status: newValue, note: noteDraft)
+            }
+
+            TextField(L("记录通关进度、卡关提示或个人感想…"), text: $noteDraft, axis: .vertical)
+                .lineLimit(2...5)
+                .textFieldStyle(.roundedBorder)
+                .font(.footnote)
+
+            HStack {
+                Spacer()
+                Button(L("保存笔记")) {
+                    persist(status: status, note: noteDraft)
+                    savedHint = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(14)
+        .background(IOSTheme.cardBackground, in: RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius)
+                .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
+        )
+        .task(id: gameID) {
+            let existing = store.userNotes[gameID] ?? GameUserNote()
+            status = existing.status
+            noteDraft = existing.note
+            savedHint = false
+        }
+    }
+
+    private func persist(status: GamePlayStatus, note: String) {
+        var entry = store.userNotes[gameID] ?? GameUserNote()
+        entry.status = status
+        entry.note = note
+        entry.updatedAt = ISO8601DateFormatter().string(from: Date())
+        store.saveUserNote(entry, for: gameID)
     }
 }
