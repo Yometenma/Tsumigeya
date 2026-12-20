@@ -93,9 +93,16 @@ enum GameImportService {
             let safeFolderName = sanitizeFolderName(baseName.isEmpty ? "Game" : baseName)
             let targetDir = uniqueDestination(named: safeFolderName, in: gamesRootDirectory)
 
-            if !isDir.boolValue && sourceURL.pathExtension.lowercased() == "zip" {
+            let ext = sourceURL.pathExtension.lowercased()
+            if !isDir.boolValue && (ext == "zip" || ext == "7z") {
                 try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
-                if let err = ZipReader.extract(archive: sourceURL.path, to: targetDir.path, fileManager: fm) {
+                let err: String?
+                if ext == "7z" {
+                    err = SevenZipReader.extract(archive: sourceURL.path, to: targetDir.path, fileManager: fm)
+                } else {
+                    err = ZipReader.extract(archive: sourceURL.path, to: targetDir.path, fileManager: fm)
+                }
+                if let err {
                     try? fm.removeItem(at: targetDir)
                     throw GameImportError.zipExtractFailed(err)
                 }
@@ -108,7 +115,7 @@ enum GameImportService {
                 }
             } else {
                 // 单文件（例如单独选了 index.html / Game.exe）取其父目录或报错
-                throw GameImportError.copyFailed(L("请选择完整的游戏文件夹或 .zip 压缩包。"))
+                throw GameImportError.copyFailed(L("请选择完整的游戏文件夹、.zip 或 .7z 压缩包。"))
             }
 
             let detected = detectCandidate(at: targetDir, fallbackTitle: baseName.isEmpty ? targetDir.lastPathComponent : baseName)

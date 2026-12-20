@@ -15,9 +15,16 @@ let package = Package(
         .executable(name: "tsumigeya-cli", targets: ["TsumigeyaCLI"]),
         .executable(name: "Tsumigeya", targets: ["TsumigeyaApp"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/tsolomko/SWCompression.git", from: "4.8.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.6.0"),
+    ],
     targets: [
         .target(
             name: "TsumigeyaCore",
+            dependencies: [
+                .product(name: "SWCompression", package: "SWCompression"),
+            ],
             path: "Sources/TsumigeyaCore",
             resources: [
                 .copy("Resources/Assist"),
@@ -33,7 +40,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "TsumigeyaApp",
-            dependencies: ["TsumigeyaCore"],
+            dependencies: [
+                "TsumigeyaCore",
+                .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
+            ],
             path: "Sources/TsumigeyaApp",
             // 界面文案的英文与日文表。放在 executable target 里，SwiftUI 的 Text
             // 才能通过 Bundle.main 找到（打包脚本会把 .lproj 平铺到 Contents/Resources）。

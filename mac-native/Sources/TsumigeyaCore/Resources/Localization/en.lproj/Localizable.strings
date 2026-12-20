@@ -711,3 +711,8 @@
 "已通关" = "Completed";
 "搁置" = "On Hold";
 "未在目录或未加密 XP3 归档中找到可提取的 KAG (.ks) 台词。" = "No extractable KAG (.ks) dialogue found in loose files or unencrypted XP3 archives.";
+
+"无法打开 .7z 压缩包（文件可能已损坏或需要解压密码）。" = "Could not open .7z archive (file may be corrupted or password-protected).";
+".7z 归档条目数量超出安全限制。" = ".7z archive entry count exceeds safety limit.";
+".7z 压缩包解压失败（请检查密码是否正确或磁盘空间是否充足）。" = "Failed to extract .7z archive (check password or available disk space).";
+"解压 .7z 失败：%@" = "Failed to extract .7z archive: %@";

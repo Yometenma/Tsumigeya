@@ -110,7 +110,7 @@ struct LibraryView: View {
             }
             .fileImporter(
                 isPresented: $showFileImporter,
-                allowedContentTypes: [.folder, .zip],
+                allowedContentTypes: [.folder, .zip] + (UTType(filenameExtension: "7z").map { [$0] } ?? []),
                 allowsMultipleSelection: false
             ) { result in
                 if case .success(let urls) = result, let first = urls.first {

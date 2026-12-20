@@ -57,6 +57,11 @@ struct TsumigeyaApp: App {
                 Button(L("关于 Tsumigeya")) {
                     AboutPanel.show()
                 }
+                Button(L("检查更新…")) {
+                    if !SparkleUpdaterBridge.shared.checkForUpdates() {
+                        store.checkForUpdates()
+                    }
+                }
             }
             CommandGroup(after: .newItem) {
                 Button(L("添加游戏…")) {
