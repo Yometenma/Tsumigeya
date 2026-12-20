@@ -6,6 +6,7 @@ struct GameWebView: UIViewRepresentable {
     let url: URL
     let sessionToken: String
     let enableRMSaveBridge: Bool
+    var enableWasmSaveBridge: Bool = false
     let enableAssistBridge: Bool
     let webViewRef: WebViewControllerBox
     let onRequestClose: () -> Void
@@ -30,6 +31,9 @@ struct GameWebView: UIViewRepresentable {
         userContent.addUserScript(tokenScript)
 
         if enableRMSaveBridge, let script = Self.loadBundledScript("rm-save-bridge") {
+            userContent.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        if enableWasmSaveBridge, let script = Self.loadBundledScript("wasm-save-bridge") {
             userContent.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         if enableAssistBridge, let script = Self.loadBundledScript("ios-assist-bridge") {
@@ -127,6 +131,10 @@ final class WebViewControllerBox {
 
     func reload() {
         webView?.reload()
+    }
+
+    func flushWasmSaves() {
+        webView?.evaluateJavaScript("window.__tsumigeyaFlushWasmSaves && window.__tsumigeyaFlushWasmSaves();", completionHandler: nil)
     }
 
     func applyDisplay(mode: String, scale: Double) {

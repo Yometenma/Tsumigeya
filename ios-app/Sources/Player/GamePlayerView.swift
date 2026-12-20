@@ -48,6 +48,7 @@ struct GamePlayerView: View {
                         url: launchURL,
                         sessionToken: server.sessionToken,
                         enableRMSaveBridge: isRPGMakerMode,
+                        enableWasmSaveBridge: isWasmSaveBridgeMode,
                         enableAssistBridge: isAssistEnabledMode,
                         webViewRef: webViewBox,
                         onRequestClose: { closePlayer() },
@@ -114,6 +115,13 @@ struct GamePlayerView: View {
     private var isRPGMakerMode: Bool {
         if case .webRPGMaker = session.mode { return true }
         return false
+    }
+
+    private var isWasmSaveBridgeMode: Bool {
+        switch session.mode {
+        case .renPyWasm, .godotWasm: return true
+        default: return false
+        }
     }
 
     private var isAssistEnabledMode: Bool {
@@ -247,6 +255,8 @@ struct GamePlayerView: View {
         var renPyGameZip: URL?
         var godotDir: URL?
         var godotPack: GodotPackInfo?
+        var ruffleDir: URL?
+        var ruffleSWF: String?
         var asarURL: URL?
 
         switch session.mode {
@@ -283,6 +293,11 @@ struct GamePlayerView: View {
             entryPath = "/__tsumigeya__/godot/index.html"
             godotDir = await GodotWebRuntimeManager.shared.runtimeDirectory(slot: pack.runtimeSlot, dataDir: store.dataDir)
             godotPack = pack
+        case .ruffleWasm(let gameDir, let swfFile):
+            contentRoot = gameDir
+            entryPath = "/__tsumigeya__/ruffle/index.html"
+            ruffleDir = await RuffleWebRuntimeManager.shared.runtimeDirectory(dataDir: store.dataDir)
+            ruffleSWF = swfFile
         case .native, .unavailable:
             return
         }
@@ -299,6 +314,8 @@ struct GamePlayerView: View {
             renPyGameZipURL: renPyGameZip,
             godotRuntimeDir: godotDir,
             godotPackInfo: godotPack,
+            ruffleRuntimeDir: ruffleDir,
+            ruffleSWFFile: ruffleSWF,
             asarArchiveURL: asarURL,
             preferredPort: LocalGameServer.stablePort(for: gameRecord.id),
             onMissingTexts: { missing in
@@ -323,10 +340,20 @@ struct GamePlayerView: View {
         ).dir {
             return URL(fileURLWithPath: detected, isDirectory: true)
         }
-        return contentRoot.appendingPathComponent("save", isDirectory: true)
+        switch session.mode {
+        case .renPyWasm:
+            return contentRoot.appendingPathComponent("game/saves", isDirectory: true)
+        case .godotWasm:
+            return contentRoot.appendingPathComponent("saves", isDirectory: true)
+        default:
+            return contentRoot.appendingPathComponent("save", isDirectory: true)
+        }
     }
 
     private func closePlayer() {
+        if isWasmSaveBridgeMode {
+            webViewBox.flushWasmSaves()
+        }
         server?.stop()
         server = nil
         Task { await store.finishActiveSession() }

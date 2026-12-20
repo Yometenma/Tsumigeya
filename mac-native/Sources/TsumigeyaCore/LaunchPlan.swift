@@ -251,7 +251,16 @@ public enum LaunchPlanner {
         }
 
         var appFolder = ctx.folder
-        if NwjsAppShim.requiresRepair(folder: ctx.folder) {
+        if engine == "tyrano", NwjsAppShim.isTyranoAsarGame(folder: ctx.folder) {
+            if performPreparation {
+                guard let shim = NwjsAppShim.ensureAsarApp(dataDir: ctx.dataDir, folder: ctx.folder) else {
+                    return .failure(.spawnFailed(message: L10n.string("准备 Tyrano ASAR 启动缓存失败，请确认 resources/app.asar 完整可读。")))
+                }
+                appFolder = shim
+            } else {
+                appFolder = NwjsAppShim.appDir(dataDir: ctx.dataDir, folder: ctx.folder)
+            }
+        } else if NwjsAppShim.requiresRepair(folder: ctx.folder) {
             if performPreparation {
                 if let shim = NwjsAppShim.ensure(dataDir: ctx.dataDir, folder: ctx.folder) {
                     appFolder = shim

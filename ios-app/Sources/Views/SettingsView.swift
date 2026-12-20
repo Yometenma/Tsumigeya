@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Bindable var store: IOSAppStore
     @State private var apiKeyDraft = ""
     @State private var keySavedHint = false
+    @State private var showLanTransfer = false
 
     var body: some View {
         NavigationStack {
@@ -79,6 +80,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Section(L("双端互通")) {
+                    Button {
+                        showLanTransfer = true
+                    } label: {
+                        Label(L("局域网互传（Mac ↔ iOS）"), systemImage: "wifi")
+                    }
+                }
+
                 Section(L("版本与更新")) {
                     HStack {
                         Text(L("当前版本"))
@@ -132,6 +141,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(L("设置"))
+            .sheet(isPresented: $showLanTransfer) {
+                LanTransferSheet(store: store)
+            }
             .onAppear {
                 apiKeyDraft = store.translationAPIKey
             }

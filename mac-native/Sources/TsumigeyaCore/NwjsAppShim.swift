@@ -151,9 +151,122 @@ public enum NwjsAppShim {
         return shim
     }
 
+    /// Electron Tyrano ASAR 缓存标记文件，用于判断派生目录是否可安全跳过重复解包及安全清理。
+    public static let asarStampFilename = ".tsumigeya-asar-stamp"
+
+    /// 判断目录是否为未解包的 Electron Tyrano `.asar` 作品（根目录无已展开 `tyrano/`）。
+    public static func isTyranoAsarGame(
+        folder: String, fileManager: FileManager = .default
+    ) -> Bool {
+        let root = URL(fileURLWithPath: folder)
+        let looseTyrano = root.appendingPathComponent("tyrano").path
+        var isDir: ObjCBool = false
+        if fileManager.fileExists(atPath: looseTyrano, isDirectory: &isDir), isDir.boolValue {
+            return false
+        }
+        guard let asarURL = AsarArchive.locateAppAsar(in: root, fileManager: fileManager),
+              let archive = try? AsarArchive.inspect(at: asarURL) else {
+            return false
+        }
+        return archive.isTyranoArchive
+    }
+
+    /// 为 Electron Tyrano `.asar` 作品准备 NW.js 兼容缓存目录（不改动游戏原文件）。
+    /// 幂等：依据 `app.asar` 路径、大小与修改时间生成 stamp，一致时直接复用缓存。
+    public static func ensureAsarApp(
+        dataDir: String, folder: String, fileManager: FileManager = .default
+    ) -> String? {
+        let fm = fileManager
+        let root = URL(fileURLWithPath: folder)
+        guard let asarURL = AsarArchive.locateAppAsar(in: root, fileManager: fm) else {
+            return nil
+        }
+
+        let attrs = try? fm.attributesOfItem(atPath: asarURL.path)
+        let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        let modTime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let stamp = Data("\(asarURL.path)|\(fileSize)|\(Int64(modTime))\n".utf8)
+
+        let shim = appDir(dataDir: dataDir, folder: folder)
+        let shimURL = URL(fileURLWithPath: shim, isDirectory: true)
+        let stampURL = shimURL.appendingPathComponent(asarStampFilename)
+        let manifestURL = shimURL.appendingPathComponent("package.json")
+
+        if fm.contents(atPath: stampURL.path) == stamp,
+           fm.fileExists(atPath: manifestURL.path) {
+            return shim
+        }
+
+        do {
+            if fm.fileExists(atPath: shim) {
+                try fm.removeItem(atPath: shim)
+            }
+            try fm.createDirectory(at: shimURL, withIntermediateDirectories: true)
+            _ = try AsarArchive.extract(archive: asarURL, to: shimURL, fileManager: fm)
+
+            // 链接同名 `app.asar.unpacked` 中的未打包资源
+            let unpackedURL = URL(fileURLWithPath: asarURL.path + ".unpacked", isDirectory: true)
+            var isUnpackedDir: ObjCBool = false
+            if fm.fileExists(atPath: unpackedURL.path, isDirectory: &isUnpackedDir), isUnpackedDir.boolValue {
+                linkUnpackedEntries(from: unpackedURL, to: shimURL, fileManager: fm)
+            }
+
+            // 生成 NW.js 可加载的 package.json（Electron 的 main 通常是 main.js，需指向 HTML 入口）
+            var manifest: [String: Any] = [:]
+            if let existingData = fm.contents(atPath: manifestURL.path),
+               let parsed = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any] {
+                manifest = parsed
+            }
+            if !isValidAppName(manifest["name"]) {
+                manifest["name"] = appName(for: folder)
+            }
+            let currentMain = (manifest["main"] as? String ?? "").lowercased()
+            if !currentMain.hasSuffix(".html") && !currentMain.hasSuffix(".htm") {
+                manifest["main"] = resolveAsarEntryHTML(in: shimURL, fileManager: fm)
+            }
+            let payload = try JSONSerialization.data(
+                withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+            try payload.write(to: manifestURL, options: .atomic)
+            try stamp.write(to: stampURL, options: .atomic)
+            return shim
+        } catch {
+            try? fm.removeItem(at: shimURL)
+            return nil
+        }
+    }
+
+    private static func resolveAsarEntryHTML(in shimURL: URL, fileManager: FileManager) -> String {
+        for candidate in ["index.html", "www/index.html", "index.htm"] {
+            if fileManager.fileExists(atPath: shimURL.appendingPathComponent(candidate).path) {
+                return candidate
+            }
+        }
+        return "index.html"
+    }
+
+    private static func linkUnpackedEntries(
+        from sourceDir: URL, to destDir: URL, fileManager: FileManager
+    ) {
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: sourceDir, includingPropertiesForKeys: [.isDirectoryKey], options: []
+        ) else { return }
+        for item in items {
+            let dest = destDir.appendingPathComponent(item.lastPathComponent)
+            var isDir: ObjCBool = false
+            let sourceIsDir = fileManager.fileExists(atPath: item.path, isDirectory: &isDir) && isDir.boolValue
+            if sourceIsDir, fileManager.fileExists(atPath: dest.path, isDirectory: &isDir), isDir.boolValue {
+                linkUnpackedEntries(from: item, to: dest, fileManager: fileManager)
+                continue
+            }
+            if !fileManager.fileExists(atPath: dest.path) {
+                try? fileManager.createSymbolicLink(at: dest, withDestinationURL: item)
+            }
+        }
+    }
+
     /// 删除游戏时清掉它的兼容目录。兼容目录是可再生的派生产物（只有补过 name 的清单和符号链接），
     /// 不含用户数据，留着会在 `nwjs-apps/` 里堆成垃圾。
-    /// 只在「目录里全是链接 + package.json」时才删：万一用户在数据目录里手放了真实文件，
+    /// 只在「目录里全是链接 + package.json」或带 ASAR 缓存标记时才删：万一用户在数据目录里手放了真实文件，
     /// 宁可留一个目录也不误删。
     public static func removeCache(
         dataDir: String, folder: String, fileManager: FileManager = .default
@@ -161,6 +274,11 @@ public enum NwjsAppShim {
         let fm = fileManager
         let shim = appDir(dataDir: dataDir, folder: folder)
         guard shim.hasPrefix(root(dataDir: dataDir) + "/") else { return }
+        let stampPath = (shim as NSString).appendingPathComponent(asarStampFilename)
+        if fm.fileExists(atPath: stampPath) {
+            try? fm.removeItem(atPath: shim)
+            return
+        }
         guard let entries = try? fm.contentsOfDirectory(atPath: shim) else { return }
         for entry in entries {
             let path = (shim as NSString).appendingPathComponent(entry)

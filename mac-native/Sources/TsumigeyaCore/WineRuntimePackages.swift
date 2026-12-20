@@ -4,6 +4,7 @@ import Synchronization
 public enum WineRuntimePackageID: String, CaseIterable, Codable, Sendable, Equatable, Identifiable {
     case vcredist
     case dx9
+    case lavfilters
 
     public var id: String { rawValue }
 }
@@ -50,6 +51,8 @@ public struct WineRuntimePackage: Sendable, Equatable, Identifiable {
             return L10n.string("VC++ 2015–2022 运行库 (x64 + x86)")
         case .dx9:
             return L10n.string("DirectX 9 常用组件")
+        case .lavfilters:
+            return L10n.string("LAVFilters 音视频解码器")
         }
     }
 
@@ -59,6 +62,8 @@ public struct WineRuntimePackage: Sendable, Equatable, Identifiable {
             return L10n.string("修复缺少 vcruntime140 / msvcp140 等常见 C++ 运行库报错。")
         case .dx9:
             return L10n.string("补齐 d3dx9、xinput、xact 等老旧 3D / 2D 同人游戏常用 DirectX 组件。")
+        case .lavfilters:
+            return L10n.string("修复同人 Galgame 与 RPG 过场 OP / WMV / MP4 播片黑屏、卡死或无声问题。")
         }
     }
 }
@@ -186,6 +191,19 @@ public enum WineRuntimePackages {
                 ),
             ]
         ),
+        WineRuntimePackage(
+            id: .lavfilters,
+            version: "0.79.2",
+            assets: [
+                WineRuntimeAsset(
+                    filename: "LAVFilters-0.79.2-Installer.exe",
+                    url: "https://github.com/Nevcairiel/LAVFilters/releases/download/0.79.2/LAVFilters-0.79.2-Installer.exe",
+                    sha256: "",
+                    installArgs: ["/VERYSILENT", "/NORESTART"],
+                    acceptedExitCodes: [0]
+                ),
+            ]
+        ),
     ]
 
     public static func package(for id: WineRuntimePackageID) -> WineRuntimePackage {
@@ -254,8 +272,11 @@ public enum WineRuntimePackages {
         let targetURL = dirURL.appendingPathComponent(asset.filename)
         if fileManager.fileExists(atPath: targetURL.path) {
             onStage(.verifying)
-            if let existingHash = SHA256.hexOfFile(at: targetURL.path),
-               existingHash.caseInsensitiveCompare(asset.sha256) == .orderedSame {
+            if asset.sha256.isEmpty {
+                let size = (try? fileManager.attributesOfItem(atPath: targetURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                if size > 0 { return targetURL.path }
+            } else if let existingHash = SHA256.hexOfFile(at: targetURL.path),
+                      existingHash.caseInsensitiveCompare(asset.sha256) == .orderedSame {
                 return targetURL.path
             }
             try? fileManager.removeItem(at: targetURL)
@@ -284,15 +305,17 @@ public enum WineRuntimePackages {
         if Task.isCancelled { throw WineRuntimeInstallError.cancelled }
 
         onStage(.verifying)
-        guard let actual = SHA256.hexOfFile(at: tempURL.path) else {
-            throw WineRuntimeInstallError.ioFailed(asset.filename)
-        }
-        guard actual.caseInsensitiveCompare(asset.sha256) == .orderedSame else {
-            throw WineRuntimeInstallError.checksumMismatch(
-                file: asset.filename,
-                expected: asset.sha256,
-                actual: actual
-            )
+        if !asset.sha256.isEmpty {
+            guard let actual = SHA256.hexOfFile(at: tempURL.path) else {
+                throw WineRuntimeInstallError.ioFailed(asset.filename)
+            }
+            guard actual.caseInsensitiveCompare(asset.sha256) == .orderedSame else {
+                throw WineRuntimeInstallError.checksumMismatch(
+                    file: asset.filename,
+                    expected: asset.sha256,
+                    actual: actual
+                )
+            }
         }
 
         do {

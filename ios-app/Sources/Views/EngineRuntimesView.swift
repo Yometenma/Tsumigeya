@@ -28,13 +28,14 @@ struct EngineRuntimesView: View {
         var count = 3
         if store.isEasyRPGInstalled { count += 1 }
         if store.isRenPyWebInstalled { count += 1 }
+        if store.isRuffleWebInstalled { count += 1 }
         count += store.installedGodotWebSlots.count
         count += NativeEngineKind.allCases.filter { NativeRuntimeBridge.isLinked($0) }.count
         return count
     }
 
     private var totalSupportedRuntimeCount: Int {
-        5 + GodotWebRuntimeSlot.allCases.count + NativeEngineKind.allCases.count
+        6 + GodotWebRuntimeSlot.allCases.count + NativeEngineKind.allCases.count
     }
 
     var body: some View {
@@ -90,6 +91,9 @@ struct EngineRuntimesView: View {
                     let showRenPyWeb = activeFilter == .all
                         || (activeFilter == .ready && store.isRenPyWebInstalled)
                         || (activeFilter == .optional && !store.isRenPyWebInstalled)
+                    let showRuffleWeb = activeFilter == .all
+                        || (activeFilter == .ready && store.isRuffleWebInstalled)
+                        || (activeFilter == .optional && !store.isRuffleWebInstalled)
                     let visibleGodotSlots = GodotWebRuntimeSlot.allCases.filter { slot in
                         let installed = store.isGodotWebInstalled(slot)
                         switch activeFilter {
@@ -100,7 +104,7 @@ struct EngineRuntimesView: View {
                         }
                     }
 
-                    if showEasyRPG || showRenPyWeb || !visibleGodotSlots.isEmpty {
+                    if showEasyRPG || showRenPyWeb || showRuffleWeb || !visibleGodotSlots.isEmpty {
                         runtimeSection(
                             title: L("按需下载"),
                             subtitle: L("首次使用对应作品前下载一次即可")
@@ -110,6 +114,9 @@ struct EngineRuntimesView: View {
                             }
                             if showRenPyWeb {
                                 renPyWebCard
+                            }
+                            if showRuffleWeb {
+                                ruffleWebCard
                             }
                             ForEach(visibleGodotSlots) { slot in
                                 godotWebCard(for: slot)
@@ -388,6 +395,65 @@ struct EngineRuntimesView: View {
                     Task { await store.downloadRenPyWebRuntime() }
                 } label: {
                     Label(L("下载 Ren'Py 运行时"), systemImage: "arrow.down.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var ruffleWebCard: some View {
+        RuntimeCard(
+            icon: "bolt.circle.fill",
+            iconTint: .orange,
+            title: "Ruffle (Flash)",
+            subtitle: "Adobe Flash .swf (WASM)",
+            description: L("开源 Flash 模拟器 WebAssembly 版，支持运行经典 .swf 同人作品。"),
+            badge: store.isRuffleWebInstalled
+                ? IOSStatusBadge(text: L("就绪"), icon: "checkmark.circle.fill", tone: .ready)
+                : IOSStatusBadge(text: L("需下载"), icon: "arrow.down.circle", tone: .downloadable),
+            capabilities: [L("SWF 直跑"), L("触屏控制")],
+            libraryCount: store.gameCount(forCanonicalEngines: ["ruffle"])
+        ) {
+            Divider()
+                .padding(.vertical, 2)
+
+            if store.isDownloadingRuffleWeb {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(L("正在下载 Ruffle 运行时…"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int((store.ruffleWebDownloadProgress * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+                    ProgressView(value: store.ruffleWebDownloadProgress)
+                        .tint(IOSTheme.accent)
+                }
+            } else if store.isRuffleWebInstalled {
+                HStack {
+                    Text(L("已缓存到本地，可离线运行"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(role: .destructive) {
+                        Task { await store.removeRuffleWebRuntime() }
+                    } label: {
+                        Label(L("清理缓存"), systemImage: "trash")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else {
+                Button {
+                    Task { await store.downloadRuffleWebRuntime() }
+                } label: {
+                    Label(L("下载 Ruffle 运行时"), systemImage: "arrow.down.circle.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)

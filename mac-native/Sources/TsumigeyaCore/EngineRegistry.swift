@@ -130,6 +130,9 @@ extension EngineRegistry {
         if let folder = EngineDetector.pickBestRule(exe: exe, rules: rules, fileExists: fileExists) {
             return find(folder: folder)
         }
+        if isElectronTyranoDirectory(DetectPath.gameDirForFiles(exe)) {
+            return find(folder: "tyrano")
+        }
         return fileExists(exe) && WineRuntime.isExecutable(exe) ? find(folder: "wine") : nil
     }
 
@@ -144,7 +147,20 @@ extension EngineRegistry {
         if let found = EngineDetector.pickBestRule(exe: exe, rules: magazines(manifests.filter { WineRuntime.canonicalEngine($0.key) != "wine" }), fileExists: fileExists) {
             return WineRuntime.canonicalEngine(found)
         }
+        if manifests.keys.contains(where: { WineRuntime.canonicalEngine($0) == "tyrano" }),
+           isElectronTyranoDirectory(DetectPath.gameDirForFiles(exe)) {
+            return "tyrano"
+        }
         return manifests.keys.contains("wine") && fileExists(exe) && WineRuntime.isExecutable(exe) ? "wine" : nil
+    }
+
+    private static func isElectronTyranoDirectory(_ dir: String) -> Bool {
+        let root = URL(fileURLWithPath: dir)
+        guard let asarURL = AsarArchive.locateAppAsar(in: root),
+              let archive = try? AsarArchive.inspect(at: asarURL) else {
+            return false
+        }
+        return archive.isTyranoArchive
     }
 
     /// 把 manifest 字典转成有序规则表（保持键的插入顺序对稳定性不重要，

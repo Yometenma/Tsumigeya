@@ -27,6 +27,11 @@ extension IOSAppStore {
             return
         }
 
+        if case .ruffleWasm = mode, !isRuffleWebInstalled {
+            errorBanner = L("请先在「运行库」页面下载 Ruffle Flash 运行时后再启动此 .swf 作品。")
+            return
+        }
+
         activeSession = ActivePlaySession(game: game, mode: mode, startedAt: Date())
     }
 
@@ -130,6 +135,37 @@ extension IOSAppStore {
             try await GodotWebRuntimeManager.shared.remove(slot: slot, dataDir: dataDir)
             await refreshRuntimeStatuses()
             statusBanner = L("已清理 %@ 运行时缓存。", slot.displayName)
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func downloadRuffleWebRuntime() async {
+        guard !dataDir.isEmpty, !isDownloadingRuffleWeb else { return }
+        isDownloadingRuffleWeb = true
+        ruffleWebDownloadProgress = 0
+        errorBanner = nil
+        defer { isDownloadingRuffleWeb = false }
+
+        do {
+            try await RuffleWebRuntimeManager.shared.install(dataDir: dataDir) { progress in
+                Task { @MainActor [weak self] in
+                    self?.ruffleWebDownloadProgress = progress
+                }
+            }
+            await refreshRuntimeStatuses()
+            statusBanner = L("Ruffle Flash 运行时已安装就绪。")
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func removeRuffleWebRuntime() async {
+        guard !dataDir.isEmpty else { return }
+        do {
+            try await RuffleWebRuntimeManager.shared.remove(dataDir: dataDir)
+            await refreshRuntimeStatuses()
+            statusBanner = L("已清理 Ruffle Flash 运行时缓存。")
         } catch {
             errorBanner = error.localizedDescription
         }

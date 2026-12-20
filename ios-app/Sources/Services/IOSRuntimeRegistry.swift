@@ -56,6 +56,7 @@ enum IOSPlayMode: Sendable, Equatable {
     case easyRPGWasm(gameDir: URL)
     case renPyWasm(gameDir: URL)
     case godotWasm(gameDir: URL, pack: GodotPackInfo)
+    case ruffleWasm(gameDir: URL, swfFile: String)
     case native(NativeEngineKind, gameDir: URL)
     case unavailable(reason: String)
 
@@ -72,6 +73,7 @@ enum IOSPlayMode: Sendable, Equatable {
         case .easyRPGWasm: return "EasyRPG (WASM)"
         case .renPyWasm: return "Ren'Py (WASM)"
         case .godotWasm(_, let pack): return "Godot \(pack.major) (WASM)"
+        case .ruffleWasm: return "Ruffle Flash (WASM)"
         case .native(let kind, _): return kind.displayName
         case .unavailable: return L("暂不支持运行")
         }
@@ -85,6 +87,7 @@ enum IOSPlayMode: Sendable, Equatable {
         case .easyRPGWasm: return "EasyRPG"
         case .renPyWasm: return "Ren'Py"
         case .godotWasm(_, let pack): return "Godot \(pack.major)"
+        case .ruffleWasm: return "Flash"
         case .native(let kind, _): return kind.shortName
         case .unavailable: return L("仅管理")
         }
@@ -177,7 +180,16 @@ enum IOSRuntimeRegistry {
             if let pack = GodotWebRuntimeManager.detectPack(in: folderURL) {
                 return .godotWasm(gameDir: folderURL, pack: pack)
             }
+            if let swf = RuffleWebRuntimeManager.detectSWF(in: folderURL, preferredFile: game.gamePath) {
+                return .ruffleWasm(gameDir: folderURL, swfFile: swf)
+            }
             return .unavailable(reason: L("iOS 系统限制无法运行 Wine / Windows 可执行文件；仍可在游戏库管理元数据与存档备份。"))
+
+        case "ruffle":
+            if let swf = RuffleWebRuntimeManager.detectSWF(in: folderURL, preferredFile: game.gamePath) {
+                return .ruffleWasm(gameDir: folderURL, swfFile: swf)
+            }
+            return .unavailable(reason: L("未在目录中找到可运行的 .swf Flash 文件。"))
 
         case "kirikiri":
             if NativeRuntimeBridge.isLinked(.krkrsdl2) {
@@ -194,6 +206,9 @@ enum IOSRuntimeRegistry {
             }
             if let asar = findTyranoAsar(in: folderURL) {
                 return .webTyrano(contentDir: folderURL, entryHTML: asar.entryHTML, asarURL: asar.asarURL)
+            }
+            if let swf = RuffleWebRuntimeManager.detectSWF(in: folderURL, preferredFile: game.gamePath) {
+                return .ruffleWasm(gameDir: folderURL, swfFile: swf)
             }
             return .unavailable(reason: L("未能识别为 iOS 可运行的引擎。"))
         }

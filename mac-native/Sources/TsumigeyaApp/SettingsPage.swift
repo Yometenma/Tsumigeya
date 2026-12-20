@@ -11,6 +11,7 @@ struct SettingsPage: View {
     @Environment(AppStore.self) private var store: AppStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedGroup: SettingsGroups.GroupId
+    @State private var showLanTransfer = false
 
     init(
         initialGroup: SettingsGroups.GroupId = .general,
@@ -160,6 +161,27 @@ struct SettingsPage: View {
             }
 
             GlobalTranslationServiceSection()
+
+            SettingsCard(
+                title: L("局域网互传（Mac ↔ iOS）"),
+                subtitle: L("在同一 Wi-Fi 下向 iPhone / iPad 推送兼容游戏或双向同步存档"),
+                icon: "wifi"
+            ) {
+                HStack {
+                    Text(L("通过 6 位配对码建立本机局域网直连，不经过任何第三方服务器。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("打开局域网互传…")) {
+                        showLanTransfer = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .sheet(isPresented: $showLanTransfer) {
+            LanTransferSheet()
+                .environment(store)
         }
         .task {
             store.refreshWineExternalBackends()

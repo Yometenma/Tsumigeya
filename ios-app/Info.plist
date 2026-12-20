@@ -29,6 +29,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于在局域网内发现同网络下的 Mac 或 iOS 设备，以传输游戏文件与同步存档。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_tsumigeya._tcp</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

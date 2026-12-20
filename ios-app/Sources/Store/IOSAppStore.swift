@@ -71,6 +71,10 @@ final class IOSAppStore {
     var downloadingGodotWebSlot: GodotWebRuntimeSlot?
     var godotWebDownloadProgress: Double = 0
 
+    var isRuffleWebInstalled = false
+    var isDownloadingRuffleWeb = false
+    var ruffleWebDownloadProgress: Double = 0
+
     func isGodotWebInstalled(_ slot: GodotWebRuntimeSlot) -> Bool {
         installedGodotWebSlots.contains(slot)
     }
@@ -237,6 +241,7 @@ final class IOSAppStore {
         guard !dataDir.isEmpty else { return }
         isEasyRPGInstalled = await EasyRPGWebRuntimeManager.shared.isInstalled(dataDir: dataDir)
         isRenPyWebInstalled = await RenPyWebRuntimeManager.shared.isInstalled(dataDir: dataDir)
+        isRuffleWebInstalled = await RuffleWebRuntimeManager.shared.isInstalled(dataDir: dataDir)
         var godotSlots: Set<GodotWebRuntimeSlot> = []
         for slot in GodotWebRuntimeSlot.allCases {
             if await GodotWebRuntimeManager.shared.isInstalled(slot: slot, dataDir: dataDir) {

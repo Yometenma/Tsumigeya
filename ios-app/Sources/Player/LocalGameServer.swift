@@ -18,6 +18,8 @@ final class LocalGameServer: @unchecked Sendable {
     let renPyGameZipURL: URL?
     let godotRuntimeDir: URL?
     let godotPackInfo: GodotPackInfo?
+    let ruffleRuntimeDir: URL?
+    let ruffleSWFFile: String?
     let asarArchiveURL: URL?
     let preferredPort: UInt16?
     let crossOriginIsolated: Bool
@@ -50,6 +52,8 @@ final class LocalGameServer: @unchecked Sendable {
         renPyGameZipURL: URL? = nil,
         godotRuntimeDir: URL? = nil,
         godotPackInfo: GodotPackInfo? = nil,
+        ruffleRuntimeDir: URL? = nil,
+        ruffleSWFFile: String? = nil,
         asarArchiveURL: URL? = nil,
         preferredPort: UInt16? = nil,
         crossOriginIsolated: Bool = false,
@@ -62,6 +66,8 @@ final class LocalGameServer: @unchecked Sendable {
         self.renPyGameZipURL = renPyGameZipURL?.standardizedFileURL.resolvingSymlinksInPath()
         self.godotRuntimeDir = godotRuntimeDir?.standardizedFileURL.resolvingSymlinksInPath()
         self.godotPackInfo = godotPackInfo
+        self.ruffleRuntimeDir = ruffleRuntimeDir?.standardizedFileURL.resolvingSymlinksInPath()
+        self.ruffleSWFFile = ruffleSWFFile
         self.preferredPort = preferredPort
         self.crossOriginIsolated = crossOriginIsolated
         self.sessionToken = UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -265,6 +271,12 @@ final class LocalGameServer: @unchecked Sendable {
             return
         }
 
+        // Ruffle Flash WebAssembly 宿主与 .swf 路由
+        if path.hasPrefix("/__tsumigeya__/ruffle/") {
+            handleRuffleRoute(path: path, headOnly: method == "HEAD", rangeHeader: headers["range"], on: connection)
+            return
+        }
+
         guard headers["x-tsumigeya-token"] == sessionToken else {
             sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data("Forbidden".utf8), on: connection)
             return
@@ -297,6 +309,57 @@ final class LocalGameServer: @unchecked Sendable {
             case "PUT", "POST":
                 do {
                     try FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
+                    try body.write(to: target, options: .atomic)
+                    sendResponse(status: "200 OK", contentType: "application/json", body: Data("{\"ok\":true}".utf8), on: connection)
+                } catch {
+                    sendResponse(status: "500 Internal Server Error", contentType: "text/plain", body: Data(error.localizedDescription.utf8), on: connection)
+                }
+            case "DELETE":
+                try? FileManager.default.removeItem(at: target)
+                sendResponse(status: "200 OK", contentType: "application/json", body: Data("{\"ok\":true}".utf8), on: connection)
+            default:
+                sendResponse(status: "405 Method Not Allowed", contentType: "text/plain", body: Data(), on: connection)
+            }
+            return
+        }
+
+        if path == "/__tsumigeya__/wasm-save/list" && method == "GET" {
+            let entries = listNestedSaveEntries()
+            let json = (try? JSONSerialization.data(withJSONObject: entries)) ?? Data("[]".utf8)
+            sendResponse(status: "200 OK", contentType: "application/json; charset=utf-8", body: json, on: connection)
+            return
+        }
+
+        if path.hasPrefix("/__tsumigeya__/wasm-save/file/") {
+            let rawRel = String(path.dropFirst("/__tsumigeya__/wasm-save/file/".count))
+            let decodedRel = rawRel.removingPercentEncoding ?? rawRel
+            guard Self.isSafeNestedSavePath(decodedRel) else {
+                sendResponse(status: "400 Bad Request", contentType: "text/plain", body: Data("Invalid path".utf8), on: connection)
+                return
+            }
+            let rootPath = saveDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+            let target = saveDirectory.appendingPathComponent(decodedRel).standardizedFileURL
+            let resolvedParent = target.deletingLastPathComponent().resolvingSymlinksInPath().path
+            guard resolvedParent == rootPath || resolvedParent.hasPrefix(rootPath + "/") || !FileManager.default.fileExists(atPath: target.deletingLastPathComponent().path) else {
+                sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data("Forbidden".utf8), on: connection)
+                return
+            }
+
+            switch method {
+            case "GET":
+                if let data = try? Data(contentsOf: target) {
+                    sendResponse(status: "200 OK", contentType: "application/octet-stream", body: data, on: connection)
+                } else {
+                    sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+                }
+            case "PUT", "POST":
+                do {
+                    try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let finalParent = target.deletingLastPathComponent().resolvingSymlinksInPath().path
+                    guard finalParent == rootPath || finalParent.hasPrefix(rootPath + "/") else {
+                        sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data("Forbidden".utf8), on: connection)
+                        return
+                    }
                     try body.write(to: target, options: .atomic)
                     sendResponse(status: "200 OK", contentType: "application/json", body: Data("{\"ok\":true}".utf8), on: connection)
                 } catch {
@@ -468,6 +531,99 @@ final class LocalGameServer: @unchecked Sendable {
         </body>
         </html>
         """
+    }
+
+    private func handleRuffleRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
+        let rawSuffix = String(path.dropFirst("/__tsumigeya__/ruffle/".count))
+        let decoded = rawSuffix.removingPercentEncoding ?? rawSuffix
+        let targetRel = decoded.isEmpty ? "index.html" : decoded
+
+        if targetRel == "index.html" {
+            let html = """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+            <title>Ruffle</title>
+            <style>
+              html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+              #container { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+              ruffle-player { width: 100%; height: 100%; }
+            </style>
+            </head>
+            <body>
+            <div id="container"></div>
+            <script src="/__tsumigeya__/ruffle/ruffle.js"></script>
+            <script>
+              window.RufflePlayer = window.RufflePlayer || {};
+              window.RufflePlayer.config = {
+                publicPath: '/__tsumigeya__/ruffle/',
+                autoplay: 'on',
+                unmuteOverlay: 'hidden',
+                letterbox: 'on',
+                contextMenu: 'off'
+              };
+              window.addEventListener('DOMContentLoaded', function () {
+                var ruffle = window.RufflePlayer.newest();
+                var player = ruffle.createPlayer();
+                document.getElementById('container').appendChild(player);
+                player.load('/__tsumigeya__/ruffle/game.swf');
+              });
+            </script>
+            </body>
+            </html>
+            """
+            sendResponse(status: "200 OK", contentType: "text/html; charset=utf-8", body: headOnly ? Data() : Data(html.utf8), on: connection)
+            return
+        }
+
+        if targetRel == "game.swf", let swfFile = ruffleSWFFile {
+            let swfURL = contentRoot.appendingPathComponent(swfFile).standardizedFileURL.resolvingSymlinksInPath()
+            let rootPath = contentRoot.path
+            guard swfURL.path == rootPath || swfURL.path.hasPrefix(rootPath + "/"),
+                  FileManager.default.fileExists(atPath: swfURL.path) else {
+                sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+                return
+            }
+            let size = (try? swfURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            serveByteRange(
+                from: swfURL,
+                baseOffset: 0,
+                totalLength: size,
+                mime: "application/x-shockwave-flash",
+                contentEncoding: nil,
+                headOnly: headOnly,
+                rangeHeader: rangeHeader,
+                on: connection)
+            return
+        }
+
+        guard let runtimeDir = ruffleRuntimeDir else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let fileURL = runtimeDir.appendingPathComponent(targetRel).standardizedFileURL.resolvingSymlinksInPath()
+        guard fileURL.path == runtimeDir.path || fileURL.path.hasPrefix(runtimeDir.path + "/") else {
+            sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let meta = Self.resolveContentMeta(for: fileURL.lastPathComponent)
+        serveByteRange(
+            from: fileURL,
+            baseOffset: 0,
+            totalLength: size,
+            mime: meta.mime,
+            contentEncoding: meta.contentEncoding,
+            headOnly: headOnly,
+            rangeHeader: rangeHeader,
+            on: connection)
     }
 
     private func handleRenPyRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
@@ -862,6 +1018,43 @@ final class LocalGameServer: @unchecked Sendable {
         connection.send(content: payload, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+
+    private func listNestedSaveEntries() -> [[String: Any]] {
+        let fm = FileManager.default
+        let rootURL = saveDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        guard let enumerator = fm.enumerator(
+            at: rootURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        let prefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        var result: [[String: Any]] = []
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true else { continue }
+            let fullPath = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
+            guard fullPath.hasPrefix(prefix) else { continue }
+            let rel = String(fullPath.dropFirst(prefix.count))
+            guard Self.isSafeNestedSavePath(rel) else { continue }
+            result.append([
+                "path": rel,
+                "mtime": Int((values.contentModificationDate ?? Date(timeIntervalSince1970: 0)).timeIntervalSince1970),
+                "size": values.fileSize ?? 0
+            ])
+        }
+        return result.sorted { ($0["path"] as? String ?? "") < ($1["path"] as? String ?? "") }
+    }
+
+    private static func isSafeNestedSavePath(_ rel: String) -> Bool {
+        guard (try? Extract.assertSafeEntry(rel)) != nil else { return false }
+        let segments = rel.split(separator: "/")
+        guard !segments.isEmpty else { return false }
+        for seg in segments {
+            if seg.hasPrefix(".") || seg.hasSuffix(".tsumigeya-bak") { return false }
+        }
+        return true
     }
 
     private static func isSafeSaveFileName(_ name: String) -> Bool {

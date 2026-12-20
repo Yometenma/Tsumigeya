@@ -1257,3 +1257,27 @@
 "请先在任意游戏的「游戏翻译」窗口配置并保存翻译服务（或切换为免费 Google / Apple 离线翻译）。" = "Configure and save a translation service in any game's Translation window first (or choose free Google / Apple Offline Translation).";
 "最近记录" = "Recent History";
 "清空" = "Clear";
+
+"局域网互传（Mac ↔ iOS）" = "LAN Transfer (Mac ↔ iOS)";
+"在同一 Wi-Fi 下向 iPhone / iPad 推送兼容游戏或双向同步存档" = "Push compatible games to iPhone / iPad or sync saves over local Wi-Fi";
+"通过 6 位配对码建立本机局域网直连，不经过任何第三方服务器。" = "Direct local connection using a 6-digit PIN — no cloud servers involved.";
+"打开局域网互传…" = "Open LAN Transfer…";
+"在同一 Wi-Fi 下通过 6 位配对码直传兼容游戏与安全存档包，不经过云端。" = "Transfer compatible games and verified save archives over Wi-Fi with a 6-digit PIN.";
+"本机分享服务（供 iPhone / iPad 拉取）" = "Local Sharing Server (for iPhone / iPad)";
+"服务运行中" = "Running";
+"未开启" = "Stopped";
+"开启局域网分享" = "Start Sharing";
+"停止分享" = "Stop Sharing";
+"本机地址" = "Local Address";
+"6 位配对码" = "6-Digit PIN";
+"连接对端设备同步存档" = "Connect to Peer for Save Sync";
+"对端 IP（如 192.168.1.20）" = "Peer IP (e.g. 192.168.1.20)";
+"端口" = "Port";
+"配对码" = "PIN";
+"连接" = "Connect";
+"已连接：%@（%lld 部作品）" = "Connected: %@ (%lld games)";
+"拉取存档" = "Pull Saves";
+"推送存档" = "Push Saves";
+"本机无同名作品" = "Not in local library";
+"已拉取并导入「%@」的 %lld 个存档文件（原存档已备份）。" = "Pulled and imported %2$lld save file(s) for \"%1$@\" (previous saves backed up).";
+"已将「%@」的 %lld 个存档文件推送至对端。" = "Pushed %2$lld save file(s) for \"%1$@\" to peer.";

@@ -677,3 +677,17 @@
 
 "检查更新失败（HTTP %lld），请稍后重试。" = "Failed to check for updates (HTTP %lld). Please try again later.";
 "无法解析版本发布信息：%@" = "Could not parse release information: %@";
+
+"准备 Tyrano ASAR 启动缓存失败，请确认 resources/app.asar 完整可读。" = "Failed to prepare Tyrano ASAR launch cache. Make sure resources/app.asar is intact and readable.";
+"无效的局域网地址或端口。" = "Invalid LAN address or port.";
+"配对码不正确，请核对发送端显示的 6 位数字。" = "Incorrect pairing PIN. Check the 6-digit code shown on the sender.";
+"对端服务返回错误：%@" = "Peer service returned an error: %@";
+"对端游戏库中找不到对应作品。" = "Matching game not found in peer's library.";
+"存档同步失败：%@" = "Save sync failed: %@";
+"打包游戏失败：%@" = "Failed to package game: %@";
+"未在目录中检测到 Unity 游戏特征（缺少 UnityPlayer.dll 或 *_Data 目录）。" = "Unity game signatures not found in folder (missing UnityPlayer.dll or *_Data).";
+"下载 BepInEx / XUnity 组件失败：%@" = "Failed to download BepInEx / XUnity components: %@";
+"解压 BepInEx / XUnity 组件失败：%@" = "Failed to extract BepInEx / XUnity components: %@";
+"写入 XUnity 配置失败：%@" = "Failed to write XUnity configuration: %@";
+"LAVFilters 音视频解码器" = "LAVFilters Audio/Video Codecs";
+"修复同人 Galgame 与 RPG 过场 OP / WMV / MP4 播片黑屏、卡死或无声问题。" = "Fixes black screens, freezes, or missing audio during OP / WMV / MP4 video cutscenes.";

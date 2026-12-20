@@ -408,6 +408,21 @@ public enum WineRuntime {
         } else {
             lines.append("\"Desktop\"=-")
         }
+
+        // 与 Windows 语言环境联动写入代码页，减少老日/中文同人游戏 ANSI 乱码与启动异常。
+        let codePage: (acp: String, oemcp: String, maccp: String)
+        if options.locale.lowercased().hasPrefix("ja") {
+            codePage = ("932", "932", "10001")
+        } else if options.locale.lowercased().hasPrefix("zh") {
+            codePage = ("936", "936", "10008")
+        } else {
+            codePage = ("1252", "437", "10000")
+        }
+        lines.append("")
+        lines.append("[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\Nls\\CodePage]")
+        lines.append("\"ACP\"=\"\(codePage.acp)\"")
+        lines.append("\"OEMCP\"=\"\(codePage.oemcp)\"")
+        lines.append("\"MACCP\"=\"\(codePage.maccp)\"")
         return lines.joined(separator: "\r\n") + "\r\n"
     }
 

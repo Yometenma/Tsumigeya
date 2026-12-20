@@ -317,4 +317,60 @@ struct NwjsAppShimTests {
         // 游戏原文一个字都没动
         #expect(try Data(contentsOf: folder.appendingPathComponent("package.json")) == original)
     }
+
+    @Test("Electron Tyrano ASAR 自动识别、幂等解包与缓存清理")
+    func tyranoAsarDetectionAndShim() throws {
+        let fm = FileManager.default
+        let game = fm.temporaryDirectory.appendingPathComponent("tsmg-tyrano-asar-\(UUID().uuidString)")
+        let resources = game.appendingPathComponent("resources")
+        let data = try makeDataDir()
+        defer {
+            try? fm.removeItem(at: game)
+            try? fm.removeItem(at: data)
+        }
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+
+        let exeURL = game.appendingPathComponent("Game.exe")
+        try Data("MZdummy".utf8).write(to: exeURL)
+
+        let asarData = try AsarArchive.pack(files: [
+            ("package.json", Data("{\"name\":\"\",\"main\":\"main.js\"}".utf8)),
+            ("index.html", Data("<html><body>Tyrano</body></html>".utf8)),
+            ("tyrano/plugins/kag/kag.js", Data("console.log('kag');".utf8)),
+        ])
+        try asarData.write(to: resources.appendingPathComponent("app.asar"))
+
+        let detected = EngineRegistry.detect(exe: exeURL.path)
+        #expect(detected?.folder == "tyrano")
+        #expect(NwjsAppShim.isTyranoAsarGame(folder: game.path))
+
+        // 诊断模式不写盘
+        let expectedShim = NwjsAppShim.appDir(dataDir: data.path, folder: game.path)
+        let fakeBinary = data.appendingPathComponent("nwjs-bin").path
+        let ctx = LaunchContext(
+            folder: game.path, gamePath: exeURL.path, gameArgs: [:],
+            gameTitle: "TyranoASAR", dataDir: data.path, arch: "arm64"
+        )
+        let diagPlan = try LaunchPlanner.plan(
+            engine: "tyrano", context: ctx,
+            fileExists: { _ in true }, performPreparation: false
+        ).get()
+        #expect(diagPlan.args.first == expectedShim)
+        #expect(!fm.fileExists(atPath: expectedShim))
+        _ = fakeBinary
+
+        // 真实准备：解包并改写 main 为 index.html
+        let shim = try #require(NwjsAppShim.ensureAsarApp(dataDir: data.path, folder: game.path))
+        #expect(shim == expectedShim)
+        let manifestData = try Data(contentsOf: URL(fileURLWithPath: shim).appendingPathComponent("package.json"))
+        let manifest = try #require(try JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
+        #expect(NwjsAppShim.isValidAppName(manifest["name"]))
+        #expect(manifest["main"] as? String == "index.html")
+        #expect(fm.fileExists(atPath: URL(fileURLWithPath: shim).appendingPathComponent("tyrano/plugins/kag/kag.js").path))
+
+        // 幂等复用与安全清理
+        #expect(NwjsAppShim.ensureAsarApp(dataDir: data.path, folder: game.path) == shim)
+        NwjsAppShim.removeCache(dataDir: data.path, folder: game.path)
+        #expect(!fm.fileExists(atPath: shim))
+    }
 }
