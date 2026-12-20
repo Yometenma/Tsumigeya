@@ -16,6 +16,30 @@ enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    var shortName: String {
+        switch self {
+        case .mkxpz: return "mkxp-z"
+        case .onscripter: return "ONScripter"
+        case .krkrsdl2: return "krkrsdl2"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .mkxpz: return "RPG Maker XP / VX / VX Ace"
+        case .onscripter: return "NScripter / ONScripter"
+        case .krkrsdl2: return "KiriKiri / KAG"
+        }
+    }
+
+    var canonicalEngineID: String {
+        switch self {
+        case .mkxpz: return "mkxpz"
+        case .onscripter: return "nscripter"
+        case .krkrsdl2: return "kirikiri"
+        }
+    }
+
     var frameworkName: String {
         switch self {
         case .mkxpz: return "MkxpzIOS.xcframework"
@@ -46,6 +70,17 @@ enum IOSPlayMode: Sendable, Equatable {
         case .easyRPGWasm: return "EasyRPG (WASM)"
         case .native(let kind, _): return kind.displayName
         case .unavailable: return L("暂不支持运行")
+        }
+    }
+
+    var shortBadgeText: String {
+        switch self {
+        case .webRPGMaker(let edition, _, _): return "RM \(edition)"
+        case .webTyrano: return "Tyrano"
+        case .webGenericHTML: return "HTML5"
+        case .easyRPGWasm: return "EasyRPG"
+        case .native(let kind, _): return kind.shortName
+        case .unavailable: return L("仅管理")
         }
     }
 }

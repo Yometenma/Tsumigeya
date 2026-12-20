@@ -95,6 +95,11 @@ struct GamePlayerView: View {
         }
     }
 
+    private var isNativeMode: Bool {
+        if case .native = session.mode { return true }
+        return false
+    }
+
     private var isNativeMkxpzMode: Bool {
         if case .native(.mkxpz, _) = session.mode { return true }
         return false
@@ -105,57 +110,77 @@ struct GamePlayerView: View {
             HStack {
                 Spacer()
                 if showMenuBar {
-                    HStack(spacing: 10) {
-                        Button {
-                            showTouchOverlay.toggle()
-                        } label: {
-                            Image(systemName: showTouchOverlay ? "gamecontroller.fill" : "gamecontroller")
-                        }
-                        Button {
-                            showDisplaySheet = true
-                        } label: {
-                            Image(systemName: "aspectratio")
+                    HStack(spacing: 4) {
+                        if !isNativeMode {
+                            toolbarItem(
+                                icon: showTouchOverlay ? "gamecontroller.fill" : "gamecontroller",
+                                label: L("触屏"),
+                                tint: showTouchOverlay ? IOSTheme.accent : .white
+                            ) {
+                                showTouchOverlay.toggle()
+                            }
+                            toolbarItem(icon: "aspectratio", label: L("画面")) {
+                                showDisplaySheet = true
+                            }
                         }
                         if isAssistEnabledMode {
-                            Button {
+                            toolbarItem(icon: "wand.and.stars", label: L("辅助")) {
                                 webViewBox.toggleAssistPanel()
-                            } label: {
-                                Image(systemName: "wand.and.stars")
                             }
                         } else if isNativeMkxpzMode {
-                            Button {
+                            toolbarItem(icon: "slider.horizontal.3", label: L("修改器")) {
                                 showLiveTrainerSheet = true
-                            } label: {
-                                Image(systemName: "slider.horizontal.3")
                             }
                         }
-                        Button {
-                            webViewBox.reload()
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
+                        if !isNativeMode {
+                            toolbarItem(icon: "arrow.clockwise", label: L("重载")) {
+                                webViewBox.reload()
+                            }
                         }
-                        Button(role: .destructive) {
+                        toolbarItem(icon: "xmark.circle.fill", label: L("退出"), tint: .red) {
                             closePlayer()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
                         }
+                        Divider()
+                            .frame(height: 24)
+                            .overlay(.white.opacity(0.22))
+                            .padding(.horizontal, 2)
                         Button {
-                            withAnimation { showMenuBar = false }
+                            withAnimation(.easeInOut(duration: 0.18)) { showMenuBar = false }
                         } label: {
                             Image(systemName: "chevron.right")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .frame(width: 30, height: 40)
                         }
+                        .accessibilityLabel(L("收起菜单"))
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
                 } else {
                     Button {
-                        withAnimation { showMenuBar = true }
+                        withAnimation(.easeInOut(duration: 0.18)) { showMenuBar = true }
                     } label: {
-                        Image(systemName: "line.3.horizontal.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white.opacity(0.65))
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.subheadline.weight(.semibold))
+                            Text(L("菜单"))
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.66), in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(.white.opacity(0.24), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
                     }
                 }
             }
@@ -163,6 +188,27 @@ struct GamePlayerView: View {
             .padding(.trailing, 14)
             Spacer()
         }
+    }
+
+    private func toolbarItem(
+        icon: String,
+        label: String,
+        tint: Color = .white,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(tint)
+            .frame(minWidth: 44, minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func startWebServerIfNeeded() async {

@@ -1,5 +1,6 @@
 import SwiftUI
 import TsumigeyaCore
+import UIKit
 
 struct SettingsView: View {
     @Bindable var store: IOSAppStore
@@ -42,20 +43,28 @@ struct SettingsView: View {
                         }
                     }
 
-                    TextField(L("接口地址"), text: $store.translationEndpoint)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
+                    labeledField(L("接口地址")) {
+                        TextField("https://api.openai.com/v1/chat/completions", text: $store.translationEndpoint)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                    }
 
-                    TextField(L("模型名称"), text: $store.translationModel)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    labeledField(L("模型名称")) {
+                        TextField("gpt-4o-mini", text: $store.translationModel)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
 
-                    TextField(L("目标语言"), text: $store.translationTargetLanguage)
+                    labeledField(L("目标语言")) {
+                        TextField(L("简体中文"), text: $store.translationTargetLanguage)
+                    }
 
-                    SecureField(L("API Key（存于系统钥匙串）"), text: $apiKeyDraft)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    labeledField(L("API Key（存于系统钥匙串）")) {
+                        SecureField("sk-...", text: $apiKeyDraft)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
 
                     Button(L("保存翻译与偏好设置")) {
                         store.translationAPIKey = apiKeyDraft
@@ -112,20 +121,14 @@ struct SettingsView: View {
                 }
 
                 Section(L("存储位置")) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("游戏目录（可通过「文件」App 访问）"))
-                            .font(.caption.weight(.medium))
-                        Text(GameImportService.gamesRootDirectory.path)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("数据目录"))
-                            .font(.caption.weight(.medium))
-                        Text(store.dataDir)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
+                    storagePathRow(
+                        title: L("游戏目录（可通过「文件」App 访问）"),
+                        path: GameImportService.gamesRootDirectory.path
+                    )
+                    storagePathRow(
+                        title: L("数据目录"),
+                        path: store.dataDir
+                    )
                 }
             }
             .navigationTitle(L("设置"))
@@ -133,5 +136,40 @@ struct SettingsView: View {
                 apiKeyDraft = store.translationAPIKey
             }
         }
+    }
+
+    private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            content()
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func storagePathRow(title: String, path: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                Text(path)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 4)
+            Button {
+                UIPasteboard.general.string = path
+                store.statusBanner = L("路径已复制到剪贴板。")
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(L("复制路径"))
+        }
+        .padding(.vertical, 2)
     }
 }

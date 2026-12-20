@@ -22,26 +22,35 @@ struct GameDetailView: View {
             let stats = store.playStats[game.id]
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     heroCover(game: game, meta: meta)
                     actionSection(game: game, mode: mode)
-                    infoSection(game: game, meta: meta, stats: stats)
+                    infoSection(game: game, meta: meta, mode: mode, stats: stats)
                     categorySection(game: game)
                     if let samples = meta?.sampleImageURLs, !samples.isEmpty {
                         sampleGallerySection(urls: samples)
                     }
                     if let desc = meta?.description, !desc.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text(L("作品简介"))
                                 .font(.headline)
                             Text(desc)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.primary.opacity(0.85))
+                                .lineSpacing(4)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(IOSTheme.cardBackground, in: RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius)
+                                .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
+                        )
                     }
                 }
                 .padding()
             }
+            .background(IOSTheme.pageBackground)
             .navigationTitle(meta?.title ?? game.gameTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -125,14 +134,21 @@ struct GameDetailView: View {
         ZStack(alignment: .bottomTrailing) {
             CoverArtworkView(coverURL: meta?.coverUrl, dataDir: store.dataDir)
                 .aspectRatio(IOSTheme.coverAspectRatio, contentMode: .fit)
+                .fixedSize(horizontal: false, vertical: true)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
+                )
 
             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                 Label(L("更换封面"), systemImage: "photo")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(Color.black.opacity(0.68), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.8))
                     .padding(10)
             }
         }
@@ -140,21 +156,25 @@ struct GameDetailView: View {
 
     private func actionSection(game: GameRecord, mode: IOSPlayMode) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    Task { await store.launchGame(game) }
-                } label: {
-                    Label(L("启动游戏"), systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!mode.isLaunchable)
+            Button {
+                Task { await store.launchGame(game) }
+            } label: {
+                Label(L("启动游戏"), systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!mode.isLaunchable)
 
+            HStack(spacing: 10) {
                 Button {
                     showSavesSheet = true
                 } label: {
                     Label(L("存档"), systemImage: "externaldrive")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
                 }
                 .buttonStyle(.bordered)
 
@@ -162,39 +182,53 @@ struct GameDetailView: View {
                     showAssistanceSheet = true
                 } label: {
                     Label(L("辅助"), systemImage: "wand.and.stars")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
                 }
                 .buttonStyle(.bordered)
             }
 
             if case .unavailable(let reason) = mode {
-                Label(reason, systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.subheadline)
+                    Text(reason)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(2)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(IOSTheme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
+                )
             }
         }
     }
 
-    private func infoSection(game: GameRecord, meta: DlsiteWork?, stats: PlayStatsRecord?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+    private func infoSection(game: GameRecord, meta: DlsiteWork?, mode: IOSPlayMode, stats: PlayStatsRecord?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(meta?.circle ?? L("未知社团"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
                 if let rj = meta?.rj, !rj.isEmpty {
                     Text(rj)
-                        .font(.caption.monospaced())
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .background(IOSTheme.subtleFill, in: Capsule())
                 }
             }
 
-            HStack(spacing: 16) {
-                Label(EngineRegistry.find(folder: game.gameEngine)?.name ?? game.gameEngine, systemImage: "cpu")
+            IOSFlowLayout(spacing: 10, lineSpacing: 6) {
+                Label(mode.badgeText, systemImage: "cpu")
                 if let stats, stats.totalSeconds > 0 {
                     Label(PlayStatsStore.formatDuration(seconds: stats.totalSeconds), systemImage: "clock")
                 }
@@ -203,19 +237,25 @@ struct GameDetailView: View {
             .foregroundStyle(.secondary)
 
             if let tags = meta?.tags, !tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption2)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color(.secondarySystemFill), in: Capsule())
-                        }
+                Divider()
+                IOSFlowLayout(spacing: 6, lineSpacing: 6) {
+                    ForEach(tags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(IOSTheme.subtleFill, in: Capsule())
                     }
                 }
             }
         }
+        .padding(14)
+        .background(IOSTheme.cardBackground, in: RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: IOSTheme.cardCornerRadius)
+                .strokeBorder(IOSTheme.borderColor, lineWidth: 0.75)
+        )
     }
 
     private func sampleGallerySection(urls: [String]) -> some View {

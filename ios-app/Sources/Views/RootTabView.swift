@@ -25,16 +25,17 @@ struct RootTabView: View {
             VStack(spacing: 8) {
                 if let warning = store.dataDirWarning {
                     bannerView(
+                        icon: "exclamationmark.triangle.fill",
                         text: L("数据目录已降级到：%@", warning.switchedTo),
                         color: .orange,
                         dismiss: nil)
                 }
                 if let error = store.errorBanner {
-                    bannerView(text: error, color: .red) {
+                    bannerView(icon: "xmark.octagon.fill", text: error, color: .red) {
                         store.errorBanner = nil
                     }
                 } else if let status = store.statusBanner {
-                    bannerView(text: status, color: .accentColor) {
+                    bannerView(icon: "checkmark.circle.fill", text: status, color: .accentColor) {
                         store.statusBanner = nil
                     }
                 }
@@ -44,10 +45,13 @@ struct RootTabView: View {
         }
     }
 
-    private func bannerView(text: String, color: Color, dismiss: (() -> Void)?) -> some View {
+    private func bannerView(icon: String, text: String, color: Color, dismiss: (() -> Void)?) -> some View {
         HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
             Text(text)
-                .font(.footnote)
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.white)
                 .lineLimit(3)
             Spacer(minLength: 4)
@@ -61,6 +65,6 @@ struct RootTabView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(color.gradient, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 4, y: 2)
+        .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
     }
 }

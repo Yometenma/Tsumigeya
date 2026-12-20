@@ -13,13 +13,15 @@ struct TouchControlOverlay: View {
                     dPadView
                 } else {
                     Button {
-                        withAnimation { showDPad = true }
+                        withAnimation(.easeInOut(duration: 0.18)) { showDPad = true }
                     } label: {
                         Image(systemName: "dpad.fill")
                             .font(.title3)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(.white)
                             .padding(12)
-                            .background(.black.opacity(0.35), in: Circle())
+                            .background(Color.black.opacity(0.58), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
                     }
                 }
 
@@ -38,13 +40,14 @@ struct TouchControlOverlay: View {
             HStack(spacing: 4) {
                 holdKeyButton(symbol: "chevron.left", key: "ArrowLeft", code: "ArrowLeft", keyCode: 37)
                 Button {
-                    withAnimation { showDPad = false }
+                    withAnimation(.easeInOut(duration: 0.18)) { showDPad = false }
                 } label: {
                     Image(systemName: "minus")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.75))
                         .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.25), in: Circle())
+                        .background(Color.black.opacity(0.42), in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1))
                 }
                 holdKeyButton(symbol: "chevron.right", key: "ArrowRight", code: "ArrowRight", keyCode: 39)
             }
@@ -63,16 +66,24 @@ struct TouchControlOverlay: View {
                         webViewBox.sendKeyUp("Control", code: "ControlLeft", keyCode: 17)
                     }
                 } label: {
-                    Text(L("快进"))
+                    Label(L("快进"), systemImage: "forward.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(fastForwardLocked ? IOSTheme.accent.opacity(0.85) : Color.black.opacity(0.4), in: Capsule())
+                        .padding(.vertical, 9)
+                        .background(
+                            fastForwardLocked ? IOSTheme.accent.opacity(0.9) : Color.black.opacity(0.58),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(.white.opacity(fastForwardLocked ? 0.55 : 0.28), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
                 }
 
-                holdLabeledButton(title: L("取消"), key: "Escape", code: "Escape", keyCode: 27, size: 54)
-                holdLabeledButton(title: L("确认"), key: "Enter", code: "Enter", keyCode: 13, size: 60)
+                holdLabeledButton(title: L("取消"), key: "Escape", code: "Escape", keyCode: 27, size: 56, emphasize: false)
+                holdLabeledButton(title: L("确认"), key: "Enter", code: "Enter", keyCode: 13, size: 62, emphasize: true)
             }
         }
     }
@@ -80,21 +91,42 @@ struct TouchControlOverlay: View {
     private func holdKeyButton(symbol: String, key: String, code: String, keyCode: Int) -> some View {
         HoldKeyView(key: key, code: code, keyCode: keyCode, webViewBox: webViewBox) { pressed in
             Image(systemName: symbol)
-                .font(.headline)
+                .font(.headline.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background((pressed ? IOSTheme.accent : Color.black).opacity(pressed ? 0.75 : 0.38), in: Circle())
+                .frame(width: 46, height: 46)
+                .background(
+                    (pressed ? IOSTheme.accent : Color.black).opacity(pressed ? 0.88 : 0.56),
+                    in: Circle()
+                )
+                .overlay(Circle().strokeBorder(.white.opacity(pressed ? 0.55 : 0.28), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
         }
     }
 
-    private func holdLabeledButton(title: String, key: String, code: String, keyCode: Int, size: CGFloat) -> some View {
+    private func holdLabeledButton(
+        title: String,
+        key: String,
+        code: String,
+        keyCode: Int,
+        size: CGFloat,
+        emphasize: Bool
+    ) -> some View {
         HoldKeyView(key: key, code: code, keyCode: keyCode, webViewBox: webViewBox) { pressed in
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background((pressed ? IOSTheme.accent : Color.black).opacity(pressed ? 0.8 : 0.42), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
+                .background(
+                    (pressed ? IOSTheme.accent : Color.black).opacity(pressed ? 0.9 : 0.6),
+                    in: Circle()
+                )
+                .overlay(
+                    Circle().strokeBorder(
+                        emphasize ? IOSTheme.accent.opacity(0.85) : .white.opacity(0.32),
+                        lineWidth: emphasize ? 1.5 : 1
+                    )
+                )
+                .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
         }
     }
 }

@@ -20,6 +20,14 @@
       "category": "games",
       "versions": [
         {
+          "version": "1.3.1",
+          "date": "2026-12-20",
+          "localizedDescription": "Redesigned iOS Runtimes page for clear readability, upgraded Library gallery cards with full-bleed covers, Continue Playing strip, sorting/filtering, high-contrast in-game runtime toolbar & touch controls, and polished Detail/Settings views.",
+          "downloadURL": "https://github.com/Yometenma/Tsumigeya/releases/download/v1.3.1/Tsumigeya-1.3.1-unsigned.ipa",
+          "size": 9824482,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "1.3.0",
           "date": "2026-12-13",
           "localizedDescription": "Archive offline text extraction (.asar / .rpa / RGSS), CP932/GBK anti-garble ZIP extractor, in-app update checker, and krkrsdl2 bridge support.",

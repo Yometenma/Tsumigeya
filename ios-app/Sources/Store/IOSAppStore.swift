@@ -20,9 +20,27 @@ final class IOSAppStore {
     var metadataByGameID: [String: GameDlsiteMeta] = [:]
     var playStats: [String: PlayStatsRecord] = [:]
 
+    enum LibrarySortMode: String, CaseIterable, Identifiable {
+        case defaultOrder
+        case recentPlayed
+        case title
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .defaultOrder: return L("默认顺序")
+            case .recentPlayed: return L("最近游玩")
+            case .title: return L("按标题")
+            }
+        }
+    }
+
     var searchText = ""
     var activeCategory: String?
     var useGridLayout = true
+    var sortMode: LibrarySortMode = .defaultOrder
+    var onlyShowLaunchable = false
 
     var statusBanner: String?
     var errorBanner: String?
@@ -77,7 +95,10 @@ final class IOSAppStore {
 
     var filteredGames: [GameRecord] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return games.filter { game in
+        let matched = games.filter { game in
+            if onlyShowLaunchable && !playMode(for: game).isLaunchable {
+                return false
+            }
             if let activeCategory {
                 let assigned = assignments[game.id] ?? []
                 if !assigned.contains(activeCategory) { return false }
@@ -92,6 +113,53 @@ final class IOSAppStore {
             }
             return false
         }
+
+        switch sortMode {
+        case .defaultOrder:
+            return matched
+        case .recentPlayed:
+            return matched.sorted { lhs, rhs in
+                let lDate = playStats[lhs.id]?.lastPlayedAt ?? ""
+                let rDate = playStats[rhs.id]?.lastPlayedAt ?? ""
+                if lDate != rDate { return lDate > rDate }
+                let lSec = playStats[lhs.id]?.totalSeconds ?? 0
+                let rSec = playStats[rhs.id]?.totalSeconds ?? 0
+                if lSec != rSec { return lSec > rSec }
+                return displayTitle(for: lhs).localizedCaseInsensitiveCompare(displayTitle(for: rhs)) == .orderedAscending
+            }
+        case .title:
+            return matched.sorted {
+                displayTitle(for: $0).localizedCaseInsensitiveCompare(displayTitle(for: $1)) == .orderedAscending
+            }
+        }
+    }
+
+    var recentPlayableGames: [GameRecord] {
+        games
+            .filter { game in
+                guard playMode(for: game).isLaunchable else { return false }
+                let stats = playStats[game.id]
+                return (stats?.lastPlayedAt?.isEmpty == false) || (stats?.totalSeconds ?? 0) > 0
+            }
+            .sorted { lhs, rhs in
+                let lDate = playStats[lhs.id]?.lastPlayedAt ?? ""
+                let rDate = playStats[rhs.id]?.lastPlayedAt ?? ""
+                if lDate != rDate { return lDate > rDate }
+                return (playStats[lhs.id]?.totalSeconds ?? 0) > (playStats[rhs.id]?.totalSeconds ?? 0)
+            }
+            .prefix(6)
+            .map { $0 }
+    }
+
+    func displayTitle(for game: GameRecord) -> String {
+        if let title = metadataByGameID[game.id]?.work.title, !title.isEmpty {
+            return title
+        }
+        return game.gameTitle
+    }
+
+    func gameCount(inCategory categoryID: String) -> Int {
+        games.filter { (assignments[$0.id] ?? []).contains(categoryID) }.count
     }
 
     func game(id: String) -> GameRecord? {
@@ -108,6 +176,14 @@ final class IOSAppStore {
 
     func isGameRunning(_ gameID: String) -> Bool {
         activeSession?.game.id == gameID
+    }
+
+    func gameCount(forCanonicalEngines engineIDs: Set<String>) -> Int {
+        games.filter { engineIDs.contains(WineRuntime.canonicalEngine($0.gameEngine)) }.count
+    }
+
+    var launchableGameCount: Int {
+        games.filter { playMode(for: $0).isLaunchable }.count
     }
 
     // MARK: - 初始化加载
