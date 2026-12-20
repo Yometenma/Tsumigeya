@@ -40,6 +40,17 @@ mkdir -p "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_DIR/Contents/MacOS/$APP_NAME"
+# 嵌入 Sparkle.framework 等动态框架并确保 @executable_path/../Frameworks 在 rpath 中。
+SPARKLE_FW="$(dirname "$BIN_PATH")/Sparkle.framework"
+if [ ! -d "$SPARKLE_FW" ]; then
+  SPARKLE_FW="$(find .build -path "*/macos-arm64_x86_64/Sparkle.framework" -type d 2>/dev/null | head -n 1 || true)"
+fi
+if [ -n "$SPARKLE_FW" ] && [ -d "$SPARKLE_FW" ]; then
+  mkdir -p "$APP_DIR/Contents/Frameworks"
+  cp -R "$SPARKLE_FW" "$APP_DIR/Contents/Frameworks/"
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_DIR/Contents/MacOS/$APP_NAME" 2>/dev/null || true
+  echo "   框架：已嵌入 Sparkle.framework"
+fi
 # 核心运行脚本必须随包分发，不能依赖 SwiftPM 开发目录的回退路径。
 for target in TsumigeyaCore TsumigeyaApp; do
   RESOURCE_BUNDLE="$(dirname "$BIN_PATH")/Tsumigeya_${target}.bundle"
