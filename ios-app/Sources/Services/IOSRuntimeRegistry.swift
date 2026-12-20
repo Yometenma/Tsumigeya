@@ -51,9 +51,11 @@ enum NativeEngineKind: String, CaseIterable, Sendable, Identifiable {
 
 enum IOSPlayMode: Sendable, Equatable {
     case webRPGMaker(edition: String, contentDir: URL, entryHTML: String)
-    case webTyrano(contentDir: URL, entryHTML: String)
+    case webTyrano(contentDir: URL, entryHTML: String, asarURL: URL? = nil)
     case webGenericHTML(contentDir: URL, entryHTML: String)
     case easyRPGWasm(gameDir: URL)
+    case renPyWasm(gameDir: URL)
+    case godotWasm(gameDir: URL, pack: GodotPackInfo)
     case native(NativeEngineKind, gameDir: URL)
     case unavailable(reason: String)
 
@@ -68,6 +70,8 @@ enum IOSPlayMode: Sendable, Equatable {
         case .webTyrano: return "TyranoScript"
         case .webGenericHTML: return "Web / HTML5"
         case .easyRPGWasm: return "EasyRPG (WASM)"
+        case .renPyWasm: return "Ren'Py (WASM)"
+        case .godotWasm(_, let pack): return "Godot \(pack.major) (WASM)"
         case .native(let kind, _): return kind.displayName
         case .unavailable: return L("暂不支持运行")
         }
@@ -79,6 +83,8 @@ enum IOSPlayMode: Sendable, Equatable {
         case .webTyrano: return "Tyrano"
         case .webGenericHTML: return "HTML5"
         case .easyRPGWasm: return "EasyRPG"
+        case .renPyWasm: return "Ren'Py"
+        case .godotWasm(_, let pack): return "Godot \(pack.major)"
         case .native(let kind, _): return kind.shortName
         case .unavailable: return L("仅管理")
         }
@@ -123,7 +129,10 @@ enum IOSRuntimeRegistry {
             if let entry = findHTMLIndex(in: folderURL) {
                 return .webTyrano(contentDir: entry.dir, entryHTML: entry.file)
             }
-            return .unavailable(reason: L("未找到 Tyrano 的 index.html（Electron/ASAR 原包需先解包）。"))
+            if let asar = findTyranoAsar(in: folderURL) {
+                return .webTyrano(contentDir: folderURL, entryHTML: asar.entryHTML, asarURL: asar.asarURL)
+            }
+            return .unavailable(reason: L("未找到 Tyrano 的 index.html 或有效的 app.asar 归档。"))
 
         case "easyrpg":
             return .easyRPGWasm(gameDir: folderURL)
@@ -140,13 +149,34 @@ enum IOSRuntimeRegistry {
             }
             return .unavailable(reason: L("当前安装包暂未内置 %@ 运行时。", NativeEngineKind.onscripter.frameworkName))
 
-        case "renpy", "godot":
+        case "renpy":
             if let entry = findHTMLIndex(in: folderURL) {
                 return .webGenericHTML(contentDir: entry.dir, entryHTML: entry.file)
             }
-            return .unavailable(reason: L("iOS 仅支持运行带 Web（HTML5/WASM）导出的 %@ 作品，当前目录为桌面原包。", EngineRegistry.find(folder: engine)?.name ?? engine))
+            var gameSubdirIsDir: ObjCBool = false
+            let gameSubdir = folderURL.appendingPathComponent("game", isDirectory: true)
+            if FileManager.default.fileExists(atPath: gameSubdir.path, isDirectory: &gameSubdirIsDir),
+               gameSubdirIsDir.boolValue {
+                return .renPyWasm(gameDir: folderURL)
+            }
+            return .unavailable(reason: L("未在 Ren'Py 目录中找到 index.html 或 game 文件夹。"))
+
+        case "godot":
+            if let entry = findHTMLIndex(in: folderURL) {
+                return .webGenericHTML(contentDir: entry.dir, entryHTML: entry.file)
+            }
+            if let pack = GodotWebRuntimeManager.detectPack(in: folderURL) {
+                return .godotWasm(gameDir: folderURL, pack: pack)
+            }
+            return .unavailable(reason: L("未在 Godot 目录中找到 index.html 或有效的 .pck 游戏包。"))
 
         case "wine":
+            if let asar = findTyranoAsar(in: folderURL) {
+                return .webTyrano(contentDir: folderURL, entryHTML: asar.entryHTML, asarURL: asar.asarURL)
+            }
+            if let pack = GodotWebRuntimeManager.detectPack(in: folderURL) {
+                return .godotWasm(gameDir: folderURL, pack: pack)
+            }
             return .unavailable(reason: L("iOS 系统限制无法运行 Wine / Windows 可执行文件；仍可在游戏库管理元数据与存档备份。"))
 
         case "kirikiri":
@@ -162,8 +192,28 @@ enum IOSRuntimeRegistry {
             if let entry = findHTMLIndex(in: folderURL) {
                 return .webGenericHTML(contentDir: entry.dir, entryHTML: entry.file)
             }
+            if let asar = findTyranoAsar(in: folderURL) {
+                return .webTyrano(contentDir: folderURL, entryHTML: asar.entryHTML, asarURL: asar.asarURL)
+            }
             return .unavailable(reason: L("未能识别为 iOS 可运行的引擎。"))
         }
+    }
+
+    static func findTyranoAsar(in root: URL) -> (asarURL: URL, entryHTML: String)? {
+        guard let asarURL = AsarArchive.locateAppAsar(in: root),
+              let archive = try? AsarArchive.inspect(at: asarURL),
+              archive.isTyranoArchive else {
+            return nil
+        }
+        if let entry = archive.entry(for: "index.html"), !entry.isDirectory, !entry.isSymlink {
+            return (asarURL, entry.path)
+        }
+        if let entry = archive.entries.first(where: {
+            !$0.isDirectory && !$0.isSymlink && $0.path.lowercased() == "index.html"
+        }) {
+            return (asarURL, entry.path)
+        }
+        return nil
     }
 
     static func findHTMLIndex(in root: URL) -> (dir: URL, file: String)? {

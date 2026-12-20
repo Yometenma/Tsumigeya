@@ -4,36 +4,104 @@ import Synchronization
 import TsumigeyaCore
 
 /// 仅监听本机回环 `127.0.0.1` 的轻量静态与桥接 HTTP 服务器。
-/// 提供游戏静态资源（含 Range 音视频分段）、MV/MZ `save/` 存档读写桥接、
-/// 实时翻译捕获接口以及 EasyRPG WASM 运行时与目录清单服务。
+/// 提供游戏静态资源（含 Range 分段、大文件流式发送、ASAR 零解包直读与 `.gz`/`.br` 编码）、
+/// MV/MZ `save/` 存档读写桥接、实时翻译捕获接口以及 EasyRPG WASM 运行时服务。
 final class LocalGameServer: @unchecked Sendable {
+
+    private static let streamingThreshold = 2 * 1024 * 1024
+    private static let streamingChunkSize = 256 * 1024
 
     let contentRoot: URL
     let saveDirectory: URL
     let easyRPGRuntimeDir: URL?
+    let renPyRuntimeDir: URL?
+    let renPyGameZipURL: URL?
+    let godotRuntimeDir: URL?
+    let godotPackInfo: GodotPackInfo?
+    let asarArchiveURL: URL?
+    let preferredPort: UInt16?
+    let crossOriginIsolated: Bool
     let sessionToken: String
     let onMissingTexts: (@Sendable ([String]) async -> [String: String]?)?
+
+    private let asarArchive: AsarArchive?
+    private let asarLowerIndex: [String: AsarEntry]
+    private let asarUnpackedRoot: URL?
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.yomex.tsumigeya.localserver", qos: .userInitiated)
     private(set) var port: UInt16 = 0
 
+    /// 按游戏标识派生稳定的回环端口，确保 IndexedDB 存档在重启后保持同一 Origin。
+    static func stablePort(for seed: String) -> UInt16 {
+        var hash: UInt64 = 14695981039346656037
+        for byte in seed.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        return UInt16(20000 + (hash % 30000))
+    }
+
     init(
         contentRoot: URL,
         saveDirectory: URL,
         easyRPGRuntimeDir: URL? = nil,
+        renPyRuntimeDir: URL? = nil,
+        renPyGameZipURL: URL? = nil,
+        godotRuntimeDir: URL? = nil,
+        godotPackInfo: GodotPackInfo? = nil,
+        asarArchiveURL: URL? = nil,
+        preferredPort: UInt16? = nil,
+        crossOriginIsolated: Bool = false,
         onMissingTexts: (@Sendable ([String]) async -> [String: String]?)? = nil
     ) {
         self.contentRoot = contentRoot.standardizedFileURL.resolvingSymlinksInPath()
         self.saveDirectory = saveDirectory.standardizedFileURL
         self.easyRPGRuntimeDir = easyRPGRuntimeDir?.standardizedFileURL
+        self.renPyRuntimeDir = renPyRuntimeDir?.standardizedFileURL.resolvingSymlinksInPath()
+        self.renPyGameZipURL = renPyGameZipURL?.standardizedFileURL.resolvingSymlinksInPath()
+        self.godotRuntimeDir = godotRuntimeDir?.standardizedFileURL.resolvingSymlinksInPath()
+        self.godotPackInfo = godotPackInfo
+        self.preferredPort = preferredPort
+        self.crossOriginIsolated = crossOriginIsolated
         self.sessionToken = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         self.onMissingTexts = onMissingTexts
+
+        if let asarURL = asarArchiveURL?.standardizedFileURL.resolvingSymlinksInPath(),
+           let parsed = try? AsarArchive.inspect(at: asarURL) {
+            self.asarArchiveURL = asarURL
+            self.asarArchive = parsed
+            self.asarUnpackedRoot = URL(fileURLWithPath: asarURL.path + ".unpacked", isDirectory: true)
+                .standardizedFileURL.resolvingSymlinksInPath()
+            var lowerMap: [String: AsarEntry] = [:]
+            lowerMap.reserveCapacity(parsed.entries.count)
+            for entry in parsed.entries where !entry.isDirectory && !entry.isSymlink {
+                let key = entry.path.lowercased()
+                if lowerMap[key] == nil {
+                    lowerMap[key] = entry
+                }
+            }
+            self.asarLowerIndex = lowerMap
+        } else {
+            self.asarArchiveURL = nil
+            self.asarArchive = nil
+            self.asarUnpackedRoot = nil
+            self.asarLowerIndex = [:]
+        }
     }
 
     func start() async throws -> UInt16 {
+        if let preferredPort, let nwPort = NWEndpoint.Port(rawValue: preferredPort) {
+            if let bound = try? await startListener(on: nwPort) {
+                return bound
+            }
+        }
+        return try await startListener(on: .any)
+    }
+
+    private func startListener(on endpointPort: NWEndpoint.Port) async throws -> UInt16 {
         let params = NWParameters.tcp
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: endpointPort)
         let listener = try NWListener(using: params)
         self.listener = listener
 
@@ -56,6 +124,8 @@ final class LocalGameServer: @unchecked Sendable {
                     self?.port = boundPort
                     finish(.success(boundPort))
                 case .failed(let err):
+                    listener.cancel()
+                    if self?.listener === listener { self?.listener = nil }
                     finish(.failure(err))
                 case .cancelled:
                     finish(.failure(CancellationError()))
@@ -183,6 +253,18 @@ final class LocalGameServer: @unchecked Sendable {
             return
         }
 
+        // Ren'Py WebAssembly 宿主与 game.zip 路由
+        if path.hasPrefix("/__tsumigeya__/renpy/") {
+            handleRenPyRoute(path: path, headOnly: method == "HEAD", rangeHeader: headers["range"], on: connection)
+            return
+        }
+
+        // Godot WebAssembly 宿主与 .pck 零拷贝切片路由
+        if path.hasPrefix("/__tsumigeya__/godot/") {
+            handleGodotRoute(path: path, headOnly: method == "HEAD", rangeHeader: headers["range"], on: connection)
+            return
+        }
+
         guard headers["x-tsumigeya-token"] == sessionToken else {
             sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data("Forbidden".utf8), on: connection)
             return
@@ -247,6 +329,201 @@ final class LocalGameServer: @unchecked Sendable {
         }
 
         sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+    }
+
+    private func handleGodotRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
+        let rawSuffix = String(path.dropFirst("/__tsumigeya__/godot/".count))
+        let decoded = rawSuffix.removingPercentEncoding ?? rawSuffix
+        let targetRel = decoded.isEmpty ? "index.html" : decoded
+
+        if targetRel == "index.html" {
+            let wasmSize: Int
+            if let runtimeDir = godotRuntimeDir {
+                let wasmURL = runtimeDir.appendingPathComponent("godot.wasm")
+                wasmSize = (try? wasmURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            } else {
+                wasmSize = 0
+            }
+            let pckSize = godotPackInfo?.length ?? 0
+            let html = Self.buildGodotShellHTML(wasmSize: wasmSize, pckSize: pckSize)
+            let data = Data(html.utf8)
+            sendResponse(
+                status: "200 OK",
+                contentType: "text/html; charset=utf-8",
+                body: headOnly ? Data() : data,
+                declaredLength: data.count,
+                extraHeaders: ["Cache-Control: no-store"],
+                on: connection)
+            return
+        }
+
+        if targetRel == "game.pck" {
+            guard let pack = godotPackInfo else {
+                sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+                return
+            }
+            serveByteRange(
+                from: pack.fileURL,
+                baseOffset: pack.offset,
+                totalLength: pack.length,
+                mime: "application/octet-stream",
+                contentEncoding: nil,
+                headOnly: headOnly,
+                rangeHeader: rangeHeader,
+                on: connection)
+            return
+        }
+
+        guard let runtimeDir = godotRuntimeDir else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let fileURL = runtimeDir.appendingPathComponent(targetRel).standardizedFileURL.resolvingSymlinksInPath()
+        guard fileURL.path == runtimeDir.path || fileURL.path.hasPrefix(runtimeDir.path + "/") else {
+            sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let meta = Self.resolveContentMeta(for: fileURL.lastPathComponent)
+        serveByteRange(
+            from: fileURL,
+            baseOffset: 0,
+            totalLength: size,
+            mime: meta.mime,
+            contentEncoding: meta.contentEncoding,
+            headOnly: headOnly,
+            rangeHeader: rangeHeader,
+            on: connection)
+    }
+
+    private static func buildGodotShellHTML(wasmSize: Int, pckSize: Int) -> String {
+        """
+        <!DOCTYPE html>
+        <html lang="zh-Hans">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+        <title>Godot Player</title>
+        <style>
+          html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: #000; overflow: hidden; touch-action: none;
+            display: flex; align-items: center; justify-content: center;
+          }
+          #canvas { display: block; width: 100%; height: 100%; outline: none; }
+          #status {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #fff; font: 14px -apple-system, sans-serif; text-align: center;
+            background: rgba(0,0,0,0.72); padding: 12px 18px; border-radius: 12px;
+            max-width: 82%; word-break: break-word;
+          }
+        </style>
+        </head>
+        <body>
+        <canvas id="canvas" tabindex="-1"></canvas>
+        <div id="status">Loading Godot…</div>
+        <script src="/__tsumigeya__/godot/godot.js"></script>
+        <script>
+          (function () {
+            var statusEl = document.getElementById('status');
+            var canvas = document.getElementById('canvas');
+            if (typeof Engine !== 'function') {
+              statusEl.textContent = 'Godot Web runtime failed to load.';
+              return;
+            }
+            var config = {
+              executable: '/__tsumigeya__/godot/godot',
+              mainPack: '/__tsumigeya__/godot/game.pck',
+              fileSizes: {
+                '/__tsumigeya__/godot/godot.wasm': \(wasmSize),
+                '/__tsumigeya__/godot/game.pck': \(pckSize)
+              },
+              canvasResizePolicy: 2,
+              focusCanvas: true,
+              experimentalVK: false
+            };
+            var engine = new Engine(config);
+            engine.startGame({
+              canvas: canvas,
+              mainPack: '/__tsumigeya__/godot/game.pck',
+              onProgress: function (current, total) {
+                if (total > 0) {
+                  var pct = Math.min(100, Math.round((current / total) * 100));
+                  statusEl.textContent = 'Loading Godot… ' + pct + '%';
+                }
+              }
+            }).then(function () {
+              statusEl.style.display = 'none';
+              canvas.focus();
+            }).catch(function (err) {
+              statusEl.textContent = 'Godot error: ' + (err && err.message ? err.message : String(err));
+            });
+          })();
+        </script>
+        </body>
+        </html>
+        """
+    }
+
+    private func handleRenPyRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
+        let rawSuffix = String(path.dropFirst("/__tsumigeya__/renpy/".count))
+        let decoded = rawSuffix.removingPercentEncoding ?? rawSuffix
+        let targetRel = decoded.isEmpty ? "index.html" : decoded
+
+        if targetRel == "game.zip" || targetRel == "game.data" {
+            guard let zipURL = renPyGameZipURL,
+                  FileManager.default.fileExists(atPath: zipURL.path) else {
+                sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+                return
+            }
+            let size = (try? zipURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            serveByteRange(
+                from: zipURL,
+                baseOffset: 0,
+                totalLength: size,
+                mime: "application/zip",
+                contentEncoding: nil,
+                headOnly: headOnly,
+                rangeHeader: rangeHeader,
+                on: connection)
+            return
+        }
+
+        if targetRel.hasPrefix("game/") {
+            serveStaticFile(path: "/\(targetRel)", headOnly: headOnly, rangeHeader: rangeHeader, on: connection)
+            return
+        }
+
+        guard let runtimeDir = renPyRuntimeDir else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let fileURL = runtimeDir.appendingPathComponent(targetRel).standardizedFileURL.resolvingSymlinksInPath()
+        guard fileURL.path == runtimeDir.path || fileURL.path.hasPrefix(runtimeDir.path + "/") else {
+            sendResponse(status: "403 Forbidden", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else {
+            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let meta = Self.resolveContentMeta(for: fileURL.lastPathComponent)
+        serveByteRange(
+            from: fileURL,
+            baseOffset: 0,
+            totalLength: size,
+            mime: meta.mime,
+            contentEncoding: meta.contentEncoding,
+            headOnly: headOnly,
+            rangeHeader: rangeHeader,
+            on: connection)
     }
 
     private func handleEasyRPGRoute(path: String, headOnly: Bool, rangeHeader: String?, on connection: NWConnection) {
@@ -335,41 +612,205 @@ final class LocalGameServer: @unchecked Sendable {
         }
 
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else {
-            sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
-            return
-        }
-
-        guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else {
-            sendResponse(status: "500 Internal Server Error", contentType: "text/plain", body: Data(), on: connection)
-            return
-        }
-
-        let mime = Self.mimeType(for: fileURL.pathExtension.lowercased())
-
-        if let rangeHeader, let slice = parseByteRange(rangeHeader, total: data.count) {
-            let chunk = headOnly ? Data() : data.subdata(in: slice.lowerBound..<(slice.upperBound + 1))
-            let extra = [
-                "Accept-Ranges: bytes",
-                "Content-Range: bytes \(slice.lowerBound)-\(slice.upperBound)/\(data.count)",
-            ]
-            sendResponse(
-                status: "206 Partial Content",
-                contentType: mime,
-                body: chunk,
-                declaredLength: slice.upperBound - slice.lowerBound + 1,
-                extraHeaders: extra,
+        if FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue {
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let meta = Self.resolveContentMeta(for: fileURL.lastPathComponent)
+            serveByteRange(
+                from: fileURL,
+                baseOffset: 0,
+                totalLength: size,
+                mime: meta.mime,
+                contentEncoding: meta.contentEncoding,
+                headOnly: headOnly,
+                rangeHeader: rangeHeader,
                 on: connection)
             return
         }
 
-        sendResponse(
-            status: "200 OK",
+        if let asarArchive, let asarArchiveURL {
+            if let entry = asarArchive.entry(for: targetRel) ?? asarLowerIndex[targetRel.lowercased()],
+               !entry.isDirectory, !entry.isSymlink {
+                let filename = (entry.path as NSString).lastPathComponent
+                let meta = Self.resolveContentMeta(for: filename)
+
+                if entry.isUnpacked, let unpackedRoot = asarUnpackedRoot {
+                    let unpackedURL = unpackedRoot.appendingPathComponent(entry.path).standardizedFileURL.resolvingSymlinksInPath()
+                    if unpackedURL.path.hasPrefix(unpackedRoot.path + "/"),
+                       FileManager.default.fileExists(atPath: unpackedURL.path, isDirectory: &isDir),
+                       !isDir.boolValue {
+                        let size = (try? unpackedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                        serveByteRange(
+                            from: unpackedURL,
+                            baseOffset: 0,
+                            totalLength: size,
+                            mime: meta.mime,
+                            contentEncoding: meta.contentEncoding,
+                            headOnly: headOnly,
+                            rangeHeader: rangeHeader,
+                            on: connection)
+                        return
+                    }
+                } else {
+                    serveByteRange(
+                        from: asarArchiveURL,
+                        baseOffset: UInt64(asarArchive.dataOffset + entry.offset),
+                        totalLength: entry.size,
+                        mime: meta.mime,
+                        contentEncoding: meta.contentEncoding,
+                        headOnly: headOnly,
+                        rangeHeader: rangeHeader,
+                        on: connection)
+                    return
+                }
+            }
+        }
+
+        sendResponse(status: "404 Not Found", contentType: "text/plain", body: Data(), on: connection)
+    }
+
+    private func serveByteRange(
+        from fileURL: URL,
+        baseOffset: UInt64,
+        totalLength: Int,
+        mime: String,
+        contentEncoding: String?,
+        headOnly: Bool,
+        rangeHeader: String?,
+        on connection: NWConnection
+    ) {
+        var extraHeaders = ["Accept-Ranges: bytes", "Cache-Control: no-store"]
+        if let contentEncoding {
+            extraHeaders.append("Content-Encoding: \(contentEncoding)")
+        }
+
+        let status: String
+        let startByte: Int
+        let sendLength: Int
+
+        if let rangeHeader {
+            guard let slice = parseByteRange(rangeHeader, total: totalLength) else {
+                sendResponse(
+                    status: "416 Range Not Satisfiable",
+                    contentType: "text/plain",
+                    body: Data(),
+                    extraHeaders: ["Content-Range: bytes */\(totalLength)"],
+                    on: connection)
+                return
+            }
+            status = "206 Partial Content"
+            startByte = slice.lowerBound
+            sendLength = slice.upperBound - slice.lowerBound + 1
+            extraHeaders.append("Content-Range: bytes \(slice.lowerBound)-\(slice.upperBound)/\(totalLength)")
+        } else {
+            status = "200 OK"
+            startByte = 0
+            sendLength = totalLength
+        }
+
+        if headOnly || sendLength <= 0 {
+            sendResponse(
+                status: status,
+                contentType: mime,
+                body: Data(),
+                declaredLength: max(0, sendLength),
+                extraHeaders: extraHeaders,
+                on: connection)
+            return
+        }
+
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else {
+            sendResponse(status: "500 Internal Server Error", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+
+        let fileStart = baseOffset + UInt64(startByte)
+        do {
+            try handle.seek(toOffset: fileStart)
+        } catch {
+            try? handle.close()
+            sendResponse(status: "500 Internal Server Error", contentType: "text/plain", body: Data(), on: connection)
+            return
+        }
+
+        if sendLength <= Self.streamingThreshold {
+            defer { try? handle.close() }
+            guard let body = try? handle.read(upToCount: sendLength) else {
+                sendResponse(status: "500 Internal Server Error", contentType: "text/plain", body: Data(), on: connection)
+                return
+            }
+            sendResponse(
+                status: status,
+                contentType: mime,
+                body: body,
+                declaredLength: body.count,
+                extraHeaders: extraHeaders,
+                on: connection)
+            return
+        }
+
+        let headerData = buildHeaderData(
+            status: status,
             contentType: mime,
-            body: headOnly ? Data() : data,
-            declaredLength: data.count,
-            extraHeaders: ["Accept-Ranges: bytes", "Cache-Control: no-store"],
-            on: connection)
+            contentLength: sendLength,
+            extraHeaders: extraHeaders)
+        let sender = StreamSender(
+            handle: handle,
+            remaining: sendLength,
+            chunkSize: Self.streamingChunkSize,
+            connection: connection,
+            queue: queue)
+        sender.start(headerData: headerData)
+    }
+
+    private final class StreamSender: @unchecked Sendable {
+        private let handle: FileHandle
+        private var remaining: Int
+        private let chunkSize: Int
+        private let connection: NWConnection
+        private let queue: DispatchQueue
+
+        init(handle: FileHandle, remaining: Int, chunkSize: Int, connection: NWConnection, queue: DispatchQueue) {
+            self.handle = handle
+            self.remaining = remaining
+            self.chunkSize = chunkSize
+            self.connection = connection
+            self.queue = queue
+        }
+
+        func start(headerData: Data) {
+            connection.send(content: headerData, completion: .contentProcessed { [self] error in
+                if error != nil {
+                    self.finish()
+                    return
+                }
+                self.queue.async { self.sendNext() }
+            })
+        }
+
+        private func sendNext() {
+            guard remaining > 0 else {
+                finish()
+                return
+            }
+            let toRead = min(chunkSize, remaining)
+            guard let chunk = try? handle.read(upToCount: toRead), !chunk.isEmpty else {
+                finish()
+                return
+            }
+            remaining -= chunk.count
+            connection.send(content: chunk, completion: .contentProcessed { [self] error in
+                if error != nil || self.remaining <= 0 {
+                    self.finish()
+                    return
+                }
+                self.queue.async { self.sendNext() }
+            })
+        }
+
+        private func finish() {
+            try? handle.close()
+            connection.cancel()
+        }
     }
 
     private func parseByteRange(_ header: String, total: Int) -> ClosedRange<Int>? {
@@ -383,6 +824,26 @@ final class LocalGameServer: @unchecked Sendable {
         return start...end
     }
 
+    private func buildHeaderData(
+        status: String,
+        contentType: String,
+        contentLength: Int,
+        extraHeaders: [String]
+    ) -> Data {
+        var headerLines = [
+            "HTTP/1.1 \(status)",
+            "Content-Type: \(contentType)",
+            "Content-Length: \(contentLength)",
+            "Connection: close",
+        ]
+        if crossOriginIsolated {
+            headerLines.append("Cross-Origin-Opener-Policy: same-origin")
+            headerLines.append("Cross-Origin-Embedder-Policy: require-corp")
+        }
+        headerLines.append(contentsOf: extraHeaders)
+        return Data((headerLines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+    }
+
     private func sendResponse(
         status: String,
         contentType: String,
@@ -391,14 +852,11 @@ final class LocalGameServer: @unchecked Sendable {
         extraHeaders: [String] = [],
         on connection: NWConnection
     ) {
-        var headerLines = [
-            "HTTP/1.1 \(status)",
-            "Content-Type: \(contentType)",
-            "Content-Length: \(declaredLength ?? body.count)",
-            "Connection: close",
-        ]
-        headerLines.append(contentsOf: extraHeaders)
-        var payload = Data((headerLines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        var payload = buildHeaderData(
+            status: status,
+            contentType: contentType,
+            contentLength: declaredLength ?? body.count,
+            extraHeaders: extraHeaders)
         payload.append(body)
 
         connection.send(content: payload, completion: .contentProcessed { _ in
@@ -416,6 +874,21 @@ final class LocalGameServer: @unchecked Sendable {
         return !name.utf8.contains { $0 < 0x20 || $0 == 0x7F }
     }
 
+    static func resolveContentMeta(for filename: String) -> (mime: String, contentEncoding: String?) {
+        let lower = filename.lowercased()
+        if lower.hasSuffix(".br") {
+            let inner = String(lower.dropLast(3))
+            let ext = (inner as NSString).pathExtension
+            return (mimeType(for: ext), "br")
+        }
+        if lower.hasSuffix(".gz") {
+            let inner = String(lower.dropLast(3))
+            let ext = (inner as NSString).pathExtension
+            return (mimeType(for: ext), "gzip")
+        }
+        return (mimeType(for: (lower as NSString).pathExtension), nil)
+    }
+
     private static func mimeType(for ext: String) -> String {
         switch ext {
         case "html", "htm": return "text/html; charset=utf-8"
@@ -423,6 +896,7 @@ final class LocalGameServer: @unchecked Sendable {
         case "css": return "text/css; charset=utf-8"
         case "json": return "application/json; charset=utf-8"
         case "wasm": return "application/wasm"
+        case "pck", "data": return "application/octet-stream"
         case "png": return "image/png"
         case "jpg", "jpeg": return "image/jpeg"
         case "webp": return "image/webp"

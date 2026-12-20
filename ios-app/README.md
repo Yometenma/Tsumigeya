@@ -6,14 +6,16 @@
 
 - **内置即用（本地 `127.0.0.1` 服务 + `WKWebView`）**
   - **RPG Maker MV / MZ**：支持 `save/` 目录存档互通（兼容 macOS / Windows 存档包）、实时翻译捕获、修改器面板、触屏虚拟按键。
-  - **TyranoScript**：支持实时翻译、修改器面板、触屏虚拟按键。
+  - **TyranoScript**：支持标准网页版与 Electron `app.asar` 原包零解包直读，支持实时翻译、修改器面板、触屏虚拟按键。
   - **Web / HTML5**：包含 `index.html` 的 Ren'Py Web / Godot Web 作品可直接运行。
 - **按需下载（WebAssembly）**
   - **EasyRPG（RPG Maker 2000/2003）**：在 App「运行库」页一键下载官方 EasyRPG Player WASM 运行时即可启动。
+  - **Ren'Py**：按需下载官方 Ren'Py Web 运行时，直接运行桌面原包 `game/` 目录。
+  - **Godot 3 / Godot 4**：按需从官方模板提取单线程 WebAssembly 运行时，支持直接加载桌面原包 `.pck` 或内嵌 `.exe`。
 - **原生 C++ 运行库（内置 XCFramework）**
   - **mkxp-z（RPG Maker XP/VX/VX Ace）**、**ONScripter（NScripter）**：发版打包时内置 `MkxpzIOS.xcframework`、`ONScripterIOS.xcframework` 与 `SDL2RuntimeDeps.xcframework`，安装 IPA 后即自动就绪。
 - **仅游戏库管理与存档备份**
-  - Wine / KiriKiri / Siglus / 桌面原包 Ren'Py & Godot：支持入库、刮削元数据、分类与存档备份，界面会明确标注暂不支持在 iOS 直接运行。
+  - Wine / KiriKiri / Siglus：支持入库、刮削元数据、分类与存档备份，界面会明确标注暂不支持在 iOS 直接运行。
 
 ## 导入游戏
 

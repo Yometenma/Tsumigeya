@@ -27,12 +27,14 @@ struct EngineRuntimesView: View {
     private var readyRuntimeCount: Int {
         var count = 3
         if store.isEasyRPGInstalled { count += 1 }
+        if store.isRenPyWebInstalled { count += 1 }
+        count += store.installedGodotWebSlots.count
         count += NativeEngineKind.allCases.filter { NativeRuntimeBridge.isLinked($0) }.count
         return count
     }
 
     private var totalSupportedRuntimeCount: Int {
-        4 + NativeEngineKind.allCases.count
+        5 + GodotWebRuntimeSlot.allCases.count + NativeEngineKind.allCases.count
     }
 
     var body: some View {
@@ -63,7 +65,7 @@ struct EngineRuntimesView: View {
                                 iconTint: .indigo,
                                 title: "TyranoScript",
                                 subtitle: L("内置 Web 引擎"),
-                                description: L("支持运行解包后的 Tyrano 网页版作品。"),
+                                description: L("支持运行 Tyrano 网页版作品与 Electron app.asar 原包。"),
                                 badge: IOSStatusBadge(text: L("就绪"), icon: "checkmark.circle.fill", tone: .ready),
                                 capabilities: [L("实时翻译"), L("修改器"), L("触屏控制")],
                                 libraryCount: store.gameCount(forCanonicalEngines: ["tyrano"])
@@ -82,12 +84,36 @@ struct EngineRuntimesView: View {
                         }
                     }
 
-                    if activeFilter == .all || (activeFilter == .ready && store.isEasyRPGInstalled) || (activeFilter == .optional && !store.isEasyRPGInstalled) {
+                    let showEasyRPG = activeFilter == .all
+                        || (activeFilter == .ready && store.isEasyRPGInstalled)
+                        || (activeFilter == .optional && !store.isEasyRPGInstalled)
+                    let showRenPyWeb = activeFilter == .all
+                        || (activeFilter == .ready && store.isRenPyWebInstalled)
+                        || (activeFilter == .optional && !store.isRenPyWebInstalled)
+                    let visibleGodotSlots = GodotWebRuntimeSlot.allCases.filter { slot in
+                        let installed = store.isGodotWebInstalled(slot)
+                        switch activeFilter {
+                        case .all: return true
+                        case .ready: return installed
+                        case .optional: return !installed
+                        case .unsupported: return false
+                        }
+                    }
+
+                    if showEasyRPG || showRenPyWeb || !visibleGodotSlots.isEmpty {
                         runtimeSection(
                             title: L("按需下载"),
                             subtitle: L("首次使用对应作品前下载一次即可")
                         ) {
-                            easyRPGCard
+                            if showEasyRPG {
+                                easyRPGCard
+                            }
+                            if showRenPyWeb {
+                                renPyWebCard
+                            }
+                            ForEach(visibleGodotSlots) { slot in
+                                godotWebCard(for: slot)
+                            }
                         }
                     }
 
@@ -133,7 +159,7 @@ struct EngineRuntimesView: View {
                                 icon: "desktopcomputer",
                                 iconTint: .secondary,
                                 title: L("桌面原包引擎"),
-                                subtitle: "Siglus · 桌面版 Ren'Py & Godot",
+                                subtitle: "Siglus",
                                 description: L("可整理封面、标签与备份存档，需在桌面端启动原包。"),
                                 badge: IOSStatusBadge(text: L("仅管理"), icon: "folder", tone: .unsupported),
                                 capabilities: [L("元数据"), L("存档备份")],
@@ -308,6 +334,127 @@ struct EngineRuntimesView: View {
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var renPyWebCard: some View {
+        RuntimeCard(
+            icon: "book.pages.fill",
+            iconTint: .pink,
+            title: "Ren'Py",
+            subtitle: "Ren'Py \(RenPyWebRuntimeManager.runtimeVersion) (WASM)",
+            description: L("官方 WebAssembly 运行时，支持直接在手机上运行桌面原包 Ren'Py 作品。"),
+            badge: store.isRenPyWebInstalled
+                ? IOSStatusBadge(text: L("就绪"), icon: "checkmark.circle.fill", tone: .ready)
+                : IOSStatusBadge(text: L("需下载"), icon: "arrow.down.circle", tone: .downloadable),
+            capabilities: [L("桌面原包直跑"), L("触屏控制")],
+            libraryCount: store.gameCount(forCanonicalEngines: ["renpy"])
+        ) {
+            Divider()
+                .padding(.vertical, 2)
+
+            if store.isDownloadingRenPyWeb {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(L("正在下载 Ren'Py 运行时…"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int((store.renPyWebDownloadProgress * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+                    ProgressView(value: store.renPyWebDownloadProgress)
+                        .tint(IOSTheme.accent)
+                }
+            } else if store.isRenPyWebInstalled {
+                HStack {
+                    Text(L("已缓存到本地，可离线运行"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(role: .destructive) {
+                        Task { await store.removeRenPyWebRuntime() }
+                    } label: {
+                        Label(L("清理缓存"), systemImage: "trash")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else {
+                Button {
+                    Task { await store.downloadRenPyWebRuntime() }
+                } label: {
+                    Label(L("下载 Ren'Py 运行时"), systemImage: "arrow.down.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func godotWebCard(for slot: GodotWebRuntimeSlot) -> some View {
+        let installed = store.isGodotWebInstalled(slot)
+        let isDownloading = store.downloadingGodotWebSlot == slot
+        return RuntimeCard(
+            icon: "cube.fill",
+            iconTint: slot == .godot4 ? .cyan : .mint,
+            title: slot.displayName,
+            subtitle: "Godot \(slot.versionTag)",
+            description: L("仅按需提取官方 WebAssembly 模板，支持直接加载桌面原包 .pck 或内嵌 .exe。"),
+            badge: installed
+                ? IOSStatusBadge(text: L("就绪"), icon: "checkmark.circle.fill", tone: .ready)
+                : IOSStatusBadge(text: L("需下载"), icon: "arrow.down.circle", tone: .downloadable),
+            capabilities: [L("桌面原包直跑"), L("触屏控制")],
+            libraryCount: store.gameCount(forCanonicalEngines: ["godot"])
+        ) {
+            Divider()
+                .padding(.vertical, 2)
+
+            if isDownloading {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(L("正在下载 %@ 运行时…", slot.displayName))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int((store.godotWebDownloadProgress * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.primary)
+                    }
+                    ProgressView(value: store.godotWebDownloadProgress)
+                        .tint(IOSTheme.accent)
+                }
+            } else if installed {
+                HStack {
+                    Text(L("已缓存到本地，可离线运行"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(role: .destructive) {
+                        Task { await store.removeGodotWebRuntime(slot) }
+                    } label: {
+                        Label(L("清理缓存"), systemImage: "trash")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else {
+                Button {
+                    Task { await store.downloadGodotWebRuntime(slot) }
+                } label: {
+                    Label(L("下载 %@ 运行时", slot.displayName), systemImage: "arrow.down.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.downloadingGodotWebSlot != nil)
             }
         }
     }

@@ -145,6 +145,14 @@ enum GameImportService {
     }
 
     static func detectCandidate(at folderURL: URL, fallbackTitle: String) -> ImportedGameCandidate {
+        if IOSRuntimeRegistry.findTyranoAsar(in: folderURL) != nil {
+            let title = (try? LibraryIntake.inspectFolder(folderURL.path))?.title ?? fallbackTitle
+            return ImportedGameCandidate(folder: folderURL.path, title: title, engine: "tyrano")
+        }
+        if GodotWebRuntimeManager.detectPack(in: folderURL) != nil {
+            let title = (try? LibraryIntake.inspectFolder(folderURL.path))?.title ?? fallbackTitle
+            return ImportedGameCandidate(folder: folderURL.path, title: title, engine: "godot")
+        }
         if let candidate = try? LibraryIntake.inspectFolder(folderURL.path) {
             return ImportedGameCandidate(folder: folderURL.path, title: candidate.title, engine: candidate.engine)
         }

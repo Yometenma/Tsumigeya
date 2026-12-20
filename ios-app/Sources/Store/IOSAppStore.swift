@@ -63,6 +63,18 @@ final class IOSAppStore {
     var isDownloadingEasyRPG = false
     var easyRPGDownloadProgress: Double = 0
 
+    var isRenPyWebInstalled = false
+    var isDownloadingRenPyWeb = false
+    var renPyWebDownloadProgress: Double = 0
+
+    var installedGodotWebSlots: Set<GodotWebRuntimeSlot> = []
+    var downloadingGodotWebSlot: GodotWebRuntimeSlot?
+    var godotWebDownloadProgress: Double = 0
+
+    func isGodotWebInstalled(_ slot: GodotWebRuntimeSlot) -> Bool {
+        installedGodotWebSlots.contains(slot)
+    }
+
     // MARK: - 元数据与翻译设置
 
     var interfaceLanguage: InterfaceLanguage = .system
@@ -224,5 +236,13 @@ final class IOSAppStore {
     func refreshRuntimeStatuses() async {
         guard !dataDir.isEmpty else { return }
         isEasyRPGInstalled = await EasyRPGWebRuntimeManager.shared.isInstalled(dataDir: dataDir)
+        isRenPyWebInstalled = await RenPyWebRuntimeManager.shared.isInstalled(dataDir: dataDir)
+        var godotSlots: Set<GodotWebRuntimeSlot> = []
+        for slot in GodotWebRuntimeSlot.allCases {
+            if await GodotWebRuntimeManager.shared.isInstalled(slot: slot, dataDir: dataDir) {
+                godotSlots.insert(slot)
+            }
+        }
+        installedGodotWebSlots = godotSlots
     }
 }

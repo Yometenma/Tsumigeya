@@ -9,6 +9,8 @@ struct GamePlayerView: View {
     @State private var server: LocalGameServer?
     @State private var launchURL: URL?
     @State private var startupError: String?
+    @State private var loadingStatusText = L("正在启动游戏…")
+    @State private var webProcessCrashed = false
     @State private var showTouchOverlay = true
     @State private var showMenuBar = false
     @State private var showDisplaySheet = false
@@ -48,14 +50,40 @@ struct GamePlayerView: View {
                         enableRMSaveBridge: isRPGMakerMode,
                         enableAssistBridge: isAssistEnabledMode,
                         webViewRef: webViewBox,
-                        onRequestClose: { closePlayer() })
+                        onRequestClose: { closePlayer() },
+                        onProcessTerminated: { webProcessCrashed = true })
                     .ignoresSafeArea()
 
-                    if showTouchOverlay {
+                    if showTouchOverlay && !webProcessCrashed {
                         TouchControlOverlay(webViewBox: webViewBox)
                     }
+
+                    if webProcessCrashed {
+                        VStack(spacing: 16) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.largeTitle)
+                                .foregroundStyle(.yellow)
+                            Text(L("游戏渲染进程已中断，可能因内存占用超出 iOS 限制。"))
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                            HStack(spacing: 12) {
+                                Button(L("重新加载")) {
+                                    webProcessCrashed = false
+                                    webViewBox.reload()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button(L("返回游戏库")) { closePlayer() }
+                                    .buttonStyle(.bordered)
+                                    .tint(.white)
+                            }
+                        }
+                        .padding(24)
+                        .background(Color.black.opacity(0.86), in: RoundedRectangle(cornerRadius: 18))
+                        .padding(.horizontal, 24)
+                    }
                 } else {
-                    ProgressView(L("正在启动游戏…"))
+                    ProgressView(loadingStatusText)
                         .tint(.white)
                         .foregroundStyle(.white)
                 }
@@ -215,14 +243,20 @@ struct GamePlayerView: View {
         let contentRoot: URL
         let entryPath: String
         var easyRPGDir: URL?
+        var renPyDir: URL?
+        var renPyGameZip: URL?
+        var godotDir: URL?
+        var godotPack: GodotPackInfo?
+        var asarURL: URL?
 
         switch session.mode {
         case .webRPGMaker(_, let dir, let html):
             contentRoot = dir
             entryPath = "/\(html)"
-        case .webTyrano(let dir, let html):
+        case .webTyrano(let dir, let html, let asar):
             contentRoot = dir
             entryPath = "/\(html)"
+            asarURL = asar
         case .webGenericHTML(let dir, let html):
             contentRoot = dir
             entryPath = "/\(html)"
@@ -230,6 +264,25 @@ struct GamePlayerView: View {
             contentRoot = gameDir
             entryPath = "/__tsumigeya__/easyrpg/index.html"
             easyRPGDir = await EasyRPGWebRuntimeManager.shared.runtimeDirectory(dataDir: store.dataDir)
+        case .renPyWasm(let gameDir):
+            contentRoot = gameDir
+            entryPath = "/__tsumigeya__/renpy/index.html"
+            renPyDir = await RenPyWebRuntimeManager.shared.runtimeDirectory(dataDir: store.dataDir)
+            loadingStatusText = L("正在准备 Ren'Py 游戏数据…")
+            do {
+                renPyGameZip = try await RenPyWebRuntimeManager.shared.prepareGameZip(
+                    gameID: session.game.id,
+                    gameDir: gameDir,
+                    dataDir: store.dataDir)
+            } catch {
+                startupError = error.localizedDescription
+                return
+            }
+        case .godotWasm(let gameDir, let pack):
+            contentRoot = gameDir
+            entryPath = "/__tsumigeya__/godot/index.html"
+            godotDir = await GodotWebRuntimeManager.shared.runtimeDirectory(slot: pack.runtimeSlot, dataDir: store.dataDir)
+            godotPack = pack
         case .native, .unavailable:
             return
         }
@@ -242,6 +295,12 @@ struct GamePlayerView: View {
             contentRoot: contentRoot,
             saveDirectory: saveDir,
             easyRPGRuntimeDir: easyRPGDir,
+            renPyRuntimeDir: renPyDir,
+            renPyGameZipURL: renPyGameZip,
+            godotRuntimeDir: godotDir,
+            godotPackInfo: godotPack,
+            asarArchiveURL: asarURL,
+            preferredPort: LocalGameServer.stablePort(for: gameRecord.id),
             onMissingTexts: { missing in
                 try? await appStore.translateMissingTexts(missing, for: gameRecord)
             })

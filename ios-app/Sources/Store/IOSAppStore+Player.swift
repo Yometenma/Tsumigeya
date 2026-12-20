@@ -17,6 +17,16 @@ extension IOSAppStore {
             return
         }
 
+        if case .renPyWasm = mode, !isRenPyWebInstalled {
+            errorBanner = L("请先在「运行库」页面下载 Ren'Py WebAssembly 运行时后再启动桌面原包 Ren'Py 游戏。")
+            return
+        }
+
+        if case .godotWasm(_, let pack) = mode, !isGodotWebInstalled(pack.runtimeSlot) {
+            errorBanner = L("请先在「运行库」页面下载 %@ 运行时后再启动此 Godot 游戏。", pack.runtimeSlot.displayName)
+            return
+        }
+
         activeSession = ActivePlaySession(game: game, mode: mode, startedAt: Date())
     }
 
@@ -58,6 +68,68 @@ extension IOSAppStore {
             try await EasyRPGWebRuntimeManager.shared.remove(dataDir: dataDir)
             await refreshRuntimeStatuses()
             statusBanner = L("已清理 EasyRPG 运行时缓存。")
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func downloadRenPyWebRuntime() async {
+        guard !dataDir.isEmpty, !isDownloadingRenPyWeb else { return }
+        isDownloadingRenPyWeb = true
+        renPyWebDownloadProgress = 0
+        errorBanner = nil
+        defer { isDownloadingRenPyWeb = false }
+
+        do {
+            try await RenPyWebRuntimeManager.shared.install(dataDir: dataDir) { progress in
+                Task { @MainActor [weak self] in
+                    self?.renPyWebDownloadProgress = progress
+                }
+            }
+            await refreshRuntimeStatuses()
+            statusBanner = L("Ren'Py WebAssembly 运行时已安装就绪。")
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func removeRenPyWebRuntime() async {
+        guard !dataDir.isEmpty else { return }
+        do {
+            try await RenPyWebRuntimeManager.shared.remove(dataDir: dataDir)
+            await refreshRuntimeStatuses()
+            statusBanner = L("已清理 Ren'Py 运行时缓存。")
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func downloadGodotWebRuntime(_ slot: GodotWebRuntimeSlot) async {
+        guard !dataDir.isEmpty, downloadingGodotWebSlot == nil else { return }
+        downloadingGodotWebSlot = slot
+        godotWebDownloadProgress = 0
+        errorBanner = nil
+        defer { downloadingGodotWebSlot = nil }
+
+        do {
+            try await GodotWebRuntimeManager.shared.install(slot: slot, dataDir: dataDir) { progress in
+                Task { @MainActor [weak self] in
+                    self?.godotWebDownloadProgress = progress
+                }
+            }
+            await refreshRuntimeStatuses()
+            statusBanner = L("%@ 运行时已安装就绪。", slot.displayName)
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    func removeGodotWebRuntime(_ slot: GodotWebRuntimeSlot) async {
+        guard !dataDir.isEmpty else { return }
+        do {
+            try await GodotWebRuntimeManager.shared.remove(slot: slot, dataDir: dataDir)
+            await refreshRuntimeStatuses()
+            statusBanner = L("已清理 %@ 运行时缓存。", slot.displayName)
         } catch {
             errorBanner = error.localizedDescription
         }

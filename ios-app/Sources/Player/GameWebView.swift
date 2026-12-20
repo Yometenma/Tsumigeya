@@ -9,9 +9,10 @@ struct GameWebView: UIViewRepresentable {
     let enableAssistBridge: Bool
     let webViewRef: WebViewControllerBox
     let onRequestClose: () -> Void
+    var onProcessTerminated: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onRequestClose: onRequestClose)
+        Coordinator(onRequestClose: onRequestClose, onProcessTerminated: onProcessTerminated)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -42,6 +43,7 @@ struct GameWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.uiDelegate = context.coordinator
+        webView.navigationDelegate = context.coordinator
         webView.isOpaque = true
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
@@ -63,12 +65,14 @@ struct GameWebView: UIViewRepresentable {
         uiView.loadHTMLString("", baseURL: nil)
     }
 
-    final class Coordinator: NSObject, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
         private let onRequestClose: () -> Void
+        private let onProcessTerminated: (() -> Void)?
         private var didClose = false
 
-        init(onRequestClose: @escaping () -> Void) {
+        init(onRequestClose: @escaping () -> Void, onProcessTerminated: (() -> Void)?) {
             self.onRequestClose = onRequestClose
+            self.onProcessTerminated = onProcessTerminated
         }
 
         private func triggerClose() {
@@ -81,6 +85,12 @@ struct GameWebView: UIViewRepresentable {
 
         func webViewDidClose(_ webView: WKWebView) {
             triggerClose()
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            DispatchQueue.main.async { [onProcessTerminated] in
+                onProcessTerminated?()
+            }
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
